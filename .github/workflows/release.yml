@@ -77,8 +77,7 @@ jobs:
     # takes up to ~3.5h on a cold cache. 300min covers the cache-founding
     # run AND guarantees the post-step (which saves the release cache)
     # executes before any timeout fires; later runs restore the release
-    # cache (warmed weekly by ci.yml's warm-cache job) and finish in
-    # minutes (same reasoning as ci.yml's Build smoke test).
+    # cache (warmed manually via warm-cache.yml) and finish in minutes.
     timeout-minutes: 300
     steps:
       - uses: actions/checkout@v7
@@ -91,8 +90,8 @@ jobs:
           toolchain: '1.95.0'
           components: clippy, rustfmt
 
-      # Same release-profile cache as ci.yml (identical key shape so both
-      # workflows share warm artifacts). `save-always: true` ensures a
+      # Same release-profile cache as warm-cache.yml (identical key shape so
+      # both workflows share warm artifacts). `save-always: true` ensures a
       # cancelled/failed publish still saves what it compiled.
       - name: Cache Rust release build artifacts
         uses: actions/cache@v6
@@ -139,7 +138,7 @@ jobs:
       - name: Build Tauri app
         run: pnpm run tauri build -f face
         env:
-          # Same job parallelism as ci.yml's smoke test / warm-cache job so
+          # Same job parallelism as warm-cache.yml so
           # the compile characteristics (memory pressure, artifact layout)
           # match exactly — builds stay environment-agnostic.
           CARGO_BUILD_JOBS: '2'
