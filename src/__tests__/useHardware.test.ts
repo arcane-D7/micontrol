@@ -179,6 +179,8 @@ describe('useHardware', () => {
       if (cmd === 'set_performance_mode') {
         return Promise.resolve({
           success: true,
+          partial: false,
+          reason: null,
           method: 'vhf',
           mode: args?.mode,
         });
@@ -200,6 +202,8 @@ describe('useHardware', () => {
     expect(result.current.performanceMode).toBe('turbo');
     expect(result.current.lastPerfResult).toEqual({
       success: true,
+      partial: false,
+      reason: null,
       method: 'vhf',
       mode: 'turbo',
     });

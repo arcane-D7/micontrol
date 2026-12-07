@@ -20,6 +20,8 @@ export type PerformanceMode =
 
 export interface PerformanceResult {
   success: boolean;
+  partial: boolean;
+  reason: string | null;
   method: string;
   mode: PerformanceMode;
 }

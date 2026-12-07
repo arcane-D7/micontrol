@@ -357,6 +357,7 @@
       "via": "via",
       "modeActive": "Mode actif",
       "failed": "Échec",
+      "partial": "Appliqué partiellement",
       "gpuLoad": "Charge GPU",
       "tdpRealLabel": "TDP Réel",
       "tdpEstLabel": "TDP Est.",

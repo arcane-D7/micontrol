@@ -40,8 +40,38 @@ const PERF_REG_VALUE: &str = "LastLongBattery";
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct PerformanceResult {
     pub success: bool,
+    pub partial: bool,
+    pub reason: Option<String>,
     pub method: String,
     pub mode: PerformanceMode,
+}
+
+/// Keep the HQ refusal visible while distinguishing an accepted EC write from
+/// a fully verified QFAN readback; never substitute a different hardware code.
+fn hq_readback_result(
+    mode: PerformanceMode,
+    want: u16,
+    raw: Option<u16>,
+    ec_write_accepted: bool,
+) -> PerformanceResult {
+    if raw == Some(want) {
+        PerformanceResult {
+            success: true,
+            partial: false,
+            reason: None,
+            method: "hq_wmi+ec_wmaa+registry+overlay".to_string(),
+            mode,
+        }
+    } else {
+        let refusal = format!("HQ WMI refused {want}->{raw:?}");
+        PerformanceResult {
+            success: ec_write_accepted,
+            partial: ec_write_accepted,
+            reason: Some(refusal),
+            method: format!("hq_wmi(refused {want}->{raw:?})+ec_wmaa+registry+overlay"),
+            mode,
+        }
+    }
 }
 
 /// Set the performance mode via WMI (HQWmiCommonInterface) + EC (MiInterface) + registry + overlay.
@@ -95,14 +125,20 @@ fn set_performance_mode_impl(
     // This is what actually caps the sustained package power. Without it the
     // fan curve changes but the CPU keeps drawing the previous mode's power.
     #[cfg(windows)]
-    {
+    let ec_write_accepted = {
         let ec_mode = mode.to_ec_mode();
-        if let Err(e) = crate::hw::wmi_ec::set_performance_mode(ec_mode) {
-            log::warn!(
-                "EC WMAA set_performance_mode({ec_mode:?}) failed — power limit unchanged: {e}"
-            );
+        match crate::hw::wmi_ec::set_performance_mode(ec_mode) {
+            Ok(()) => true,
+            Err(e) => {
+                log::warn!(
+                    "EC WMAA set_performance_mode({ec_mode:?}) failed — power limit unchanged: {e}"
+                );
+                false
+            }
         }
-    }
+    };
+    #[cfg(not(windows))]
+    let ec_write_accepted = false;
 
     // Attempt WMI HQWmiCommonInterface next (fan curve + DPTF table)
     #[cfg(windows)]
@@ -118,12 +154,9 @@ fn set_performance_mode_impl(
             // leaves QFAN untouched — reporting success there was a lie.
             let want = mode.to_hw_value() as u16;
             let raw = crate::hw::wmi_ec::read_active_mode().ok().map(|(r, _)| r);
-            if raw == Some(want) {
-                return Ok(PerformanceResult {
-                    success: true,
-                    method: "hq_wmi+ec_wmaa+registry+overlay".to_string(),
-                    mode,
-                });
+            let result = hq_readback_result(mode, want, raw, ec_write_accepted);
+            if result.success {
+                return Ok(result);
             }
             // LongBattery (11) is refused by this firmware's QFAN register; the
             // Smart profile (10) is the adaptive battery curve it does accept.
@@ -136,6 +169,8 @@ fn set_performance_mode_impl(
                         );
                         return Ok(PerformanceResult {
                             success: true,
+                            partial: false,
+                            reason: None,
                             method: "hq_wmi+smart_fallback+ec_wmaa+registry+overlay".to_string(),
                             mode,
                         });
@@ -143,11 +178,7 @@ fn set_performance_mode_impl(
                 }
             }
             log::warn!("[perf] EC refused the fan profile: requested {want}, QFAN reads {raw:?}");
-            return Ok(PerformanceResult {
-                success: false,
-                method: format!("hq_wmi(refused {want}->{raw:?})+ec_wmaa+registry+overlay"),
-                mode,
-            });
+            return Ok(result);
         }
         Err(e) => log::warn!("HQ WMI SetPerformanceMode failed, trying VHF: {e}"),
     }
@@ -156,6 +187,8 @@ fn set_performance_mode_impl(
     match send_via_vhf(mode) {
         Ok(()) => Ok(PerformanceResult {
             success: true,
+            partial: false,
+            reason: None,
             method: "vhf+ec_wmaa+registry+overlay".to_string(),
             mode,
         }),
@@ -163,6 +196,8 @@ fn set_performance_mode_impl(
             log::warn!("VHF send failed (using registry+overlay fallback): {e}");
             Ok(PerformanceResult {
                 success: true,
+                partial: false,
+                reason: None,
                 method: "registry+overlay".to_string(),
                 mode,
             })
@@ -960,6 +995,34 @@ mod tests {
         assert_eq!(PerformanceMode::Smart.to_hw_value(), 10);
         assert_eq!(PerformanceMode::LongBattery.to_hw_value(), 11);
         assert_eq!(PerformanceMode::SmartAcceleration.to_hw_value(), 14);
+    }
+
+    #[test]
+    fn balance_reports_partial_ec_application_and_turbo_reports_full_success() {
+        let balance = hq_readback_result(PerformanceMode::Balance, 1, Some(0), true);
+        assert!(balance.success);
+        assert!(balance.partial);
+        assert_eq!(balance.mode, PerformanceMode::Balance);
+        assert_eq!(
+            balance.method,
+            "hq_wmi(refused 1->Some(0))+ec_wmaa+registry+overlay"
+        );
+        assert_eq!(balance.reason.as_deref(), Some("HQ WMI refused 1->Some(0)"));
+
+        let turbo = hq_readback_result(PerformanceMode::Turbo, 2, Some(2), true);
+        assert!(turbo.success);
+        assert!(!turbo.partial);
+        assert_eq!(turbo.mode, PerformanceMode::Turbo);
+        assert_eq!(turbo.method, "hq_wmi+ec_wmaa+registry+overlay");
+        assert_eq!(turbo.reason, None);
+    }
+
+    #[test]
+    fn hq_refusal_without_ec_acceptance_remains_failure() {
+        let balance = hq_readback_result(PerformanceMode::Balance, 1, Some(0), false);
+        assert!(!balance.success);
+        assert!(!balance.partial);
+        assert_eq!(balance.reason.as_deref(), Some("HQ WMI refused 1->Some(0)"));
     }
 
     #[test]

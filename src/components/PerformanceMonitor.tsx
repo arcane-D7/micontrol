@@ -202,7 +202,10 @@ export default function PerformanceMonitor({ fan, systemInfo, currentMode, lastR
           <span className={`badge ${lastResult.success ? 'success' : 'error'}`}>
             {lastResult.success ? (
               <>
-                <Icon name="check" size={16} /> {t('performance.monitor.modeActive')}
+                <Icon name="check" size={16} />{' '}
+                {lastResult.partial
+                  ? t('performance.monitor.partial')
+                  : t('performance.monitor.modeActive')}
               </>
             ) : (
               <>
@@ -215,6 +218,11 @@ export default function PerformanceMonitor({ fan, systemInfo, currentMode, lastR
             <span style={{ color: 'var(--text)', fontWeight: 500 }}>
               {METHOD_LABELS[lastResult.method] ?? lastResult.method}
             </span>
+            {lastResult.partial && lastResult.reason && (
+              <span role="status" style={{ display: 'block', marginTop: 4 }}>
+                {t('performance.monitor.partial')}: {lastResult.reason}
+              </span>
+            )}
           </span>
         </div>
       )}
