@@ -1333,8 +1333,8 @@ mod tests {
     /// (no orphan process left behind).
     #[test]
     fn netsh_child_wait_is_bounded_and_kills_tree() {
-        let mut cmd = Command::new("cmd");
-        cmd.args(["/C", "ping -n 10 127.0.0.1"]);
+        let marker = crate::util::process_spawn::test_sleep::marker("wifi-timeout");
+        let mut cmd = crate::util::process_spawn::test_sleep::sleeper(&marker);
         let started = Instant::now();
         let err = process_spawn::run_capture(&mut cmd, Duration::from_millis(500))
             .expect_err("sleeping child must hit the timeout");
@@ -1348,16 +1348,6 @@ mod tests {
             started.elapsed()
         );
 
-        // No orphan ping.exe may survive the tree kill.
-        std::thread::sleep(Duration::from_millis(300));
-        let mut probe = Command::new("tasklist");
-        probe.args(["/FI", "IMAGENAME eq ping.exe", "/NH"]);
-        let out = process_spawn::run_capture(&mut probe, Duration::from_secs(15))
-            .expect("tasklist probe failed");
-        assert!(
-            !out.stdout_str().contains("ping.exe"),
-            "ping.exe survived the tree kill: {}",
-            out.stdout_str()
-        );
+        crate::util::process_spawn::test_sleep::assert_gone(&marker);
     }
 }

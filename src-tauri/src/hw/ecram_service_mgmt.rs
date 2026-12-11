@@ -1250,7 +1250,6 @@ mod ecram_service_mgmt_spawn_tests {
     use super::{failure_ladder, FAILURE_RESET_SECS};
     use crate::util::process_spawn::{self, SpawnError};
     use crate::util::win_service::FailureActionKind;
-    use std::process::Command;
     use std::time::{Duration, Instant};
 
     /// A child sleeping past its budget answers SpawnError::Timeout and the
@@ -1258,8 +1257,8 @@ mod ecram_service_mgmt_spawn_tests {
     /// the contract the escalated force kill in the repair path relies on.
     #[test]
     fn ecram_service_mgmt_timeout_kills_sleeping_child() {
-        let mut cmd = Command::new("cmd");
-        cmd.args(["/C", "ping -n 10 127.0.0.1"]);
+        let marker = crate::util::process_spawn::test_sleep::marker("ecram-service-mgmt");
+        let mut cmd = crate::util::process_spawn::test_sleep::sleeper(&marker);
         let start = Instant::now();
         let err = process_spawn::run_capture(&mut cmd, Duration::from_millis(500))
             .expect_err("a sleeping child must hit the timeout");
@@ -1273,16 +1272,7 @@ mod ecram_service_mgmt_spawn_tests {
             start.elapsed()
         );
 
-        std::thread::sleep(Duration::from_millis(300));
-        let mut probe = Command::new("tasklist");
-        probe.args(["/FI", "IMAGENAME eq ping.exe", "/NH"]);
-        let out = process_spawn::run_capture(&mut probe, Duration::from_secs(15))
-            .expect("tasklist probe failed");
-        assert!(
-            !out.stdout_str().contains("ping.exe"),
-            "ping.exe still alive after timeout kill: {}",
-            out.stdout_str()
-        );
+        crate::util::process_spawn::test_sleep::assert_gone(&marker);
     }
 
     /// The kill helper stays best-effort for a missing image (taskkill's

@@ -2258,7 +2258,7 @@ mod tests {
     fn public_api_updates_a_disposable_child_state() {
         // leak-check: audited — every exit path closes the handle explicitly (S67).
         use std::os::windows::process::CommandExt;
-        use std::process::{Command, Stdio};
+        use std::process::Stdio;
         use windows::Win32::Foundation::CloseHandle;
         use windows::Win32::System::Threading::{
             GetProcessInformation, OpenProcess, ProcessPowerThrottling,
@@ -2267,14 +2267,14 @@ mod tests {
         };
 
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        let mut child = Command::new("cmd.exe")
-            .args(["/C", "ping", "127.0.0.1", "-n", "30"])
+        let marker = crate::util::process_spawn::test_sleep::marker("os-turbo-child");
+        let mut sleeper = crate::util::process_spawn::test_sleep::sleeper(&marker);
+        sleeper
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
-            .creation_flags(CREATE_NO_WINDOW)
-            .spawn()
-            .expect("spawn disposable Windows child");
+            .creation_flags(CREATE_NO_WINDOW);
+        let mut child = sleeper.spawn().expect("spawn disposable Windows child");
 
         let result = (|| -> Result<(), String> {
             let handle = unsafe {
@@ -2354,6 +2354,7 @@ mod tests {
         while matches!(child.try_wait(), Ok(None)) && std::time::Instant::now() < reap_deadline {
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
+        crate::util::process_spawn::test_sleep::assert_gone(&marker);
         result.expect("public process-power API should update disposable child");
     }
 

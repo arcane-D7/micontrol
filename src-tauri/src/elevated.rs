@@ -3408,23 +3408,16 @@ mod install_update_name_tests {
 mod spawn_timeout_tests {
     use super::spawn_error_string;
     use crate::util::process_spawn::{self, SpawnError};
-    use std::process::Command;
     use std::time::{Duration, Instant};
 
     /// A child that sleeps past its budget answers SpawnError::Timeout and
     /// the whole tree is dead. The sleeper is a hidden PowerShell process with
-    /// a unique marker; it never opens a socket or pings the loopback, so this
-    /// test cannot trigger a firewall prompt or a visible console.
+    /// a unique marker; it never opens a socket, so this test cannot trigger a
+    /// firewall prompt or a visible console.
     #[test]
     fn elevated_timeout_kills_sleeping_child() {
-        let marker = format!("MI_SLEEP_PROBE_{}", std::process::id());
-        let mut cmd = Command::new("powershell");
-        cmd.args([
-            "-NoProfile",
-            "-NonInteractive",
-            "-Command",
-            &format!("Start-Sleep -Seconds 10 # {marker}"),
-        ]);
+        let marker = crate::util::process_spawn::test_sleep::marker("elevated-timeout");
+        let mut cmd = crate::util::process_spawn::test_sleep::sleeper(&marker);
         let start = Instant::now();
         let err = process_spawn::run_capture(&mut cmd, Duration::from_millis(500))
             .expect_err("a sleeping child must hit the timeout");
@@ -3438,22 +3431,7 @@ mod spawn_timeout_tests {
             start.elapsed()
         );
 
-        // The child (and its tree) must be gone, not orphaned behind the
-        // timed-out wait. The probe excludes its own PID from the match.
-        std::thread::sleep(Duration::from_millis(300));
-        let probe_script = format!(
-            "$t='{marker}'; @(Get-CimInstance Win32_Process | \
-             Where-Object {{ $_.CommandLine -like \"*$t*\" -and $_.ProcessId -ne $PID }}).Count"
-        );
-        let mut probe = Command::new("powershell");
-        probe.args(["-NoProfile", "-NonInteractive", "-Command", &probe_script]);
-        let out = process_spawn::run_capture(&mut probe, Duration::from_secs(15))
-            .expect("process probe failed");
-        assert_eq!(
-            out.stdout_str().trim(),
-            "0",
-            "sleeping child still alive after timeout kill: {out:?}"
-        );
+        crate::util::process_spawn::test_sleep::assert_gone(&marker);
     }
 
     /// A timeout maps onto the catalog (`spawn.timeout`) and names the
