@@ -294,6 +294,7 @@ mod tests {
     #[test]
     fn test_save_and_load_from_file() {
         let _lock = USAGE_LOCK.lock().unwrap();
+        let _env_lock = crate::util::PROCESS_ENV_LOCK.lock().unwrap();
         let orig = std::env::var("LOCALAPPDATA").ok();
         let tmp = std::env::temp_dir().join("micontrol_test_ai_usage_save_load");
         std::fs::create_dir_all(&tmp).unwrap();

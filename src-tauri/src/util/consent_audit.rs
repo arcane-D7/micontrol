@@ -557,11 +557,6 @@ pub fn verify_audit_log_report() -> Result<AuditVerification, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Mutex;
-
-    /// Serialize tests that modify LOCALAPPDATA to prevent parallel test pollution.
-    static LOCALAPPDATA_LOCK: Mutex<()> = Mutex::new(());
-
     /// Build a correctly signed audit-log line for `key`.
     fn signed_line(ts: u64, event: &str, key: &[u8; 32]) -> String {
         let entry = format!("{ts}\t{event}\tpolicy_version=2");
@@ -659,7 +654,7 @@ mod tests {
     /// The pre-rotation pin keeps the key that signed the existing entries.
     #[test]
     fn pin_key_files_preserves_previous_key() {
-        let _lock = LOCALAPPDATA_LOCK.lock().unwrap();
+        let _lock = crate::util::PROCESS_ENV_LOCK.lock().unwrap();
 
         let orig = std::env::var("LOCALAPPDATA").ok();
         let tmp = std::env::temp_dir().join("micontrol_test_audit_pin");
@@ -690,7 +685,7 @@ mod tests {
     /// this is the case that was missing entirely in production.
     #[test]
     fn pin_key_files_seeds_old_when_no_current_key_exists() {
-        let _lock = LOCALAPPDATA_LOCK.lock().unwrap();
+        let _lock = crate::util::PROCESS_ENV_LOCK.lock().unwrap();
 
         let orig = std::env::var("LOCALAPPDATA").ok();
         let tmp = std::env::temp_dir().join("micontrol_test_audit_pin_seed");
@@ -711,7 +706,7 @@ mod tests {
 
     #[test]
     fn test_log_consent_event_writes_hmac() {
-        let _lock = LOCALAPPDATA_LOCK.lock().unwrap();
+        let _lock = crate::util::PROCESS_ENV_LOCK.lock().unwrap();
 
         // Use a temp directory for testing
         let orig = std::env::var("LOCALAPPDATA").ok();
@@ -751,7 +746,7 @@ mod tests {
 
     #[test]
     fn test_verify_audit_log_detects_tampering() {
-        let _lock = LOCALAPPDATA_LOCK.lock().unwrap();
+        let _lock = crate::util::PROCESS_ENV_LOCK.lock().unwrap();
 
         let orig = std::env::var("LOCALAPPDATA").ok();
         let tmp = std::env::temp_dir().join("micontrol_test_audit_verify");
@@ -779,7 +774,7 @@ mod tests {
 
     #[test]
     fn test_rotate_if_needed_no_file() {
-        let _lock = LOCALAPPDATA_LOCK.lock().unwrap();
+        let _lock = crate::util::PROCESS_ENV_LOCK.lock().unwrap();
 
         let orig = std::env::var("LOCALAPPDATA").ok();
         let tmp = std::env::temp_dir().join("micontrol_test_audit_rotate_none");
@@ -802,7 +797,7 @@ mod tests {
 
     #[test]
     fn test_rotate_if_needed_small_file() {
-        let _lock = LOCALAPPDATA_LOCK.lock().unwrap();
+        let _lock = crate::util::PROCESS_ENV_LOCK.lock().unwrap();
 
         let orig = std::env::var("LOCALAPPDATA").ok();
         let tmp = std::env::temp_dir().join("micontrol_test_audit_rotate_small");
@@ -831,7 +826,7 @@ mod tests {
 
     #[test]
     fn test_rotate_if_needed_large_file() {
-        let _lock = LOCALAPPDATA_LOCK.lock().unwrap();
+        let _lock = crate::util::PROCESS_ENV_LOCK.lock().unwrap();
 
         let orig = std::env::var("LOCALAPPDATA").ok();
         let tmp = std::env::temp_dir().join("micontrol_test_audit_rotate_large");
@@ -869,7 +864,7 @@ mod tests {
 
     #[test]
     fn test_rotate_if_needed_multiple_rotations() {
-        let _lock = LOCALAPPDATA_LOCK.lock().unwrap();
+        let _lock = crate::util::PROCESS_ENV_LOCK.lock().unwrap();
 
         let orig = std::env::var("LOCALAPPDATA").ok();
         let tmp = std::env::temp_dir().join("micontrol_test_audit_rotate_multi");

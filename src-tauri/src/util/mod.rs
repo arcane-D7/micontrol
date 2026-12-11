@@ -34,3 +34,7 @@ pub mod win_handle;
 pub mod win_service;
 pub mod wmi_extract;
 pub mod xml;
+
+/// Shared lock for unit tests that temporarily mutate process-wide environment.
+#[cfg(test)]
+pub(crate) static PROCESS_ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());

@@ -688,6 +688,7 @@ mod tests {
 
     #[test]
     fn test_resolve_log_dir_with_localappdata() {
+        let _env_lock = crate::util::PROCESS_ENV_LOCK.lock().unwrap();
         let orig = std::env::var_os("LOCALAPPDATA");
         let tmp = std::env::temp_dir().join("micontrol_test_logdir");
         std::env::set_var("LOCALAPPDATA", &tmp);
