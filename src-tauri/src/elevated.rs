@@ -3412,11 +3412,19 @@ mod spawn_timeout_tests {
     use std::time::{Duration, Instant};
 
     /// A child that sleeps past its budget answers SpawnError::Timeout and
-    /// the whole tree is dead: no ping.exe may survive the timed-out wait.
+    /// the whole tree is dead. The sleeper is a hidden PowerShell process with
+    /// a unique marker; it never opens a socket or pings the loopback, so this
+    /// test cannot trigger a firewall prompt or a visible console.
     #[test]
     fn elevated_timeout_kills_sleeping_child() {
-        let mut cmd = Command::new("cmd");
-        cmd.args(["/C", "ping -n 10 127.0.0.1"]);
+        let marker = format!("MI_SLEEP_PROBE_{}", std::process::id());
+        let mut cmd = Command::new("powershell");
+        cmd.args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            &format!("Start-Sleep -Seconds 10 # {marker}"),
+        ]);
         let start = Instant::now();
         let err = process_spawn::run_capture(&mut cmd, Duration::from_millis(500))
             .expect_err("a sleeping child must hit the timeout");
@@ -3431,16 +3439,20 @@ mod spawn_timeout_tests {
         );
 
         // The child (and its tree) must be gone, not orphaned behind the
-        // timed-out wait.
+        // timed-out wait. The probe excludes its own PID from the match.
         std::thread::sleep(Duration::from_millis(300));
-        let mut probe = Command::new("tasklist");
-        probe.args(["/FI", "IMAGENAME eq ping.exe", "/NH"]);
+        let probe_script = format!(
+            "$t='{marker}'; @(Get-CimInstance Win32_Process | \
+             Where-Object {{ $_.CommandLine -like \"*$t*\" -and $_.ProcessId -ne $PID }}).Count"
+        );
+        let mut probe = Command::new("powershell");
+        probe.args(["-NoProfile", "-NonInteractive", "-Command", &probe_script]);
         let out = process_spawn::run_capture(&mut probe, Duration::from_secs(15))
-            .expect("tasklist probe failed");
-        let text = out.stdout_str();
-        assert!(
-            !text.contains("ping.exe"),
-            "ping.exe still alive after timeout kill: {text}"
+            .expect("process probe failed");
+        assert_eq!(
+            out.stdout_str().trim(),
+            "0",
+            "sleeping child still alive after timeout kill: {out:?}"
         );
     }
 
