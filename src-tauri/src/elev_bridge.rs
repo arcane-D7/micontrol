@@ -771,7 +771,9 @@ pub async fn run_elevated_bridge_only(cmd: &'static str, args: Value) -> Result<
     if result.is_ok() {
         note_pipe_success();
     }
-    result
+    result.map_err(|error| match error {
+        ServicePipeError::Transport(reason) | ServicePipeError::Command(reason) => reason,
+    })
 }
 
 // ── S51: session circuit breaker for a degraded elevated infrastructure ─────
@@ -1283,10 +1285,21 @@ async fn run_elevated_inner(
         ) {
             Some(pipe_budget) => {
                 set_phase(ElevPhase::Pipe);
-                if let Ok(response) = run_via_service_pipe(cmd, args.clone(), pipe_budget).await {
-                    note_pipe_success();
-                    note_elevated_success();
-                    return Ok(response);
+                match run_via_service_pipe(cmd, args.clone(), pipe_budget).await {
+                    Ok(response) => {
+                        note_pipe_success();
+                        note_elevated_success();
+                        return Ok(response);
+                    }
+                    Err(error) => match pipe_failure_route(error) {
+                        PipeFailureRoute::ReturnCommandError(reason) => {
+                            note_pipe_success();
+                            return Err(reason);
+                        }
+                        PipeFailureRoute::FallbackToTask(reason) => {
+                            log::debug!(target: "elev_bridge", "Bridge pipe transport failure for '{cmd}': {reason}");
+                        }
+                    },
                 }
             }
             None => pipe_was_skipped = true,
@@ -1315,14 +1328,25 @@ async fn run_elevated_inner(
         ) {
             Some(pipe_budget) => {
                 set_phase(ElevPhase::PipeRetry);
-                if let Ok(response) = run_via_service_pipe(cmd, args.clone(), pipe_budget).await {
-                    note_pipe_success();
-                    note_elevated_success();
-                    log::debug!(
-                        target: "elev_bridge",
-                        "Elevated command '{cmd}' succeeded on pipe retry (transient failure absorbed)"
-                    );
-                    return Ok(response);
+                match run_via_service_pipe(cmd, args.clone(), pipe_budget).await {
+                    Ok(response) => {
+                        note_pipe_success();
+                        note_elevated_success();
+                        log::debug!(
+                            target: "elev_bridge",
+                            "Elevated command '{cmd}' succeeded on pipe retry (transient failure absorbed)"
+                        );
+                        return Ok(response);
+                    }
+                    Err(error) => match pipe_failure_route(error) {
+                        PipeFailureRoute::ReturnCommandError(reason) => {
+                            note_pipe_success();
+                            return Err(reason);
+                        }
+                        PipeFailureRoute::FallbackToTask(reason) => {
+                            log::debug!(target: "elev_bridge", "Bridge pipe transport failure for '{cmd}': {reason}");
+                        }
+                    },
                 }
             }
             None => {
@@ -1780,6 +1804,39 @@ async fn run_elevated_inner(
     }
 }
 
+#[derive(Debug)]
+enum ServicePipeError {
+    Transport(String),
+    Command(String),
+}
+
+enum PipeFailureRoute {
+    ReturnCommandError(String),
+    FallbackToTask(String),
+}
+
+fn pipe_failure_route(error: ServicePipeError) -> PipeFailureRoute {
+    match error {
+        ServicePipeError::Command(reason) => PipeFailureRoute::ReturnCommandError(reason),
+        ServicePipeError::Transport(reason) => PipeFailureRoute::FallbackToTask(reason),
+    }
+}
+
+fn bridge_response_result(v: Value) -> Result<Value, ServicePipeError> {
+    match v["ok"].as_bool() {
+        Some(true) => Ok(v["data"].clone()),
+        Some(false) => Err(ServicePipeError::Command(
+            v["error"]
+                .as_str()
+                .unwrap_or("bridge service failed")
+                .to_string(),
+        )),
+        None => Err(ServicePipeError::Transport(
+            "Bridge response is missing a boolean 'ok' field".to_string(),
+        )),
+    }
+}
+
 /// Send a privileged command to the autonomous `MiControlBridge` service over
 /// the named pipe `\\.\pipe\micontrol_bridge`.
 ///
@@ -1787,14 +1844,19 @@ async fn run_elevated_inner(
 /// this path NEVER triggers a UAC prompt. Authentication uses the same
 /// HMAC-SHA256 shared key as the scheduled-task path, plus a freshness window.
 ///
-/// Returns `Err` when the service is not installed/running or the command
-/// fails; the caller falls back to the scheduled task in that case.
+/// Returns a transport error when the service is unavailable or the response
+/// cannot be authenticated/parsed, and a command error when the service
+/// returns a valid rejection. Only transport errors trigger task fallback.
 ///
 /// `timeout` bounds the whole round-trip. P1-3: it is the caller's *remaining*
 /// budget, not a fresh 15 s, so a wedged pipe cannot spend more time than the
 /// command is allowed to take.
 #[cfg(windows)]
-async fn run_via_service_pipe(cmd: &str, args: Value, timeout: Duration) -> Result<Value, String> {
+async fn run_via_service_pipe(
+    cmd: &str,
+    args: Value,
+    timeout: Duration,
+) -> Result<Value, ServicePipeError> {
     let request_id = make_request_id();
     let nonce = auth::generate_nonce();
     let mut payload = serde_json::json!({
@@ -1816,8 +1878,8 @@ async fn run_via_service_pipe(cmd: &str, args: Value, timeout: Duration) -> Resu
         auth::get_or_create_key,
     )
     .await
-    .map_err(|e| format!("HMAC key task failed: {e}"))?
-    .map_err(|e| format!("Cannot obtain HMAC key: {e}"))?;
+    .map_err(|e| ServicePipeError::Transport(format!("HMAC key task failed: {e}")))?
+    .map_err(|e| ServicePipeError::Transport(format!("Cannot obtain HMAC key: {e}")))?;
     auth::sign_payload(&mut payload, &key);
 
     // Open the pipe (blocking — do it on a blocking thread). Bound the whole
@@ -1833,28 +1895,32 @@ async fn run_via_service_pipe(cmd: &str, args: Value, timeout: Duration) -> Resu
     )
     .await
     .map_err(|_| {
-        // MIOT-38: this silent failure previously hid WHY the app fell back
-        // to the scheduled-task/UAC path — log it so the root cause is
-        // visible in tauri-app.log.
-        // P8: rate-limited (P1 storm: 4.298 identical lines in 49 h) and
-        // counted by the pipe-health cooldown.
-        note_pipe_timeout("round-trip timeout");
-        log_rate_limited(true, "pipe_request_failed", |_| {
+        ServicePipeError::Transport({
+            // MIOT-38: this silent failure previously hid WHY the app fell back
+            // to the scheduled-task/UAC path — log it so the root cause is
+            // visible in tauri-app.log.
+            // P8: rate-limited (P1 storm: 4.298 identical lines in 49 h) and
+            // counted by the pipe-health cooldown.
+            note_pipe_timeout("round-trip timeout");
+            log_rate_limited(true, "pipe_request_failed", |_| {
+                format!(
+                    "Bridge service pipe round-trip timed out after {} ms \
+                 (service did not respond) — falling back to scheduled task path",
+                    timeout.as_millis()
+                )
+            });
             format!(
                 "Bridge service pipe round-trip timed out after {} ms \
-                 (service did not respond) — falling back to scheduled task path",
+             (service did not respond)",
                 timeout.as_millis()
             )
-        });
-        format!(
-            "Bridge service pipe round-trip timed out after {} ms \
-             (service did not respond)",
-            timeout.as_millis()
-        )
+        })
     })?
     .map_err(|e| {
-        log::warn!("pipe request task failed: {e}");
-        format!("pipe request task failed: {e}")
+        ServicePipeError::Transport({
+            log::warn!("pipe request task failed: {e}");
+            format!("pipe request task failed: {e}")
+        })
     })?;
 
     let content = match result {
@@ -1870,7 +1936,7 @@ async fn run_via_service_pipe(cmd: &str, args: Value, timeout: Duration) -> Resu
                     "Bridge service pipe request failed: {e} — falling back to scheduled task path"
                 )
             });
-            return Err(e);
+            return Err(ServicePipeError::Transport(e));
         }
     };
 
@@ -1880,11 +1946,13 @@ async fn run_via_service_pipe(cmd: &str, args: Value, timeout: Duration) -> Resu
     // why the healthy pipe was skipped. Every failure now logs its reason.
     let mut v: Value = serde_json::from_str(&content).map_err(|e| {
         log::warn!("Bridge response not valid JSON ({e}) — falling back to task path");
-        format!("Invalid bridge response JSON: {e}")
+        ServicePipeError::Transport(format!("Invalid bridge response JSON: {e}"))
     })?;
     if let Err(e) = auth::verify_response(&mut v, &key) {
         log::warn!("Bridge response HMAC verification failed: {e} — falling back to task path");
-        return Err(format!("Bridge response authentication failed: {e}"));
+        return Err(ServicePipeError::Transport(format!(
+            "Bridge response authentication failed: {e}"
+        )));
     }
 
     let resp_req = v["request_id"].as_str().unwrap_or_default();
@@ -1893,20 +1961,13 @@ async fn run_via_service_pipe(cmd: &str, args: Value, timeout: Duration) -> Resu
             "Bridge response request_id mismatch (expected {request_id}, got {resp_req}) — \
              falling back to task path"
         );
-        return Err(format!(
+        return Err(ServicePipeError::Transport(format!(
             "Bridge response request_id mismatch (expected {}, got {})",
             request_id, resp_req
-        ));
+        )));
     }
 
-    if v["ok"].as_bool().unwrap_or(false) {
-        Ok(v["data"].clone())
-    } else {
-        Err(v["error"]
-            .as_str()
-            .unwrap_or("bridge service failed")
-            .to_string())
-    }
+    bridge_response_result(v)
 }
 
 #[cfg(not(windows))]
@@ -1914,8 +1975,10 @@ async fn run_via_service_pipe(
     _cmd: &str,
     _args: Value,
     _timeout: Duration,
-) -> Result<Value, String> {
-    Err("Bridge service pipe only available on Windows".to_string())
+) -> Result<Value, ServicePipeError> {
+    Err(ServicePipeError::Transport(
+        "Bridge service pipe only available on Windows".to_string(),
+    ))
 }
 
 /// Perform a synchronous request/response round-trip on the bridge named pipe.
@@ -2486,6 +2549,54 @@ fn ensure_task_correct_path() -> TaskHealResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bridge_command_error_returns_without_task_fallback() {
+        let mut task_calls = 0;
+        let route = pipe_failure_route(ServicePipeError::Command(
+            "wmi_ec_read is not allowlisted".to_string(),
+        ));
+        let returned = match route {
+            PipeFailureRoute::ReturnCommandError(reason) => Err(reason),
+            PipeFailureRoute::FallbackToTask(_) => {
+                task_calls += 1;
+                Ok(())
+            }
+        };
+        assert_eq!(returned, Err("wmi_ec_read is not allowlisted".to_string()));
+        assert_eq!(task_calls, 0);
+    }
+
+    #[test]
+    fn bridge_transport_error_routes_to_task_fallback() {
+        let mut task_calls = 0;
+        match pipe_failure_route(ServicePipeError::Transport("pipe unavailable".to_string())) {
+            PipeFailureRoute::ReturnCommandError(reason) => {
+                panic!("unexpected command error: {reason}")
+            }
+            PipeFailureRoute::FallbackToTask(reason) => {
+                assert_eq!(reason, "pipe unavailable");
+                task_calls += 1;
+            }
+        }
+        assert_eq!(task_calls, 1);
+    }
+
+    #[test]
+    fn rejected_wmi_ec_read_preserves_dispatcher_reason() {
+        let err = bridge_response_result(serde_json::json!({
+            "ok": false,
+            "error": "wmi_ec_read arguments rejected: register 0x1234 is not allowlisted"
+        }))
+        .unwrap_err();
+        match pipe_failure_route(err) {
+            PipeFailureRoute::ReturnCommandError(reason) => assert_eq!(
+                reason,
+                "wmi_ec_read arguments rejected: register 0x1234 is not allowlisted"
+            ),
+            PipeFailureRoute::FallbackToTask(_) => panic!("command rejection used fallback"),
+        }
+    }
 
     /// The pre-dispatch housekeeping is a `read_dir`; running it on every
     /// dispatch let a slow filesystem eat a whole 15 s budget (observed:
