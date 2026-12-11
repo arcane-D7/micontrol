@@ -3128,6 +3128,7 @@ mod tests {
         use std::collections::HashMap;
         let _lock = NONCE_TEST_LOCK.lock().unwrap();
 
+        let _env_lock = crate::util::PROCESS_ENV_LOCK.lock().unwrap();
         let orig = std::env::var("LOCALAPPDATA").ok();
         let tmp = std::env::temp_dir().join("micontrol_test_nonce_persist");
         std::env::set_var("LOCALAPPDATA", &tmp);
@@ -3162,6 +3163,7 @@ mod tests {
         use std::collections::HashMap;
         let _lock = NONCE_TEST_LOCK.lock().unwrap();
 
+        let _env_lock = crate::util::PROCESS_ENV_LOCK.lock().unwrap();
         let orig = std::env::var("LOCALAPPDATA").ok();
         let tmp = std::env::temp_dir().join("micontrol_test_nonce_expire");
         std::env::set_var("LOCALAPPDATA", &tmp);
@@ -3194,6 +3196,7 @@ mod tests {
         use std::collections::HashMap;
         let _lock = NONCE_TEST_LOCK.lock().unwrap();
 
+        let _env_lock = crate::util::PROCESS_ENV_LOCK.lock().unwrap();
         let orig = std::env::var("LOCALAPPDATA").ok();
         let tmp = std::env::temp_dir().join("micontrol_test_flush");
         std::env::set_var("LOCALAPPDATA", &tmp);
