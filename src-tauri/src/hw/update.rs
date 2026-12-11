@@ -630,8 +630,8 @@ Signer Name:        Microsoft Windows\r\n";
     /// dead (no orphan process left behind).
     #[test]
     fn pnputil_child_wait_is_bounded_and_kills_tree() {
-        let mut cmd = no_window_command("cmd");
-        cmd.args(["/C", "ping -n 10 127.0.0.1"]);
+        let marker = crate::util::process_spawn::test_sleep::marker("update-timeout");
+        let mut cmd = crate::util::process_spawn::test_sleep::sleeper(&marker);
         let started = std::time::Instant::now();
         let err = process_spawn::run_capture(&mut cmd, std::time::Duration::from_millis(500))
             .expect_err("sleeping child must hit the timeout");
@@ -645,16 +645,6 @@ Signer Name:        Microsoft Windows\r\n";
             started.elapsed()
         );
 
-        // No orphan ping.exe may survive the tree kill.
-        std::thread::sleep(std::time::Duration::from_millis(300));
-        let mut probe = no_window_command("tasklist");
-        probe.args(["/FI", "IMAGENAME eq ping.exe", "/NH"]);
-        let out = process_spawn::run_capture(&mut probe, std::time::Duration::from_secs(15))
-            .expect("tasklist probe failed");
-        assert!(
-            !out.stdout_str().contains("ping.exe"),
-            "ping.exe survived the tree kill: {}",
-            out.stdout_str()
-        );
+        crate::util::process_spawn::test_sleep::assert_gone(&marker);
     }
 }

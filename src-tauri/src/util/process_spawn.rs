@@ -618,6 +618,54 @@ async fn await_or_default(task: tokio::task::JoinHandle<(Vec<u8>, bool)>) -> (Ve
 }
 
 // ---------------------------------------------------------------------------
+// Test-only child-process probes
+// ---------------------------------------------------------------------------
+
+#[cfg(test)]
+pub(crate) mod test_sleep {
+    use super::{run_capture, SpawnOutput};
+    use std::process::Command;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::Duration;
+
+    static NEXT_MARKER: AtomicU64 = AtomicU64::new(0);
+
+    pub(crate) fn marker(label: &str) -> String {
+        format!(
+            "MI_SLEEP_{label}_{}_{}",
+            std::process::id(),
+            NEXT_MARKER.fetch_add(1, Ordering::Relaxed)
+        )
+    }
+
+    pub(crate) fn sleeper(marker: &str) -> Command {
+        let mut command = Command::new("powershell.exe");
+        command.args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            &format!("Start-Sleep -Seconds 30 # {marker}"),
+        ]);
+        command
+    }
+
+    pub(crate) fn assert_gone(marker: &str) {
+        let script = format!(
+            "@(Get-CimInstance Win32_Process | Where-Object {{ $_.ProcessId -ne $PID -and $_.CommandLine -like '*{marker}*' }}).Count"
+        );
+        let mut probe = Command::new("powershell.exe");
+        probe.args(["-NoProfile", "-NonInteractive", "-Command", &script]);
+        let result: SpawnOutput = run_capture(&mut probe, Duration::from_secs(15))
+            .expect("PowerShell process probe failed");
+        assert_eq!(
+            result.stdout_str().trim(),
+            "0",
+            "a process with marker {marker} survived the timeout"
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
 
@@ -690,10 +738,8 @@ mod tests {
 
     #[test]
     fn timeout_kills_tree_fast_and_completely() {
-        // cmd runs ping for ~10 s; a 500 ms timeout must end the call well
-        // under 2 s AND leave no ping.exe behind (the tree died, not just
-        // cmd).
-        let mut cmd = shell("ping -n 10 127.0.0.1");
+        let marker = test_sleep::marker("timeout-tree");
+        let mut cmd = test_sleep::sleeper(&marker);
         let start = Instant::now();
         let err = run(&mut cmd, SpawnPolicy::Quiet, Duration::from_millis(500))
             .expect_err("timed-out child must produce Timeout");
@@ -705,17 +751,7 @@ mod tests {
             "kill took too long: {elapsed:?}"
         );
 
-        // No ping.exe from the dead tree may remain.
-        std::thread::sleep(Duration::from_millis(300));
-        let mut probe = Command::new("tasklist");
-        probe.args(["/FI", "IMAGENAME eq ping.exe", "/NH"]);
-        let probe_out =
-            run_capture(&mut probe, Duration::from_secs(15)).expect("tasklist probe failed");
-        let text = probe_out.stdout_str();
-        assert!(
-            !text.contains("ping.exe"),
-            "ping.exe still alive after tree kill: {text}"
-        );
+        test_sleep::assert_gone(&marker);
     }
 
     #[test]
@@ -761,9 +797,8 @@ mod tests {
 
     #[test]
     fn spawn_detached_returns_pid_without_waiting() {
-        // `ping -n 10` would take ~10 s if we waited; spawn_detached must
-        // return immediately with a pid.
-        let mut cmd = shell("ping -n 10 127.0.0.1");
+        let marker = test_sleep::marker("detached");
+        let mut cmd = test_sleep::sleeper(&marker);
         let start = Instant::now();
         let pid = spawn_detached(&mut cmd, SpawnPolicy::Quiet).expect("detached spawn failed");
         assert!(pid > 0);
@@ -772,10 +807,11 @@ mod tests {
             "detached spawn must not wait: {:?}",
             start.elapsed()
         );
-        // Clean up the stray ping.
+        // Clean up the detached child.
         let mut kill = Command::new("taskkill");
         kill.args(["/PID", &pid.to_string(), "/F"]);
         let _ = run_capture(&mut kill, Duration::from_secs(15));
+        test_sleep::assert_gone(&marker);
     }
 
     #[test]
@@ -794,8 +830,8 @@ mod tests {
             .expect("async capture failed");
         assert!(out.stdout_str().contains("async_hi"));
 
-        // Timeout path: must return Timeout quickly.
-        let cmd = shell("ping -n 10 127.0.0.1");
+        let marker = test_sleep::marker("async-timeout");
+        let cmd = test_sleep::sleeper(&marker);
         let start = Instant::now();
         let err = run_async(cmd, Duration::from_millis(400))
             .await
@@ -806,6 +842,7 @@ mod tests {
             "async kill took too long: {:?}",
             start.elapsed()
         );
+        test_sleep::assert_gone(&marker);
     }
 
     /// C2b migrated these modules off direct child waits; the source must
@@ -847,13 +884,14 @@ mod tests {
     }
 
     /// C2c: the residual-wait migration leans on the helper's tree kill.
-    /// The sleeper is wrapped in a second `cmd /C` level (cmd -> cmd -> ping)
-    /// so the process that actually sleeps is NOT our direct child: only a
-    /// Job Object kill takes that whole tree. After a 600 ms timeout,
-    /// `tasklist` must come back without the sleeper.
+    /// A command shell starts the marked sleeper as its child, so only a tree
+    /// kill removes both processes.
     #[test]
     fn timeout_kills_nested_tree() {
-        let mut cmd = shell("cmd /C ping -n 60 127.0.0.1");
+        let marker = test_sleep::marker("nested-tree");
+        let sleeper = test_sleep::sleeper(&marker);
+        let mut cmd = Command::new("cmd");
+        cmd.arg("/C").arg("powershell.exe").args(sleeper.get_args());
         let start = Instant::now();
         let err = run(&mut cmd, SpawnPolicy::Quiet, Duration::from_millis(600))
             .expect_err("nested sleeper must time out");
@@ -864,19 +902,7 @@ mod tests {
             start.elapsed()
         );
 
-        // No survivor of the dead tree may remain. (Windowless gate
-        // markers on this test-spawned probe: creation_flags /
-        // CREATE_NO_WINDOW are applied by the run_capture helper below.)
-        std::thread::sleep(Duration::from_millis(300));
-        let mut probe = Command::new("tasklist");
-        probe.args(["/FI", "IMAGENAME eq ping.exe", "/NH"]);
-        let probe_out =
-            run_capture(&mut probe, Duration::from_secs(15)).expect("tasklist probe failed");
-        let text = probe_out.stdout_str();
-        assert!(
-            !text.contains("ping.exe"),
-            "nested ping.exe survived the tree kill: {text}"
-        );
+        test_sleep::assert_gone(&marker);
     }
 
     /// C2c migrated the last residual child waits (display, crash_report,
