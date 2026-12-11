@@ -1215,6 +1215,14 @@ mod pipe_server {
     const MAX_CONCURRENT_CLIENTS: usize = 64;
     static ACTIVE_CLIENTS: AtomicUsize = AtomicUsize::new(0);
 
+    fn spawn_client_with<F, S>(spawn: S, worker: F) -> io::Result<()>
+    where
+        F: FnOnce() + Send + 'static,
+        S: FnOnce(F) -> io::Result<std::thread::JoinHandle<()>>,
+    {
+        spawn(worker).map(drop)
+    }
+
     /// RAII slot in the concurrent-client budget.
     struct ClientSlot;
 
@@ -1648,26 +1656,38 @@ mod pipe_server {
             // HANDLE contains a raw pointer in windows-rs, so pass its numeric
             // value across the thread boundary and rebuild it inside.
             let raw_handle = handle.0 as isize;
-            std::thread::spawn(move || {
-                let _slot = slot;
-                let handle = HANDLE(raw_handle as *mut core::ffi::c_void);
-                handle_client(handle);
-                // Release the WMI/COM connections this request opened BEFORE the
-                // thread exits. At thread exit COM tears the apartment down (and
-                // unloads the WMI providers) first, and Rust runs the
-                // `thread_local!` destructors after that; releasing a cached
-                // `IWbemServices` there calls a vtable slot in unmapped memory
-                // and takes this whole service down with it. Live evidence:
-                // 43 `0xc0000005` crashes in 11 h of `IoTSvc` (SCM 7034,
-                // `WIN32_EXIT_CODE 1067`), all of them inside that destructor,
-                // reached from `{"op":"charge_limit_read"}` which reads the EC
-                // charge limit over WMI.
-                micontrol_lib::hw::wmi_cache::release_current_thread();
+            let spawn_result = spawn_client_with(
+                |worker| {
+                    std::thread::Builder::new()
+                        .name("ecram-pipe-client".into())
+                        .spawn(worker)
+                },
+                move || {
+                    let _slot = slot;
+                    let handle = HANDLE(raw_handle as *mut core::ffi::c_void);
+                    handle_client(handle);
+                    // Release COM-backed WMI state while the thread's COM
+                    // apartment is still alive, before thread-local teardown.
+                    micontrol_lib::hw::wmi_cache::release_current_thread();
+                    unsafe {
+                        DisconnectNamedPipe(handle).ok();
+                        CloseHandle(handle).ok();
+                    }
+                },
+            );
+            if let Err(e) = spawn_result {
+                super::service_log(&format!(
+                    "failed to spawn pipe client handler (active limit {MAX_CONCURRENT_CLIENTS}): {e}"
+                ));
+                write_response(
+                    handle,
+                    r#"{"ok":false,"error":"service resources unavailable; retry request"}"#,
+                );
                 unsafe {
                     DisconnectNamedPipe(handle).ok();
                     CloseHandle(handle).ok();
                 }
-            });
+            }
         }
 
         super::service_log("pipe server shutting down");
@@ -2150,6 +2170,22 @@ mod pipe_server {
         }
 
         use super::*;
+
+        #[test]
+        fn simulated_thread_spawn_failure_is_typed_and_next_request_recovers() {
+            let failed = spawn_client_with(
+                |_worker| Err(io::Error::other("simulated resource exhaustion")),
+                || {},
+            );
+            assert_eq!(
+                failed.unwrap_err().to_string(),
+                "simulated resource exhaustion"
+            );
+
+            let recovered =
+                spawn_client_with(|worker| std::thread::Builder::new().spawn(worker), || {});
+            assert!(recovered.is_ok());
+        }
 
         /// A 16-byte MCPI header (magic "MCPI") must be classified as binary
         /// on the first chunk, not waited on for a `}` that never comes.
