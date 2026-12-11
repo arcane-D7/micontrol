@@ -26,7 +26,7 @@ interface Props {
 }
 
 /** Última leitura da bateria que chegou a este ecrã (estado 2: "há N s"). */
-function useBatteryFreshness(hasBattery: boolean) {
+function useBatteryFreshness(hasBattery: boolean, ageMs?: number) {
   const lastReadRef = useRef<number | null>(null);
   const [updatedAgoSec, setUpdatedAgoSec] = useState<number | null>(null);
   const [lastReadClock, setLastReadClock] = useState<string | null>(null);
@@ -34,12 +34,15 @@ function useBatteryFreshness(hasBattery: boolean) {
   // Reinicia em cada leitura nova (o poll lento é de 15 s).
   useEffect(() => {
     if (!hasBattery) return;
-    lastReadRef.current = Date.now();
-    setUpdatedAgoSec(0);
+    lastReadRef.current = Date.now() - (ageMs ?? 0);
+    setUpdatedAgoSec(Math.round((ageMs ?? 0) / 1000));
     setLastReadClock(
-      new Date().toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }),
+      new Date(Date.now() - (ageMs ?? 0)).toLocaleTimeString(undefined, {
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
     );
-  }, [hasBattery]);
+  }, [hasBattery, ageMs]);
 
   // Um tick por segundo, e só para o contador — não re-renderiza dados.
   useEffect(() => {
@@ -62,11 +65,15 @@ function BatteryTab({ hw }: Props) {
     setCare,
     reload: reloadCare,
   } = useBatteryCare();
-  const { updatedAgoSec, lastReadClock } = useBatteryFreshness(hw.battery != null);
+  const { updatedAgoSec, lastReadClock } = useBatteryFreshness(
+    hw.battery != null,
+    hw.battery?.age_ms,
+  );
   const { setChargingThreshold, refreshBattery } = hw;
 
-  // Estado 3: há valores mas o último poll falhou → mantêm-se e diz-se desde quando.
-  const staleSince = hw.battery != null && hw.error != null ? lastReadClock : null;
+  // Estado 3: valores explicitamente stale do backend ou falha do último poll.
+  const staleSince =
+    hw.battery != null && (hw.battery.stale || hw.error != null) ? lastReadClock : null;
   // Vazio: nunca houve leitura e a carga inicial já terminou com erro.
   const unavailable = hw.battery == null && !hw.loading && hw.error != null;
 

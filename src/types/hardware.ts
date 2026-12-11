@@ -86,6 +86,10 @@ export interface BatteryInfo {
   /** AC adapter input power in milliwatts. Null when not plugged in or when the
    * ECRAM register offset for this laptop has not yet been confirmed. */
   ac_input_power_mw: number | null;
+  /** Age of the backend snapshot at response time; absent on legacy/mocks. */
+  age_ms?: number;
+  /** Whether the backend snapshot exceeded its freshness window. */
+  stale?: boolean;
 }
 
 export interface AiBrightnessConfig {

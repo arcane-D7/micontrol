@@ -46,6 +46,10 @@ pub struct BatteryInfo {
     /// True if the AC adapter is negotiating hyper charging (>65W sustained).
     /// The TM2424 ships with a 100W GaN adapter.
     pub is_hyper_charging: bool,
+    /// Age of this observation when returned, in milliseconds.
+    pub age_ms: u64,
+    /// True when this is a cached observation, never a fresh WMI result.
+    pub stale: bool,
 }
 
 /// Normalize the two WMI rate fields into the public signed representation.
@@ -99,15 +103,46 @@ struct BatteryStaticData {
 #[cfg(windows)]
 static BATTERY_STATIC_DATA: OnceLock<BatteryStaticData> = OnceLock::new();
 
-/// Upper bound for a single battery WMI query. WMI (COM) can hang for ~15 s
-/// when the battery driver is unresponsive; we cap the caller's wait at 5 s
-/// and fall back to the last known-good snapshot (MIOT-02, crash mitigation).
-#[cfg(windows)]
-const BATTERY_QUERY_TIMEOUT: Duration = Duration::from_secs(5);
-
 /// Last successfully produced `BatteryInfo`, used when a WMI query times out.
 #[cfg(windows)]
 static LAST_GOOD_BATTERY: Mutex<Option<BatteryInfo>> = Mutex::new(None);
+
+/// Monotonic time of the last successful observation, for honest cache age.
+#[cfg(windows)]
+static LAST_GOOD_BATTERY_AT: Mutex<Option<Instant>> = Mutex::new(None);
+
+#[cfg(windows)]
+fn claim_query_slot(in_flight: &std::sync::atomic::AtomicBool) -> bool {
+    in_flight
+        .compare_exchange(
+            false,
+            true,
+            std::sync::atomic::Ordering::AcqRel,
+            std::sync::atomic::Ordering::Acquire,
+        )
+        .is_ok()
+}
+
+/// Timed-out callers never enqueue behind a wedged COM query.
+#[cfg(windows)]
+static BATTERY_QUERY_IN_FLIGHT: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(windows)]
+const BATTERY_STALE_AFTER: Duration = Duration::from_secs(15);
+
+#[cfg(windows)]
+fn battery_query_timeout() -> Duration {
+    const DEFAULT_MS: u64 = 8_000;
+    const MIN_MS: u64 = 5_000;
+    const MAX_MS: u64 = 30_000;
+    let configured = std::env::var("MICONTROL_BATTERY_QUERY_TIMEOUT_MS")
+        .ok()
+        .and_then(|value| value.parse::<u64>().ok())
+        .unwrap_or(DEFAULT_MS)
+        .clamp(MIN_MS, MAX_MS);
+    Duration::from_millis(configured)
+}
 
 /// Last successful battery snapshot, without touching WMI.
 ///
@@ -118,7 +153,25 @@ static LAST_GOOD_BATTERY: Mutex<Option<BatteryInfo>> = Mutex::new(None);
 /// query of the session.
 #[cfg(windows)]
 pub fn cached_battery_info() -> Option<BatteryInfo> {
-    crate::util::panic::lock_or_recover(&LAST_GOOD_BATTERY).clone()
+    let info = crate::util::panic::lock_or_recover(&LAST_GOOD_BATTERY).clone()?;
+    Some(with_battery_age(
+        info,
+        *crate::util::panic::lock_or_recover(&LAST_GOOD_BATTERY_AT),
+        Instant::now(),
+    ))
+}
+
+#[cfg(windows)]
+fn with_battery_age(
+    mut info: BatteryInfo,
+    recorded_at: Option<Instant>,
+    now: Instant,
+) -> BatteryInfo {
+    info.age_ms = recorded_at
+        .map(|at| now.saturating_duration_since(at).as_millis() as u64)
+        .unwrap_or(u64::MAX);
+    info.stale = info.age_ms >= BATTERY_STALE_AFTER.as_millis() as u64;
+    info
 }
 
 /// Wall-clock duration of the last COMPLETED WMI battery query, in ms.
@@ -336,7 +389,7 @@ fn breaker_degraded() -> bool {
 }
 
 /// Fetch battery info without blocking the caller for longer than
-/// [`BATTERY_QUERY_TIMEOUT`].
+/// [`battery_query_timeout`].
 ///
 /// S69 (residual handle-leak root cause): this used to spawn a fresh
 /// `battery-wmi-query` thread per real query (every 15 s). Each new thread
@@ -351,11 +404,17 @@ fn breaker_degraded() -> bool {
 pub fn get_battery_info() -> HardwareResult<BatteryInfo> {
     use std::sync::mpsc;
 
+    if BATTERY_QUERY_IN_FLIGHT.load(std::sync::atomic::Ordering::Acquire) {
+        return cached_battery_info().ok_or_else(|| {
+            HardwareError::Timeout("battery WMI query is still in flight; no snapshot yet".into())
+        });
+    }
+
     let gate = battery_gate().acquire(Instant::now());
     match gate {
         QueryGate::Query => {}
         QueryGate::Throttled => {
-            if let Some(info) = crate::util::panic::lock_or_recover(&LAST_GOOD_BATTERY).clone() {
+            if let Some(info) = cached_battery_info() {
                 return Ok(info);
             }
             // No snapshot yet (first call of the session) — fall through and query.
@@ -374,7 +433,7 @@ pub fn get_battery_info() -> HardwareResult<BatteryInfo> {
                  timeouts (retry in {} ms)",
                 retry_in.as_millis()
             );
-            return match crate::util::panic::lock_or_recover(&LAST_GOOD_BATTERY).clone() {
+            return match cached_battery_info() {
                 Some(info) => Ok(info),
                 None => Err(HardwareError::Timeout(format!(
                     "battery WMI query circuit open after {consecutive_timeouts} consecutive \
@@ -383,6 +442,12 @@ pub fn get_battery_info() -> HardwareResult<BatteryInfo> {
                 ))),
             };
         }
+    }
+
+    if !claim_query_slot(&BATTERY_QUERY_IN_FLIGHT) {
+        return cached_battery_info().ok_or_else(|| {
+            HardwareError::Timeout("battery WMI query is still in flight; no snapshot yet".into())
+        });
     }
 
     let started = Instant::now();
@@ -400,7 +465,8 @@ pub fn get_battery_info() -> HardwareResult<BatteryInfo> {
         let _ = tx.send(BatteryRequest { result_tx });
     }
 
-    match result_rx.recv_timeout(BATTERY_QUERY_TIMEOUT) {
+    let timeout = battery_query_timeout();
+    match result_rx.recv_timeout(timeout) {
         Ok(result) => {
             // A reply — even a hard query error — means the provider answered.
             if let Some(streak) = battery_gate().record_success() {
@@ -410,10 +476,6 @@ pub fn get_battery_info() -> HardwareResult<BatteryInfo> {
                         "battery WMI recovered after {streak} consecutive timeouts"
                     );
                 }
-            }
-            if let Ok(info) = &result {
-                let mut guard = crate::util::panic::lock_or_recover(&LAST_GOOD_BATTERY);
-                *guard = Some(info.clone());
             }
             result
         }
@@ -434,22 +496,21 @@ pub fn get_battery_info() -> HardwareResult<BatteryInfo> {
                     target: "hw::battery",
                     "{} — circuit open for {} s after {streak} consecutive timeouts; \
                      serving last known-good snapshot",
-                    battery_timeout_message(waited, BATTERY_QUERY_TIMEOUT, last_completed),
+                    battery_timeout_message(waited, timeout, last_completed),
                     backoff.as_secs()
                 ),
                 None => log::warn!(
                     target: "hw::battery",
                     "{} — returning last known-good snapshot",
-                    battery_timeout_message(waited, BATTERY_QUERY_TIMEOUT, last_completed)
+                    battery_timeout_message(waited, timeout, last_completed)
                 ),
             }
-            let cached = crate::util::panic::lock_or_recover(&LAST_GOOD_BATTERY).clone();
-            if let Some(info) = cached {
+            if let Some(info) = cached_battery_info() {
                 Ok(info)
             } else {
                 Err(HardwareError::Timeout(format!(
                     "{} (no cached snapshot yet)",
-                    battery_timeout_message(waited, BATTERY_QUERY_TIMEOUT, last_completed)
+                    battery_timeout_message(waited, timeout, last_completed)
                 )))
             }
         }
@@ -494,7 +555,14 @@ fn last_query_latency() -> Option<Duration> {
 fn battery_worker_loop(rx: std::sync::mpsc::Receiver<BatteryRequest>) {
     for req in rx {
         let started = Instant::now();
-        let result = get_battery_info_inner();
+        let mut result = get_battery_info_inner();
+        if let Ok(info) = &mut result {
+            info.age_ms = 0;
+            info.stale = false;
+            *crate::util::panic::lock_or_recover(&LAST_GOOD_BATTERY) = Some(info.clone());
+            *crate::util::panic::lock_or_recover(&LAST_GOOD_BATTERY_AT) = Some(Instant::now());
+        }
+        BATTERY_QUERY_IN_FLIGHT.store(false, std::sync::atomic::Ordering::Release);
         let elapsed_ms = started.elapsed().as_millis() as u64;
         LAST_QUERY_LATENCY_MS.store(elapsed_ms, std::sync::atomic::Ordering::Relaxed);
         if elapsed_ms >= BATTERY_SLOW_QUERY_LOG_MS {
@@ -818,6 +886,8 @@ fn get_battery_info_inner() -> HardwareResult<BatteryInfo> {
         ac_input_power_mw,
         health_label: snapshot.health_label,
         is_hyper_charging: snapshot.is_hyper_charging,
+        age_ms: 0,
+        stale: false,
     })
 }
 
@@ -1035,6 +1105,8 @@ pub fn get_battery_info() -> HardwareResult<BatteryInfo> {
         ac_input_power_mw: None,
         health_label: "Good".to_string(),
         is_hyper_charging: false,
+        age_ms: 0,
+        stale: false,
     })
 }
 
@@ -1196,9 +1268,53 @@ mod tests {
         clear_thread.join().expect("clear thread panicked");
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn query_slot_allows_only_one_in_flight_query() {
+        let in_flight = std::sync::atomic::AtomicBool::new(false);
+        assert!(claim_query_slot(&in_flight));
+        assert!(!claim_query_slot(&in_flight));
+        in_flight.store(false, std::sync::atomic::Ordering::Release);
+        assert!(claim_query_slot(&in_flight));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn cached_snapshot_reports_age_and_stale_state() {
+        let info = BatteryInfo {
+            level: 50,
+            is_charging: false,
+            is_plugged: false,
+            health_percent: 100.0,
+            cycle_count: 0,
+            designed_capacity_mwh: 1,
+            full_capacity_mwh: 1,
+            manufacturer: String::new(),
+            device_name: String::new(),
+            serial_number: String::new(),
+            chemistry: String::new(),
+            temperature_celsius: None,
+            time_remaining_minutes: None,
+            time_to_full_minutes: None,
+            charge_rate_mw: 0,
+            voltage_mv: 0,
+            ac_input_power_mw: None,
+            health_label: "Good".into(),
+            is_hyper_charging: false,
+            age_ms: 0,
+            stale: false,
+        };
+        let now = Instant::now();
+        let recent = with_battery_age(info.clone(), Some(now - Duration::from_secs(2)), now);
+        assert_eq!(recent.age_ms, 2_000);
+        assert!(!recent.stale);
+        let old = with_battery_age(info, Some(now - Duration::from_secs(20)), now);
+        assert_eq!(old.age_ms, 20_000);
+        assert!(old.stale);
+    }
+
     /// The timeout line must contain the MEASURED wait, not the constant
-    /// threshold. Production logged "exceeded 5000 ms" 798 times because the
-    /// format used `BATTERY_QUERY_TIMEOUT`.
+    /// format used the former fixed 5 s timeout.
     #[cfg(windows)]
     #[test]
     fn timeout_message_reports_measured_latency_not_the_threshold() {
