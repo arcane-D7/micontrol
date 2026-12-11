@@ -47,6 +47,12 @@ const STEPS = [
     cwd: 'src-tauri',
     env: { RUST_TEST_THREADS: '1' },
   },
+  {
+    id: 'test-network',
+    name: 'Test network isolation gate (no wildcard binds)',
+    cmd: 'node',
+    args: ['scripts/check-test-network.mjs'],
+  },
   { id: 'tsc', name: 'TypeScript type check', cmd: 'npx', args: ['tsc', '--noEmit'] },
   { id: 'lint', name: 'ESLint', cmd: 'pnpm', args: ['run', 'lint'] },
   { id: 'format', name: 'Prettier check', cmd: 'pnpm', args: ['run', 'format:check'] },

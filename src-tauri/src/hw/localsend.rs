@@ -195,6 +195,13 @@ fn discovery_socket() -> std::io::Result<tokio::net::UdpSocket> {
     tokio::net::UdpSocket::from_std(std_sock)
 }
 
+/// Unit tests must not open wildcard sockets. Windows treats every test-binary
+/// hash as a new application, so a single `0.0.0.0` bind raises a firewall
+/// prompt on every `cargo test`. Live LAN discovery is opt-in and explicit.
+fn live_lan_tests_allowed() -> bool {
+    !cfg!(test) || std::env::var_os("MI_ALLOW_LIVE_LAN_TESTS").is_some()
+}
+
 /// Send an announcement and collect peers for `duration`.
 ///
 /// Always sends the announcement so peers react (register reply or UDP
@@ -202,6 +209,12 @@ fn discovery_socket() -> std::io::Result<tokio::net::UdpSocket> {
 /// also processed by the server loop; here we surface everything that comes
 /// back over UDP.
 pub async fn discover_peers(duration: Duration) -> Vec<LocalSendPeer> {
+    if !live_lan_tests_allowed() {
+        log::debug!(
+            "[localsend] discovery skipped in tests; set MI_ALLOW_LIVE_LAN_TESTS=1 for live LAN"
+        );
+        return Vec::new();
+    }
     let Ok(socket) = discovery_socket() else {
         return Vec::new();
     };
@@ -1521,7 +1534,9 @@ mod tests {
 
     #[tokio::test]
     async fn discover_returns_empty_without_network() {
-        // Bounded sanity check: should complete within duration without peers.
+        // Bounded sanity check: unit tests must not bind 0.0.0.0:53317 or join
+        // multicast, otherwise Windows raises a firewall prompt for every new
+        // test-binary hash. Live LAN discovery requires MI_ALLOW_LIVE_LAN_TESTS=1.
         let peers = discover_peers(Duration::from_millis(150)).await;
         assert!(peers.len() < 5); // never our own self
         assert!(!peers.iter().any(|p| p.fingerprint == fingerprint()));

@@ -163,8 +163,21 @@ pub fn parse_identity_payload(payload: &[u8], src: SocketAddr) -> Result<KdeDevi
 // `tcp_port` discoverable via the TCP identity exchange, defaulting to the
 // well-known 1716 when a peer does not negotiate otherwise.
 
+/// Unit tests must not open wildcard sockets. Windows treats every test-binary
+/// hash as a new application, so a single `0.0.0.0` bind raises a firewall
+/// prompt on every `cargo test`. Live LAN discovery is opt-in and explicit.
+fn live_lan_tests_allowed() -> bool {
+    !cfg!(test) || std::env::var_os("MI_ALLOW_LIVE_LAN_TESTS").is_some()
+}
+
 /// Discover KDE Connect devices on the LAN for `duration`.
 pub async fn discover_devices(duration: Duration) -> Vec<KdeDevice> {
+    if !live_lan_tests_allowed() {
+        log::debug!(
+            "[kde_connect] discovery skipped in tests; set MI_ALLOW_LIVE_LAN_TESTS=1 for live LAN"
+        );
+        return Vec::new();
+    }
     let socket = match discovery_socket() {
         Ok(s) => s,
         Err(_) => return Vec::new(),
@@ -340,7 +353,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "live LAN discovery: binds 0.0.0.0:1716 (triggers a Windows firewall dialog for every new test-binary hash). Run manually: cargo test discover_returns_empty -- --ignored"]
+    #[ignore = "live LAN discovery: needs MI_ALLOW_LIVE_LAN_TESTS=1; without it the guard returns empty and no socket/firewall prompt is created"]
     fn discover_returns_empty_without_network() {
         let rt = tokio::runtime::Builder::new_current_thread()
             .enable_all()
