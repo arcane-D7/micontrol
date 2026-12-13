@@ -393,9 +393,11 @@ export async function invoke<T>(command: string, args?: InvokeArgs): Promise<T> 
         version: unknown('WMI Win32_BIOS.SMBIOSBIOSVersion'),
         release_date: unknown('WMI Win32_BIOS.ReleaseDate'),
         cpuid: unknown('WMI Win32_Processor.ProcessorId'),
+        cpuid_signature: unknown('WMI Win32_Processor.ProcessorId (CPUID signature)'),
         microcode_revision: unknown(
-          'Registry HKLM\\HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0\\Update Revision',
+          'Active CPU microcode from registry Update Revision (MSR 0x8B)',
         ),
+        microcode_revision_raw: unknown('Registry Update Revision, little-endian bytes'),
       } as BiosHardwareInfo as T;
     }
 

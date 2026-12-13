@@ -8,10 +8,12 @@ function ObservationRow({
   label,
   item,
   loading = false,
+  detail,
 }: {
   label: string;
   item: HardwareObservation<string> | null;
   loading?: boolean;
+  detail?: string;
 }) {
   const value = loading ? t('common.loading') : (item?.value ?? t('system.systemHealth.unknown'));
   const status = loading ? 'loading' : !item?.value ? 'unknown' : item.stale ? 'stale' : 'current';
@@ -27,7 +29,9 @@ function ObservationRow({
     <div className="system-health-row">
       <div>
         <div className="system-health-label">{label}</div>
-        <div className="system-health-value">{value}</div>
+        <div className="system-health-value" title={detail}>
+          {value}
+        </div>
         <div className="system-health-meta">
           {item?.source ?? t('system.systemHealth.sourceUnknown')}
           {item?.timestamp
@@ -157,9 +161,15 @@ export default function SystemHealthCards() {
           loading={biosLoading}
         />
         <ObservationRow
+          label={t('system.systemHealth.cpuidSignature')}
+          item={bios?.cpuid_signature ?? null}
+          loading={biosLoading}
+        />
+        <ObservationRow
           label={t('system.systemHealth.microcode')}
           item={bios?.microcode_revision ?? null}
           loading={biosLoading}
+          detail={bios?.microcode_revision_raw.value ?? undefined}
         />
       </article>
     </section>

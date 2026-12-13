@@ -29,7 +29,9 @@ beforeEach(() => {
       version: unknown('WMI BIOS'),
       release_date: unknown('WMI BIOS date'),
       cpuid: unknown('WMI Processor ID'),
-      microcode_revision: unknown('Registry microcode'),
+      cpuid_signature: unknown('CPUID signature'),
+      microcode_revision: unknown('Active CPU microcode'),
+      microcode_revision_raw: unknown('Raw registry revision'),
     });
   });
 });
@@ -41,7 +43,8 @@ describe('SystemHealthCards', () => {
     expect(await screen.findByText('Intel ME health')).toBeInTheDocument();
     expect(screen.getByText('BIOS and processor')).toBeInTheDocument();
     expect(screen.getByText('Health state')).toBeInTheDocument();
-    expect(screen.getByText('Microcode revision')).toBeInTheDocument();
+    expect(screen.getByText('Family, model, and stepping signature')).toBeInTheDocument();
+    expect(screen.getByText('Active processor microcode')).toBeInTheDocument();
     expect(screen.getAllByText('Unknown').length).toBeGreaterThan(1);
     expect(screen.queryByText('Healthy')).not.toBeInTheDocument();
     expect(invoke).toHaveBeenCalledWith('get_me_health');
@@ -77,7 +80,9 @@ it('shows separate loading states until ME and BIOS resolve, then shows source a
       version: { value: 'XMAPT4B0', source: 'SMBIOS', timestamp: 'bios-time', stale: false },
       release_date: unknown('SMBIOS'),
       cpuid: unknown('CPUID'),
+      cpuid_signature: unknown('CPUID signature'),
       microcode_revision: unknown('Registry'),
+      microcode_revision_raw: unknown('Raw registry'),
     });
   });
   expect(await screen.findByText('XMAPT4B0')).toBeInTheDocument();

@@ -43,6 +43,12 @@ pub struct DriverCatalogItem {
     pub manifest_state: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct DriverCatalogRefreshResult {
+    pub status: String,
+    pub reason: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DriverCatalog {
     pub model: Option<String>,
@@ -51,6 +57,10 @@ pub struct DriverCatalog {
     pub source: Option<String>,
     pub fetched_at: Option<u64>,
     pub reason: Option<String>,
+    #[serde(default)]
+    pub last_refresh_attempt: Option<u64>,
+    #[serde(default)]
+    pub last_refresh_result: Option<DriverCatalogRefreshResult>,
 }
 
 impl DriverCatalog {
@@ -62,6 +72,8 @@ impl DriverCatalog {
             source: None,
             fetched_at: None,
             reason: Some(reason.into()),
+            last_refresh_attempt: None,
+            last_refresh_result: None,
         }
     }
 }
@@ -365,10 +377,17 @@ pub fn get_driver_catalog() -> DriverCatalog {
         return DriverCatalog::failed(Some(model), "Slug de modelo inválido");
     }
     match cached_catalog(&model) {
-        Some(c) => stale_catalog(
-            c,
-            "Catálogo em cache; última atualização não confirmada nesta sessão",
-        ),
+        Some(c) => {
+            let reason = c
+                .last_refresh_result
+                .as_ref()
+                .filter(|result| result.status == "failed")
+                .and_then(|result| result.reason.clone())
+                .unwrap_or_else(|| {
+                    "Catálogo em cache; última atualização não confirmada nesta sessão".into()
+                });
+            stale_catalog(c, reason)
+        }
         None => DriverCatalog {
             model: Some(model),
             state: DriverCatalogState::Empty,
@@ -376,6 +395,8 @@ pub fn get_driver_catalog() -> DriverCatalog {
             source: None,
             fetched_at: None,
             reason: None,
+            last_refresh_attempt: None,
+            last_refresh_result: None,
         },
     }
 }
@@ -407,17 +428,27 @@ pub async fn refresh_driver_catalog() -> DriverCatalog {
         return DriverCatalog::failed(Some(model), "Slug de modelo inválido");
     }
     let previous = cached_catalog(&model);
+    let attempt = now_epoch();
     match fetch_and_parse(&model, previous.as_ref()).await {
-        Ok(catalog) => {
+        Ok(mut catalog) => {
+            record_refresh_result(&mut catalog, attempt, "ok", None);
             if let Err(e) = write_cache(&model, &catalog) {
                 log::warn!("Não foi possível guardar cache do catálogo de drivers: {e}");
             }
             catalog
         }
-        Err(reason) => match previous {
-            Some(stale) => stale_catalog(stale, reason.to_string()),
-            None => DriverCatalog::failed(Some(model), reason.to_string()),
-        },
+        Err(reason) => {
+            let reason = reason.to_string();
+            let mut catalog = previous.map_or_else(
+                || DriverCatalog::failed(Some(model.clone()), reason.clone()),
+                |cached| stale_catalog(cached, reason.clone()),
+            );
+            record_refresh_result(&mut catalog, attempt, "failed", Some(reason));
+            if let Err(e) = write_cache(&model, &catalog) {
+                log::warn!("Não foi possível guardar resultado da atualização do catálogo: {e}");
+            }
+            catalog
+        }
     }
 }
 
@@ -554,12 +585,35 @@ async fn fetch_and_parse(
         source: Some(source),
         fetched_at: Some(now_epoch()),
         reason: None,
+        last_refresh_attempt: None,
+        last_refresh_result: None,
     })
+}
+
+fn record_refresh_result(
+    catalog: &mut DriverCatalog,
+    attempt: u64,
+    status: &str,
+    reason: Option<String>,
+) {
+    catalog.last_refresh_attempt = Some(attempt);
+    catalog.last_refresh_result = Some(DriverCatalogRefreshResult {
+        status: status.to_owned(),
+        reason,
+    });
 }
 
 fn write_cache(model: &str, catalog: &DriverCatalog) -> HardwareResult<()> {
     let store =
         crate::util::state_store::driver_catalog_store().map_err(|e| catalog_err(e.to_string()))?;
+    write_cache_to(&store, model, catalog)
+}
+
+fn write_cache_to(
+    store: &crate::util::state_store::Store<Value>,
+    model: &str,
+    catalog: &DriverCatalog,
+) -> HardwareResult<()> {
     let mut catalogs = match store.load().map_err(|e| catalog_err(e.to_string()))? {
         Some(Value::Object(map)) => map,
         _ => serde_json::Map::new(),
@@ -661,6 +715,47 @@ mod tests {
         assert_eq!(item.version, None);
     }
     #[test]
+    fn network_failure_persists_stale_result_without_erasing_cached_items() {
+        let root = std::env::temp_dir().join(format!("driver-catalog-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).expect("create test store root");
+        let store = crate::util::state_store::driver_catalog_store_in(&root);
+        let cached = DriverCatalog {
+            model: Some("TM2424".into()),
+            state: DriverCatalogState::Ready,
+            items: vec![DriverCatalogItem {
+                id: "known-driver".into(),
+                ..Default::default()
+            }],
+            source: Some("portal".into()),
+            fetched_at: Some(123),
+            reason: None,
+            last_refresh_attempt: None,
+            last_refresh_result: None,
+        };
+        write_cache_to(&store, "TM2424", &cached).expect("write valid cache");
+
+        let mut stale = stale_catalog(cached, "Falha de rede: timeout");
+        record_refresh_result(
+            &mut stale,
+            456,
+            "failed",
+            Some("Falha de rede: timeout".into()),
+        );
+        write_cache_to(&store, "TM2424", &stale).expect("persist refresh failure");
+
+        let persisted = store.load().expect("load state").expect("cached catalog");
+        let catalog: DriverCatalog = serde_json::from_value(persisted["TM2424"].clone()).unwrap();
+        assert_eq!(catalog.state, DriverCatalogState::Stale);
+        assert_eq!(catalog.items.len(), 1);
+        assert_eq!(catalog.items[0].id, "known-driver");
+        assert_eq!(catalog.reason.as_deref(), Some("Falha de rede: timeout"));
+        assert_eq!(catalog.last_refresh_attempt, Some(456));
+        assert_eq!(catalog.last_refresh_result.unwrap().status, "failed");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn cached_catalog_becomes_stale_without_losing_its_timestamp() {
         let c = DriverCatalog {
             model: Some("TM2424".into()),
@@ -669,6 +764,8 @@ mod tests {
             source: Some("portal".into()),
             fetched_at: Some(123),
             reason: None,
+            last_refresh_attempt: None,
+            last_refresh_result: None,
         };
         let c = stale_catalog(c, "HTTP 429");
         assert_eq!(c.fetched_at, Some(123));
