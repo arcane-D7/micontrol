@@ -942,8 +942,13 @@ export function useHardware() {
       setError(null);
       return result;
     } catch (e) {
-      console.error('[iot] get_iot_region_hex failed:', e);
-      setError(getUserFriendlyMessage(parseErrorResponse(e), translate));
+      const error = parseErrorResponse(e);
+      if (error.code === 'ecram_driver_blocked') {
+        console.warn('[iot] get_iot_region_hex blocked by driver:', error.code);
+      } else {
+        console.error('[iot] get_iot_region_hex failed:', e);
+        setError(getUserFriendlyMessage(error, translate));
+      }
       throw e;
     }
   }, []);

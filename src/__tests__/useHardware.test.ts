@@ -356,3 +356,40 @@ describe('useHardware', () => {
     });
   });
 });
+
+describe('useHardware IoT region errors', () => {
+  it('warns for the expected driver block but keeps unexpected failures as errors', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    let regionError: unknown = JSON.stringify({
+      code: 'ecram_driver_blocked',
+      message: 'Region blocked by driver',
+    });
+    vi.mocked(invoke).mockImplementation(((command: string) =>
+      command === 'get_iot_region_hex'
+        ? Promise.reject(regionError)
+        : mockInvokeImplementation(command)) as never);
+    const { result } = renderHook(() => useHardware());
+
+    await act(async () => {
+      await expect(result.current.getIotRegionHex('ERAM')).rejects.toBeTruthy();
+    });
+    expect(warnSpy).toHaveBeenCalledWith(
+      '[iot] get_iot_region_hex blocked by driver:',
+      'ecram_driver_blocked',
+    );
+    expect(errorSpy).not.toHaveBeenCalledWith(
+      '[iot] get_iot_region_hex failed:',
+      expect.anything(),
+    );
+
+    regionError = JSON.stringify({ code: 'unexpected_iot_error', message: 'Unexpected failure' });
+    await act(async () => {
+      await expect(result.current.getIotRegionHex('IOT_STATUS')).rejects.toBeTruthy();
+    });
+    expect(errorSpy).toHaveBeenCalledWith('[iot] get_iot_region_hex failed:', regionError);
+
+    errorSpy.mockRestore();
+    warnSpy.mockRestore();
+  });
+});

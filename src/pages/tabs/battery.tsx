@@ -71,9 +71,8 @@ function BatteryTab({ hw }: Props) {
   );
   const { setChargingThreshold, refreshBattery } = hw;
 
-  // Estado 3: valores explicitamente stale do backend ou falha do último poll.
-  const staleSince =
-    hw.battery != null && (hw.battery.stale || hw.error != null) ? lastReadClock : null;
+  // Estado 3: apenas o estado de frescura próprio da bateria.
+  const staleSince = hw.battery != null && hw.battery.stale ? lastReadClock : null;
   // Vazio: nunca houve leitura e a carga inicial já terminou com erro.
   const unavailable = hw.battery == null && !hw.loading && hw.error != null;
 

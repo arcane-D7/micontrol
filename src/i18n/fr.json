@@ -1145,7 +1145,19 @@
     "kb_backlight": "Rétroéclairage du clavier",
     "ec_unavailable_title": "EC RAM indisponible",
     "ec_unavailable_hint": "Le pilote IoT de ce modèle bloque la lecture de l'EC RAM : ces valeurs ne peuvent pas être mesurées. Elles s'affichent — au lieu de zéros qui ressemblent à des mesures.",
-    "gpuUsage": "Utilisation du GPU"
+    "gpuUsage": "Utilisation du GPU",
+    "ecLog": {
+      "title": "Diagnostic EC Log",
+      "status": "État",
+      "available": "Disponible",
+      "stale": "Obsolète",
+      "unavailable": "Indisponible",
+      "source": "Source",
+      "timestamp": "Horodatage",
+      "noTimestamp": "Non disponible",
+      "reason": "Motif",
+      "readFailed": "Impossible de lire le diagnostic EC Log."
+    }
   },
   "updates": {
     "title": "Pilotes et BIOS",

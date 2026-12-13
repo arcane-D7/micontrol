@@ -1145,7 +1145,19 @@
     "kb_backlight": "KB backlight",
     "ec_unavailable_title": "EC RAM unavailable",
     "ec_unavailable_hint": "This model's IoT driver denies EC RAM reads, so these values cannot be measured. They are shown as — instead of zeros that look like readings.",
-    "gpuUsage": "GPU Usage"
+    "gpuUsage": "GPU Usage",
+    "ecLog": {
+      "title": "EC Log diagnostics",
+      "status": "Status",
+      "available": "Available",
+      "stale": "Stale",
+      "unavailable": "Unavailable",
+      "source": "Source",
+      "timestamp": "Timestamp",
+      "noTimestamp": "Not available",
+      "reason": "Reason",
+      "readFailed": "EC Log diagnostics could not be read."
+    }
   },
   "updates": {
     "title": "Drivers & BIOS",

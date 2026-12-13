@@ -7,18 +7,22 @@ import { Icon } from './ui/icons';
 function ObservationRow({
   label,
   item,
+  loading = false,
 }: {
   label: string;
   item: HardwareObservation<string> | null;
+  loading?: boolean;
 }) {
-  const value = item?.value ?? t('system.systemHealth.unknown');
-  const status = !item?.value ? 'unknown' : item.stale ? 'stale' : 'current';
+  const value = loading ? t('common.loading') : (item?.value ?? t('system.systemHealth.unknown'));
+  const status = loading ? 'loading' : !item?.value ? 'unknown' : item.stale ? 'stale' : 'current';
   const statusText =
-    status === 'unknown'
-      ? t('system.systemHealth.unknown')
-      : status === 'stale'
-        ? t('system.systemHealth.stale')
-        : t('system.systemHealth.current');
+    status === 'loading'
+      ? t('common.loading')
+      : status === 'unknown'
+        ? t('system.systemHealth.unknown')
+        : status === 'stale'
+          ? t('system.systemHealth.stale')
+          : t('system.systemHealth.current');
   return (
     <div className="system-health-row">
       <div>
@@ -39,6 +43,8 @@ function ObservationRow({
 export default function SystemHealthCards() {
   const [me, setMe] = useState<MeHealth | null>(null);
   const [bios, setBios] = useState<BiosHardwareInfo | null>(null);
+  const [meLoading, setMeLoading] = useState(true);
+  const [biosLoading, setBiosLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
@@ -48,6 +54,9 @@ export default function SystemHealthCards() {
       })
       .catch(() => {
         if (active) setMe(null);
+      })
+      .finally(() => {
+        if (active) setMeLoading(false);
       });
     void invoke<BiosHardwareInfo>('get_bios_info')
       .then((value) => {
@@ -55,6 +64,9 @@ export default function SystemHealthCards() {
       })
       .catch(() => {
         if (active) setBios(null);
+      })
+      .finally(() => {
+        if (active) setBiosLoading(false);
       });
     return () => {
       active = false;
@@ -71,21 +83,33 @@ export default function SystemHealthCards() {
           <Icon name="info" size={16} /> {t('system.systemHealth.meTitle')}
         </h2>
         <p className="page-subtitle">{t('system.systemHealth.meDescription')}</p>
-        <ObservationRow label={t('system.systemHealth.fwVersion')} item={me?.fw_version ?? null} />
+        <ObservationRow
+          label={t('system.systemHealth.fwVersion')}
+          item={me?.fw_version ?? null}
+          loading={meLoading}
+        />
         <ObservationRow
           label={t('system.systemHealth.healthState')}
           item={me?.health_state ?? null}
+          loading={meLoading}
         />
         <ObservationRow
           label={t('system.systemHealth.manageabilityMode')}
           item={me?.manageability_mode ?? null}
+          loading={meLoading}
         />
         <ObservationRow
           label={t('system.systemHealth.userSegmentType')}
           item={me?.user_segment_type ?? null}
+          loading={meLoading}
         />
         {me?.services.map((service) => (
-          <ObservationRow key={service.name} label={service.name} item={service.state} />
+          <ObservationRow
+            key={service.name}
+            label={service.name}
+            item={service.state}
+            loading={meLoading}
+          />
         ))}
         <ObservationRow
           label={t('system.systemHealth.events')}
@@ -109,6 +133,7 @@ export default function SystemHealthCards() {
                 }
               : null
           }
+          loading={meLoading}
         />
       </article>
       <article className="mc-card system-health-card">
@@ -116,15 +141,25 @@ export default function SystemHealthCards() {
           <Icon name="gear" size={16} /> {t('system.systemHealth.biosTitle')}
         </h2>
         <p className="page-subtitle">{t('system.systemHealth.biosDescription')}</p>
-        <ObservationRow label={t('system.systemHealth.biosVersion')} item={bios?.version ?? null} />
+        <ObservationRow
+          label={t('system.systemHealth.biosVersion')}
+          item={bios?.version ?? null}
+          loading={biosLoading}
+        />
         <ObservationRow
           label={t('system.systemHealth.biosDate')}
           item={bios?.release_date ?? null}
+          loading={biosLoading}
         />
-        <ObservationRow label={t('system.systemHealth.cpuid')} item={bios?.cpuid ?? null} />
+        <ObservationRow
+          label={t('system.systemHealth.cpuid')}
+          item={bios?.cpuid ?? null}
+          loading={biosLoading}
+        />
         <ObservationRow
           label={t('system.systemHealth.microcode')}
           item={bios?.microcode_revision ?? null}
+          loading={biosLoading}
         />
       </article>
     </section>

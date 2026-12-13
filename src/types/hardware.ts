@@ -295,6 +295,13 @@ export interface BiosHardwareInfo {
   microcode_revision: HardwareObservation<string>;
 }
 
+export interface EcLogDiagnostics {
+  status: 'unavailable' | 'available' | 'stale';
+  source: string;
+  timestamp: number | null;
+  reason: string | null;
+}
+
 export interface XiaomiDriverInfo {
   published_name: string;
   original_name: string;

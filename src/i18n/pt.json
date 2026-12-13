@@ -1084,7 +1084,19 @@
     "kb_backlight": "Retroiluminação do teclado",
     "ec_unavailable_title": "EC RAM indisponível",
     "ec_unavailable_hint": "O driver IoT deste modelo bloqueia a leitura da EC RAM, pelo que estes valores não podem ser medidos. São mostrados como — em vez de zeros que parecem leituras.",
-    "gpuUsage": "Utilização da GPU"
+    "gpuUsage": "Utilização da GPU",
+    "ecLog": {
+      "title": "Diagnóstico do EC Log",
+      "status": "Estado",
+      "available": "Disponível",
+      "stale": "Desatualizado",
+      "unavailable": "Indisponível",
+      "source": "Origem",
+      "timestamp": "Data e hora",
+      "noTimestamp": "Não disponível",
+      "reason": "Motivo",
+      "readFailed": "Não foi possível ler o diagnóstico do EC Log."
+    }
   },
   "updates": {
     "title": "Drivers & BIOS",
