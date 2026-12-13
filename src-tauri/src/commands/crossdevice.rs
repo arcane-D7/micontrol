@@ -206,13 +206,13 @@ pub async fn scrcpy_status() -> HardwareResult<ScrcpyStatus> {
 /// Start `scrcpy --camera-facing=front` (detached child, PID-tracked).
 #[tauri::command]
 pub async fn scrcpy_start() -> HardwareResult<u32> {
-    crate::hw::scrcpy_bridge::start_camera().map_err(HardwareError::Other)
+    crate::hw::scrcpy_bridge::start_camera()
 }
 
 /// Stop the running scrcpy child process.
 #[tauri::command]
 pub async fn scrcpy_stop() -> HardwareResult<()> {
-    crate::hw::scrcpy_bridge::stop_camera().map_err(HardwareError::Other)
+    crate::hw::scrcpy_bridge::stop_camera()
 }
 
 /// Install scrcpy via winget (background task; may take a minute).
@@ -225,7 +225,6 @@ pub async fn scrcpy_install() -> HardwareResult<()> {
     )
     .await
     .map_err(|e| HardwareError::Other(format!("install task failed: {e}")))?
-    .map_err(HardwareError::Other)
 }
 
 /// Local transcription status: binary installed? model downloaded?

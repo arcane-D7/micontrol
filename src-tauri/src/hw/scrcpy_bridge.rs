@@ -21,6 +21,7 @@ use std::process::Command;
 use std::process::Stdio;
 use std::time::Duration;
 
+use crate::hw::errors::{HardwareError, HardwareResult};
 use crate::util::process_spawn;
 use serde::Serialize;
 
@@ -68,7 +69,7 @@ impl Default for ScrcpyStatus {
 }
 
 /// Locate the `scrcpy(.exe)` binary on PATH. Returns `Ok(None)` when absent.
-pub fn find_binary() -> Result<Option<PathBuf>, String> {
+pub fn find_binary() -> HardwareResult<Option<PathBuf>> {
     let exe = if cfg!(windows) {
         "scrcpy.exe"
     } else {
@@ -92,7 +93,7 @@ pub fn find_binary() -> Result<Option<PathBuf>, String> {
 /// becomes available (a fresh PATH lookup picks it up). The caller is
 /// expected to invoke this on a blocking task (it can take a minute).
 #[cfg(windows)]
-pub fn install_scrcpy() -> Result<(), String> {
+pub fn install_scrcpy() -> HardwareResult<()> {
     // B7: winget is a console binary, Quiet removes the flash.
     let mut cmd = Command::new("winget");
     cmd.args([
@@ -104,8 +105,9 @@ pub fn install_scrcpy() -> Result<(), String> {
         "--accept-source-agreements",
         "--disable-interactivity",
     ]);
-    let out = process_spawn::run_capture(&mut cmd, WINGET_INSTALL_TIMEOUT)
-        .map_err(|e| format!("Failed to run winget (is it installed?): {e}"))?;
+    let out = process_spawn::run_capture(&mut cmd, WINGET_INSTALL_TIMEOUT).map_err(|e| {
+        HardwareError::Other(format!("Failed to run winget (is it installed?): {e}"))
+    })?;
 
     let combined = out.stdout_str().trim().to_string() + out.stderr_str().trim();
     if out.status.success() {
@@ -121,32 +123,38 @@ pub fn install_scrcpy() -> Result<(), String> {
         } else {
             format!(": {}", combined.chars().take(600).collect::<String>())
         };
-        Err(format!("winget exited with code {code}{detail}"))
+        Err(HardwareError::Other(format!(
+            "winget exited with code {code}{detail}"
+        )))
     }
 }
 
 /// Install scrcpy via winget (non-Windows unsupported).
 #[cfg(not(windows))]
-pub fn install_scrcpy() -> Result<(), String> {
-    Err("scrcpy auto-install is only available on Windows".into())
+pub fn install_scrcpy() -> HardwareResult<()> {
+    Err(HardwareError::Other(
+        "scrcpy auto-install is only available on Windows".into(),
+    ))
 }
 
-fn app_data_dir() -> Result<PathBuf, String> {
+fn app_data_dir() -> HardwareResult<PathBuf> {
     let base = std::env::var_os("APPDATA")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
-        .ok_or_else(|| "cannot locate app data directory".to_string())?;
+        .ok_or_else(|| HardwareError::Other("cannot locate app data directory".to_string()))?;
     Ok(base.join("MiControl").join(APP_DATA_SUBDIR))
 }
 
-fn pid_file_path() -> Result<PathBuf, String> {
+fn pid_file_path() -> HardwareResult<PathBuf> {
     Ok(app_data_dir()?.join(PID_FILE))
 }
 
-fn write_pid_file(pid: u32) -> Result<(), String> {
+fn write_pid_file(pid: u32) -> HardwareResult<()> {
     let dir = app_data_dir()?;
-    std::fs::create_dir_all(&dir).map_err(|e| format!("create data dir: {e}"))?;
-    std::fs::write(dir.join(PID_FILE), pid.to_string()).map_err(|e| format!("write pid file: {e}"))
+    std::fs::create_dir_all(&dir)
+        .map_err(|e| HardwareError::Other(format!("create data dir: {e}")))?;
+    std::fs::write(dir.join(PID_FILE), pid.to_string())
+        .map_err(|e| HardwareError::Other(format!("write pid file: {e}")))
 }
 
 fn read_pid_file() -> Option<u32> {
@@ -202,12 +210,15 @@ fn version_of(binary: &Path) -> Option<String> {
 /// Uses `--no-audio`: Windows audio input needs extra setup
 /// (`--audio-source=...`), so a camera-only session stays robust. Returns the
 /// child PID.
-pub fn start_camera() -> Result<u32, String> {
+pub fn start_camera() -> HardwareResult<u32> {
     if status().state == "running" {
-        return Err("scrcpy is already running".into());
+        return Err(HardwareError::Other("scrcpy is already running".into()));
     }
-    let bin = find_binary()?
-        .ok_or_else(|| "scrcpy is not installed (winget install Genymobile.scrcpy)".to_string())?;
+    let bin = find_binary()?.ok_or_else(|| {
+        HardwareError::Other(
+            "scrcpy is not installed (winget install Genymobile.scrcpy)".to_string(),
+        )
+    })?;
 
     // Spawn detached so the child survives MiControl exiting. The PID file is
     // the source of truth for start/stop/status across MiControl restarts.
@@ -224,14 +235,14 @@ pub fn start_camera() -> Result<u32, String> {
 
     let pid = cmd
         .spawn()
-        .map_err(|e| format!("failed to start scrcpy: {e}"))?
+        .map_err(|e| HardwareError::Other(format!("failed to start scrcpy: {e}")))?
         .id();
     write_pid_file(pid)?;
     Ok(pid)
 }
 
 /// Stop a running scrcpy child by killing the PID recorded at start.
-pub fn stop_camera() -> Result<(), String> {
+pub fn stop_camera() -> HardwareResult<()> {
     let Some(pid) = read_pid_file() else {
         return Ok(());
     };
@@ -244,13 +255,13 @@ pub fn stop_camera() -> Result<(), String> {
         kill.arg(pid.to_string());
         process_spawn::run_capture(&mut kill, TOOL_SPAWN_TIMEOUT)
     }
-    .map_err(|e| format!("failed to stop scrcpy (pid {pid}): {e}"))?;
+    .map_err(|e| HardwareError::Other(format!("failed to stop scrcpy (pid {pid}): {e}")))?;
     if !out.status.success() {
         // TaskKill fails if the process already exited , treat as stopped.
-        return Err(format!(
+        return Err(HardwareError::Other(format!(
             "scrcpy termination returned nonzero (pid {pid}): {}",
             out.stderr_str()
-        ));
+        )));
     }
     clear_pid_file();
     Ok(())
@@ -281,7 +292,7 @@ pub fn status() -> ScrcpyStatus {
         }
         Err(e) => {
             s.state = "error".into();
-            s.error = Some(e);
+            s.error = Some(e.to_string());
         }
     }
     s
