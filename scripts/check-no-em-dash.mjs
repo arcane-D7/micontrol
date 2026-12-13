@@ -55,6 +55,80 @@ function checkRustComments(file, text) {
   scanNonCodeComments(file, text, true);
 }
 
+/// Rust string literals are user-visible text in this app: error messages,
+/// protocol replies, log lines. A literal U+2014 or its escape forms
+/// (`\u{2014}`, `\u2014`) must fail here, otherwise the gate only proves the
+/// byte is absent from the source file while the runtime string still carries
+/// the dash.
+const RUST_DASH_ESCAPES = ['\\u{2014}', '\\u2014', '\\U00002014'];
+
+function checkRustStrings(file, text) {
+  let i = 0;
+  while (i < text.length) {
+    const isRaw = text.startsWith('r"', i) || text.startsWith('r#', i)
+      || text.startsWith('br"', i) || text.startsWith('br#', i);
+    if (isRaw) {
+      const prefix = text.startsWith('br', i) ? 2 : 1;
+      let quote = i + prefix;
+      let hashes = 0;
+      while (text[quote] === '#') { hashes += 1; quote += 1; }
+      if (text[quote] === '"') {
+        const terminator = `"${'#'.repeat(hashes)}`;
+        const end = text.indexOf(terminator, quote + 1);
+        const stop = end < 0 ? text.length : end;
+        reportRustString(file, text, quote + 1, stop);
+        i = end < 0 ? text.length : end + terminator.length;
+        continue;
+      }
+    }
+    if (text[i] === '"') {
+      let j = i + 1;
+      while (j < text.length) {
+        if (text[j] === '\\') j += 2;
+        else if (text[j] === '"') break;
+        else j += 1;
+      }
+      reportRustString(file, text, i + 1, j);
+      i = j + 1;
+      continue;
+    }
+    // Skip line and block comments so a dash in prose is reported by
+    // checkRustComments with the right rule, not twice.
+    if (text.startsWith('//', i)) {
+      const newline = text.indexOf('\n', i);
+      i = newline < 0 ? text.length : newline;
+      continue;
+    }
+    if (text.startsWith('/*', i)) {
+      let depth = 1;
+      i += 2;
+      while (i < text.length && depth > 0) {
+        if (text.startsWith('/*', i)) { depth += 1; i += 2; }
+        else if (text.startsWith('*/', i)) { depth -= 1; i += 2; }
+        else i += 1;
+      }
+      continue;
+    }
+    i += 1;
+  }
+}
+
+function reportRustString(file, text, start, end) {
+  const body = text.slice(start, end);
+  const literal = body.split(DASH).length - 1;
+  const escaped = RUST_DASH_ESCAPES.reduce(
+    (total, needle) => total + body.split(needle).length - 1,
+    0,
+  );
+  if (!literal && !escaped) return;
+  const line = text.slice(0, start).split('\n').length;
+  const relative = path.relative(ROOT, file).replaceAll(path.sep, '/');
+  const detail = [literal ? `${literal} literal` : null, escaped ? `${escaped} escape` : null]
+    .filter(Boolean)
+    .join(' + ');
+  failures.push(`${relative}:${line}: string literal contains U+2014 (${detail})`);
+}
+
 function scanNonCodeComments(file, text, rust) {
   let i = 0;
   while (i < text.length) {
@@ -144,7 +218,10 @@ visitSourceFiles(path.join(ROOT, 'src'), '.tsx', checkTypeScript);
 visitSourceFiles(path.join(ROOT, 'src'), '.css', checkCssComments);
 const rustSource = path.join(ROOT, 'src-tauri', 'src');
 try {
-  visitSourceFiles(rustSource, '.rs', checkRustComments);
+  visitSourceFiles(rustSource, '.rs', (file, text) => {
+    checkRustComments(file, text);
+    checkRustStrings(file, text);
+  });
 } catch (error) {
   if (error.code !== 'ENOENT') throw error;
 }
