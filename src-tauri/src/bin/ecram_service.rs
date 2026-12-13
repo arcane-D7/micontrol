@@ -23,6 +23,7 @@
 
 #![cfg(windows)]
 
+use micontrol_lib::hw::errors::{HardwareError, HardwareResult};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
@@ -56,6 +57,7 @@ fn install_panic_hook() {
 // ── ECRAM low-level IOCTL access ─────────────────────────────────────────────
 
 mod ecram {
+    use super::{HardwareError, HardwareResult};
     use std::ffi::OsStr;
     use std::os::windows::ffi::OsStrExt;
     use windows::core::PCWSTR;
@@ -101,7 +103,7 @@ mod ecram {
         ("IOT_SENSORS", 0xFE0B0F08, 0x78),
     ];
 
-    fn find_iot_device_path() -> Result<String, String> {
+    fn find_iot_device_path() -> HardwareResult<String> {
         unsafe {
             let dev_info = SetupDiGetClassDevsW(
                 Some(&IOT_GUID),
@@ -134,7 +136,7 @@ mod ecram {
 
             if required == 0 || required > 4096 {
                 let _ = SetupDiDestroyDeviceInfoList(dev_info);
-                return Err(format!("Invalid required size {required}"));
+                return Err(format!("Invalid required size {required}").into());
             }
 
             let mut buf = vec![0u8; required as usize];
@@ -162,12 +164,12 @@ mod ecram {
                 .position(|&c| c == 0)
                 .unwrap_or(wide_slice.len());
             String::from_utf16(&wide_slice[..null_pos])
-                .map_err(|e| format!("Invalid UTF-16 device path: {e}"))
+                .map_err(|e| HardwareError::Other(format!("Invalid UTF-16 device path: {e}")))
         }
     }
 
     /// Open the IoT driver device handle.
-    fn open_device() -> Result<HANDLE, String> {
+    fn open_device() -> HardwareResult<HANDLE> {
         // leak-check: audited , every exit path closes the handle explicitly (S67).
         let device_path = find_iot_device_path()?;
         let path_w: Vec<u16> = OsStr::new(&device_path)
@@ -200,7 +202,7 @@ mod ecram {
     /// The handshake is a zeroed 0x110-byte buffer sent via IOCTL 0x22E000.
     /// The driver checks a global variable that is set when this IOCTL is received.
     /// Without this handshake, all ECRAM read/write IOCTLs return ACCESS_DENIED.
-    pub fn send_handshake() -> Result<(), String> {
+    pub fn send_handshake() -> HardwareResult<()> {
         let handle = open_device()?;
 
         unsafe {
@@ -236,9 +238,9 @@ mod ecram {
         Ok(())
     }
 
-    pub fn read_ecram(phys_addr: u64, byte_count: usize) -> Result<Vec<u8>, String> {
+    pub fn read_ecram(phys_addr: u64, byte_count: usize) -> HardwareResult<Vec<u8>> {
         if byte_count == 0 || byte_count > 0x100 {
-            return Err(format!("byte_count must be 1..256, got {byte_count}"));
+            return Err(format!("byte_count must be 1..256, got {byte_count}").into());
         }
 
         let handle = open_device()?;
@@ -275,9 +277,9 @@ mod ecram {
         }
     }
 
-    pub fn write_ecram(phys_addr: u64, data: &[u8]) -> Result<usize, String> {
+    pub fn write_ecram(phys_addr: u64, data: &[u8]) -> HardwareResult<usize> {
         if data.is_empty() || data.len() > 0x100 {
-            return Err(format!("data size must be 1..256, got {}", data.len()));
+            return Err(format!("data size must be 1..256, got {}", data.len()).into());
         }
 
         let handle = open_device()?;
@@ -332,6 +334,7 @@ mod ecram {
 
 mod ec_command {
     use super::ecram;
+    use super::HardwareResult;
     use std::sync::Mutex;
 
     /// ECRAM addresses for EC command protocol
@@ -443,18 +446,18 @@ mod ec_command {
 
     /// Check if EC is ready (status byte == 0x00).
     /// Does NOT poll , caller must retry if busy.
-    fn ram_is_ready() -> Result<(), String> {
+    fn ram_is_ready() -> HardwareResult<()> {
         let _ = ecram::send_handshake();
         let data = ecram::read_ecram(EC_STATUS_ADDR, 1)?;
         if data[0] == 0x00 {
             Ok(())
         } else {
-            Err(format!("EC busy (status=0x{:02X})", data[0]))
+            Err(format!("EC busy (status=0x{:02X})", data[0]).into())
         }
     }
 
     /// Write a 7-byte command to EC, then trigger with 0x55.
-    fn write_command(cmd: u8, uid: u32) -> Result<(), String> {
+    fn write_command(cmd: u8, uid: u32) -> HardwareResult<()> {
         let cmd_buf = [
             cmd,
             0x01,
@@ -472,7 +475,7 @@ mod ec_command {
 
     /// Poll for ACK: expected [0x55, cmd_id, 0x01, 0x02].
     /// 5ms poll interval, 100 max retries.
-    fn read_cmd_ack(cmd: u8) -> Result<(), String> {
+    fn read_cmd_ack(cmd: u8) -> HardwareResult<()> {
         let expected_ack = [0x55u8, cmd, 0x01, 0x02];
         let last_cmd_pattern = [0x55u8, cmd, 0x01, 0x01];
         let next_cmd_pattern = [0x55u8, cmd, 0x01, 0x03];
@@ -505,15 +508,15 @@ mod ec_command {
                     expected_ack, data
                 ),
             };
-            return Err(err_msg);
+            return Err(err_msg.into());
         }
         let _ = reset_ec();
-        Err(format!("ACK timeout for cmd 0x{cmd:02X}"))
+        Err(format!("ACK timeout for cmd 0x{cmd:02X}").into())
     }
 
     /// Poll for RET: expected [0x55, cmd_id, 0x01, 0x03, <4 bytes data>].
     /// 45ms poll interval, 60 max retries.
-    fn read_cmd_ret(cmd: u8) -> Result<[u8; 4], String> {
+    fn read_cmd_ret(cmd: u8) -> HardwareResult<[u8; 4]> {
         let expected_ret = [0x55u8, cmd, 0x01, 0x03];
         let last_ack_pattern = [0x55u8, cmd, 0x01, 0x02];
 
@@ -524,7 +527,7 @@ mod ec_command {
             }
             let data = ecram::read_ecram(EC_STATUS_ADDR, 8)?;
             if data.len() < 8 {
-                return Err("RET read too short".to_string());
+                return Err("RET read too short".to_string().into());
             }
             let first4: [u8; 4] = [data[0], data[1], data[2], data[3]];
             if first4 == expected_ret {
@@ -547,27 +550,27 @@ mod ec_command {
                     expected_ret, first4
                 ),
             };
-            return Err(err_msg);
+            return Err(err_msg.into());
         }
         let _ = reset_ec();
-        Err(format!("RET timeout for cmd 0x{cmd:02X}"))
+        Err(format!("RET timeout for cmd 0x{cmd:02X}").into())
     }
 
     /// Reset EC by writing zero to status address.
-    fn reset_ec() -> Result<(), String> {
+    fn reset_ec() -> HardwareResult<()> {
         ecram::write_ecram(EC_STATUS_ADDR, &[0x00])?;
         Ok(())
     }
 
     /// Read 120 bytes of sensor data from 0xFE0B0F08.
-    fn read_sensor_data() -> Result<Vec<u8>, String> {
+    fn read_sensor_data() -> HardwareResult<Vec<u8>> {
         ecram::read_ecram(EC_SENSOR_ADDR, 120)
     }
 
     /// Write sensor data to 0xFE0B0F08 (max 120 bytes).
-    fn write_sensor_data(data: &[u8]) -> Result<(), String> {
+    fn write_sensor_data(data: &[u8]) -> HardwareResult<()> {
         if data.len() > 120 {
-            return Err(format!("sensor data too large: {} > 120", data.len()));
+            return Err(format!("sensor data too large: {} > 120", data.len()).into());
         }
         ecram::write_ecram(EC_SENSOR_ADDR, data)?;
         Ok(())
@@ -577,7 +580,7 @@ mod ec_command {
     /// Returns the 4-byte RET data.
     /// The EC must be reset (write 0x00 to status) before AND after each command
     /// to clear any leftover state from previous commands.
-    fn execute_command(cmd: u8) -> Result<[u8; 4], String> {
+    fn execute_command(cmd: u8) -> HardwareResult<[u8; 4]> {
         let _guard = EC_MUTEX.lock().map_err(|e| format!("EC mutex: {e}"))?;
         let uid = get_uid();
 
@@ -595,7 +598,7 @@ mod ec_command {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
         if !ready {
-            return Err("EC not ready after 10 retries".to_string());
+            return Err("EC not ready after 10 retries".to_string().into());
         }
 
         write_command(cmd, uid)?;
@@ -612,14 +615,14 @@ mod ec_command {
 
     /// GetBindStatus , cmd_id 0x01
     /// Returns (bound, uid) where uid is the device UID as u64.
-    pub fn get_bind_status() -> Result<(bool, u64), String> {
+    pub fn get_bind_status() -> HardwareResult<(bool, u64)> {
         let ret = execute_command(cmd_id::GET_BIND_STATUS)?;
         match ret[0] {
             0x01 => {
                 // Bound , read UID from sensor data
                 let sensors = read_sensor_data()?;
                 if sensors.is_empty() {
-                    return Err("sensor data empty for bind status".to_string());
+                    return Err("sensor data empty for bind status".to_string().into());
                 }
                 let uid_size = sensors[0] as usize;
                 if uid_size == 0 {
@@ -633,20 +636,20 @@ mod ec_command {
                 Ok((true, device_uid))
             }
             0x02 => Ok((false, 0)),
-            status => Err(format!("unexpected bind status: 0x{status:02X}")),
+            status => Err(format!("unexpected bind status: 0x{status:02X}").into()),
         }
     }
 
     /// GetFwVersion , cmd_id 0x0A
     /// Returns the firmware version as a string.
-    pub fn get_fw_version() -> Result<String, String> {
+    pub fn get_fw_version() -> HardwareResult<String> {
         let ret = execute_command(cmd_id::GET_FW_VERSION)?;
         if ret[0] != 0x01 {
-            return Err(format!("fw version failed: status 0x{:02X}", ret[0]));
+            return Err(format!("fw version failed: status 0x{:02X}", ret[0]).into());
         }
         let sensors = read_sensor_data()?;
         if sensors.is_empty() {
-            return Err("sensor data empty for fw version".to_string());
+            return Err("sensor data empty for fw version".to_string().into());
         }
         let len = (sensors[0] as usize).min(119);
         if len == 0 {
@@ -660,14 +663,14 @@ mod ec_command {
 
     /// GetModel , cmd_id 0x0B
     /// Returns the device model as a string.
-    pub fn get_model() -> Result<String, String> {
+    pub fn get_model() -> HardwareResult<String> {
         let ret = execute_command(cmd_id::GET_MODEL)?;
         if ret[0] != 0x01 {
-            return Err(format!("get model failed: status 0x{:02X}", ret[0]));
+            return Err(format!("get model failed: status 0x{:02X}", ret[0]).into());
         }
         let sensors = read_sensor_data()?;
         if sensors.is_empty() {
-            return Err("sensor data empty for model".to_string());
+            return Err("sensor data empty for model".to_string().into());
         }
         let len = (sensors[0] as usize).min(119);
         if len == 0 {
@@ -681,14 +684,14 @@ mod ec_command {
 
     /// GetDeviceID , cmd_id 0x0D
     /// Returns the device ID as u64.
-    pub fn get_device_id() -> Result<u64, String> {
+    pub fn get_device_id() -> HardwareResult<u64> {
         let ret = execute_command(cmd_id::GET_DEVICE_ID)?;
         if ret[0] != 0x01 {
-            return Err(format!("get device id failed: status 0x{:02X}", ret[0]));
+            return Err(format!("get device id failed: status 0x{:02X}", ret[0]).into());
         }
         let sensors = read_sensor_data()?;
         if sensors.is_empty() {
-            return Err("sensor data empty for device id".to_string());
+            return Err("sensor data empty for device id".to_string().into());
         }
         let did_size = sensors[0] as usize;
         if did_size == 0 {
@@ -703,21 +706,21 @@ mod ec_command {
 
     /// ReadWiFiCount , cmd_id 0x08
     /// Returns the number of provisioned WiFi networks.
-    pub fn read_wifi_count() -> Result<u8, String> {
+    pub fn read_wifi_count() -> HardwareResult<u8> {
         let ret = execute_command(cmd_id::READ_WIFI_COUNT)?;
         if ret[0] != 0x01 {
-            return Err(format!("read wifi count failed: status 0x{:02X}", ret[0]));
+            return Err(format!("read wifi count failed: status 0x{:02X}", ret[0]).into());
         }
         let sensors = read_sensor_data()?;
         if sensors.is_empty() {
-            return Err("sensor data empty for wifi count".to_string());
+            return Err("sensor data empty for wifi count".to_string().into());
         }
         Ok(sensors[0])
     }
 
     /// ReadWiFiStatus , cmd_id 0x07
     /// Returns (status_code, ssid) where status_code is the WiFi connection state.
-    pub fn read_wifi_status() -> Result<(u8, Option<String>), String> {
+    pub fn read_wifi_status() -> HardwareResult<(u8, Option<String>)> {
         let ret = execute_command(cmd_id::READ_WIFI_STATUS)?;
         let status_code = ret[0];
 
@@ -746,15 +749,15 @@ mod ec_command {
 
     /// GetWiFiByIndex , cmd_id 0x09
     /// Returns the WiFi item at the given index as raw bytes (101 bytes).
-    pub fn get_wifi_by_index(index: u8) -> Result<Vec<u8>, String> {
+    pub fn get_wifi_by_index(index: u8) -> HardwareResult<Vec<u8>> {
         if index >= 20 {
-            return Err(format!("wifi index out of range: {index} >= 20"));
+            return Err(format!("wifi index out of range: {index} >= 20").into());
         }
         // Write index payload to sensor data
         write_sensor_data(&[0x01, index])?;
         let ret = execute_command(cmd_id::GET_WIFI_BY_INDEX)?;
         if ret[0] != 0x01 {
-            return Err(format!("get wifi by index failed: status 0x{:02X}", ret[0]));
+            return Err(format!("get wifi by index failed: status 0x{:02X}", ret[0]).into());
         }
         let sensors = read_sensor_data()?;
         Ok(sensors)
@@ -762,49 +765,50 @@ mod ec_command {
 
     /// EmptyWiFiItems , cmd_id 0x05
     /// Removes all provisioned WiFi networks.
-    pub fn empty_wifi_items() -> Result<(), String> {
+    pub fn empty_wifi_items() -> HardwareResult<()> {
         let ret = execute_command(cmd_id::EMPTY_WIFI_ITEMS)?;
         if ret[0] != 0x01 {
-            return Err(format!("empty wifi items failed: status 0x{:02X}", ret[0]));
+            return Err(format!("empty wifi items failed: status 0x{:02X}", ret[0]).into());
         }
         Ok(())
     }
 
     /// ConnectWiFi , cmd_id 0x0C
     /// Forces the IoT device to connect to provisioned WiFi.
-    pub fn connect_wifi() -> Result<(), String> {
+    pub fn connect_wifi() -> HardwareResult<()> {
         let ret = execute_command(cmd_id::CONNECT_WIFI)?;
         if ret[0] != 0x01 && ret[0] != 0x02 {
-            return Err(format!("connect wifi failed: status 0x{:02X}", ret[0]));
+            return Err(format!("connect wifi failed: status 0x{:02X}", ret[0]).into());
         }
         Ok(())
     }
 
     /// ResetDevice , cmd_id 0x03
     /// Resets the IoT device.
-    pub fn reset_device() -> Result<(), String> {
+    pub fn reset_device() -> HardwareResult<()> {
         let ret = execute_command(cmd_id::RESET_DEVICE)?;
         if ret[0] != 0x01 {
-            return Err(format!("reset device failed: status 0x{:02X}", ret[0]));
+            return Err(format!("reset device failed: status 0x{:02X}", ret[0]).into());
         }
         Ok(())
     }
 
     /// SendLaptopStatus , sends a laptop status command to the IoT device.
     /// status: 4=WinReady, 6=Suspending, 8=Shutting
-    pub fn send_laptop_status(status: u32) -> Result<(), String> {
+    pub fn send_laptop_status(status: u32) -> HardwareResult<()> {
         let cmd = match status {
             4 => cmd_id::LAPTOP_WIN_READY,
             6 => cmd_id::LAPTOP_SUSPEND,
             8 => cmd_id::LAPTOP_SHUTDOWN,
-            _ => return Err(format!("invalid laptop status: {status}")),
+            _ => return Err(format!("invalid laptop status: {status}").into()),
         };
         let ret = execute_command(cmd)?;
         if ret[0] != 0x01 {
             return Err(format!(
                 "send laptop status {status} failed: status 0x{:02X}",
                 ret[0]
-            ));
+            )
+            .into());
         }
         Ok(())
     }
@@ -825,14 +829,14 @@ mod ec_command {
     /// | 38     | 63   | Password bytes (zero-padded) |
     ///
     /// Returns Ok(()) when the EC reports success (RET ∈ {0x01, 0x02, 0x04}).
-    pub fn write_wifi_item(ssid: &str, password: &str, connect: bool) -> Result<(), String> {
+    pub fn write_wifi_item(ssid: &str, password: &str, connect: bool) -> HardwareResult<()> {
         let ssid_bytes = ssid.as_bytes();
         if ssid_bytes.is_empty() || ssid_bytes.len() > 32 {
-            return Err(format!("invalid SSID length: {}", ssid_bytes.len()));
+            return Err(format!("invalid SSID length: {}", ssid_bytes.len()).into());
         }
         let pwd_bytes = password.as_bytes();
         if pwd_bytes.len() > 63 {
-            return Err(format!("invalid password length: {}", pwd_bytes.len()));
+            return Err(format!("invalid password length: {}", pwd_bytes.len()).into());
         }
 
         let mut buf = [0u8; 101];
@@ -854,7 +858,7 @@ mod ec_command {
         write_sensor_data(&buf)?;
         let ret = execute_command(cmd_id::WRITE_WIFI_ITEM)?;
         if !matches!(ret[0], 0x01 | 0x02 | 0x04) {
-            return Err(format!("write wifi item failed: status 0x{:02X}", ret[0]));
+            return Err(format!("write wifi item failed: status 0x{:02X}", ret[0]).into());
         }
         Ok(())
     }
@@ -865,10 +869,10 @@ mod ec_command {
     /// payload from RE: `[0x25, 0x00, 0x00, 0x00, ssid_len, ssid...]`.
     ///
     /// Returns Ok(()) when the EC reports success (RET ∈ {0x01, 0x02}).
-    pub fn delete_wifi_item(ssid: &str) -> Result<(), String> {
+    pub fn delete_wifi_item(ssid: &str) -> HardwareResult<()> {
         let ssid_bytes = ssid.as_bytes();
         if ssid_bytes.is_empty() || ssid_bytes.len() > 32 {
-            return Err(format!("invalid SSID length: {}", ssid_bytes.len()));
+            return Err(format!("invalid SSID length: {}", ssid_bytes.len()).into());
         }
 
         let mut buf = [0u8; 37];
@@ -879,7 +883,7 @@ mod ec_command {
         write_sensor_data(&buf)?;
         let ret = execute_command(cmd_id::DELETE_WIFI_ITEM)?;
         if !matches!(ret[0], 0x01 | 0x02) {
-            return Err(format!("delete wifi item failed: status 0x{:02X}", ret[0]));
+            return Err(format!("delete wifi item failed: status 0x{:02X}", ret[0]).into());
         }
         Ok(())
     }
@@ -891,20 +895,19 @@ mod ec_command {
     ///
     /// Returns (ssid, connected, enabled) , `enabled` has no dedicated byte
     /// in the structure, so it mirrors the connect flag.
-    pub fn parse_wifi_item(data: &[u8]) -> Result<(String, bool, bool), String> {
+    pub fn parse_wifi_item(data: &[u8]) -> HardwareResult<(String, bool, bool)> {
         if data.len() < 38 {
-            return Err(format!("wifi item too short: {} bytes", data.len()));
+            return Err(format!("wifi item too short: {} bytes", data.len()).into());
         }
         let ssid_len = data[4] as usize;
         if ssid_len == 0 || ssid_len > 32 {
-            return Err(format!("invalid ssid length in item: {ssid_len}"));
+            return Err(format!("invalid ssid length in item: {ssid_len}").into());
         }
         let end = 5 + ssid_len;
         if data.len() < end {
-            return Err(format!(
-                "wifi item truncated: need {end} bytes, have {}",
-                data.len()
-            ));
+            return Err(
+                format!("wifi item truncated: need {end} bytes, have {}", data.len()).into(),
+            );
         }
         let ssid = String::from_utf8_lossy(&data[5..end])
             .trim_end_matches('\0')
@@ -934,13 +937,13 @@ mod ec_command {
          (MICommonInterface.MiInterface), not through this service";
 
     /// Reject: this service cannot apply the charging limit.
-    pub fn set_charging_threshold(_threshold: u8) -> Result<u8, String> {
-        Err(CHARGE_UNAVAILABLE.to_string())
+    pub fn set_charging_threshold(_threshold: u8) -> HardwareResult<u8> {
+        Err(CHARGE_UNAVAILABLE.to_string().into())
     }
 
     /// Reject: reading ERAM 0xA4/0xA7 here would only return an invented value.
-    pub fn get_charging_threshold() -> Result<(bool, u8), String> {
-        Err(CHARGE_UNAVAILABLE.to_string())
+    pub fn get_charging_threshold() -> HardwareResult<(bool, u8)> {
+        Err(CHARGE_UNAVAILABLE.to_string().into())
     }
 
     // ── charge_limit_read (WMAA 0x1000/0x02, READ-ONLY) ────────────────────────
@@ -1149,7 +1152,7 @@ mod ec_command {
                         // Accept any hardware-level error; reject only
                         // validation errors for valid values.
                         assert!(
-                            !e.contains("invalid charging threshold"),
+                            !e.to_string().contains("invalid charging threshold"),
                             "valid threshold {v} was rejected: {e}"
                         );
                     }
@@ -1164,6 +1167,7 @@ mod ec_command {
 mod pipe_server {
     use super::ec_command;
     use super::ecram;
+    use super::{HardwareError, HardwareResult};
     use std::ffi::OsStr;
     use std::io;
     use std::os::windows::ffi::OsStrExt;
@@ -1318,7 +1322,7 @@ mod pipe_server {
             if result.is_err() || psd_ptr.is_null() {
                 let last_err = std::io::Error::last_os_error();
                 eprintln!(
-                    "[ecram_service] ConvertStringSecurityDescriptorToSecurityDescriptorW failed: {last_err} , pipe will be SYSTEM-only"
+                    "[ecram_service] ConvertStringSecurityDescriptorToSecurityDescriptorW failed: {last_err}. Pipe will be SYSTEM-only"
                 );
                 return None;
             }
@@ -1391,14 +1395,14 @@ mod pipe_server {
     }
 
     /// Swap the handler thread's token for the connected client's.
-    fn impersonate_pipe_client(handle: HANDLE) -> Result<ImpersonationGuard, String> {
+    fn impersonate_pipe_client(handle: HANDLE) -> HardwareResult<ImpersonationGuard> {
         unsafe { ImpersonateNamedPipeClient(handle) }
             .map_err(|e| format!("ImpersonateNamedPipeClient: {e}"))?;
         Ok(ImpersonationGuard)
     }
 
     /// `S-1-5-…` string of the user that owns `token` (`TokenUser`).
-    fn token_user_sid(token: HANDLE) -> Result<String, String> {
+    fn token_user_sid(token: HANDLE) -> HardwareResult<String> {
         unsafe {
             let mut needed = 0u32;
             let _ = GetTokenInformation(token, TokenUser, None, 0, &mut needed);
@@ -1406,7 +1410,8 @@ mod pipe_server {
                 return Err(format!(
                     "GetTokenInformation(TokenUser) size probe failed: {}",
                     io::Error::last_os_error()
-                ));
+                )
+                .into());
             }
             // u64 buffer: TOKEN_USER and the SID it points at are pointer-aligned.
             let mut buf = vec![0u64; (needed as usize).div_ceil(std::mem::size_of::<u64>())];
@@ -1424,12 +1429,14 @@ mod pipe_server {
     }
 
     /// Render a SID as its `S-1-5-…` string.
-    fn sid_to_string(sid: PSID) -> Result<String, String> {
+    fn sid_to_string(sid: PSID) -> HardwareResult<String> {
         unsafe {
             let mut raw = PWSTR::null();
             ConvertSidToStringSidW(sid, &mut raw)
                 .map_err(|e| format!("ConvertSidToStringSidW: {e}"))?;
-            let text = raw.to_string().map_err(|e| format!("SID text: {e}"));
+            let text = raw
+                .to_string()
+                .map_err(|e| HardwareError::Other(format!("SID text: {e}")));
             LocalFree(HLOCAL(raw.0.cast()));
             text
         }
@@ -1458,7 +1465,7 @@ mod pipe_server {
 
     /// SID of the current user of this thread , the impersonated client while
     /// an [`ImpersonationGuard`] is alive.
-    fn current_thread_sid() -> Result<String, String> {
+    fn current_thread_sid() -> HardwareResult<String> {
         unsafe {
             let mut token = HANDLE::default();
             OpenThreadToken(GetCurrentThread(), TOKEN_QUERY, false, &mut token)
@@ -1564,7 +1571,7 @@ mod pipe_server {
 
             if handle == INVALID_HANDLE_VALUE {
                 super::service_log(&format!(
-                    "CreateNamedPipeW failed: {} , retrying in 1 s",
+                    "CreateNamedPipeW failed: {}. Retrying in 1 s",
                     io::Error::last_os_error()
                 ));
                 std::thread::sleep(std::time::Duration::from_secs(1));
@@ -1578,7 +1585,7 @@ mod pipe_server {
                 Ok(event) => event,
                 Err(e) => {
                     super::service_log(&format!(
-                        "CreateEventW failed: {e} , closing instance and retrying in 1 s"
+                        "CreateEventW failed: {e}. Closing instance and retrying in 1 s"
                     ));
                     unsafe {
                         CloseHandle(handle).ok();
@@ -1638,7 +1645,7 @@ mod pipe_server {
             // recovery force-kill the service. Thread-per-client also means a
             // slow EC command no longer blocks every other query.
             let Some(slot) = ClientSlot::acquire() else {
-                super::service_log("Too many concurrent pipe clients , dropping this connection");
+                super::service_log("Too many concurrent pipe clients. Dropping this connection");
                 unsafe {
                     DisconnectNamedPipe(handle).ok();
                     CloseHandle(handle).ok();
@@ -1742,7 +1749,7 @@ mod pipe_server {
             ClientRead::Binary { prefix, len } => {
                 if is_mcpi_prefix(&prefix) {
                     super::service_log(&format!(
-                        "Rejected binary MCPI request ({len} bytes, magic {:02X?}) , this pipe speaks JSON",
+                        "Rejected binary MCPI request ({len} bytes, magic {:02X?}). This pipe speaks JSON",
                         &prefix[..prefix.len().min(4)]
                     ));
                     write_response(
@@ -2048,7 +2055,7 @@ mod pipe_server {
                         }
                     }
                     _ => format!(
-                        r#"{{"ok":false,"error":"unknown iot_get cmd '{cmd}' , valid: model, fw_version, device_id, bind_status, wifi_count, wifi_status, wifi_by_index"}}"#
+                        r#"{{"ok":false,"error":"unknown iot_get cmd '{cmd}'. Valid: model, fw_version, device_id, bind_status, wifi_count, wifi_status, wifi_by_index"}}"#
                     ),
                 }
             }
@@ -2138,12 +2145,12 @@ mod pipe_server {
             },
             "ping" => r#"{"ok":true,"pong":true}"#.to_string(),
             _ => format!(
-                r#"{{"ok":false,"error":"unknown op '{op}' , valid: read, write, read_region, ping, charge_limit_read, iot_get, iot_reset_device, iot_empty_wifi, iot_connect_wifi, iot_send_laptop_status, iot_write_wifi_item, iot_delete_wifi_item, iot_set_device_status, iot_set_charging_threshold, iot_get_charging_threshold"}}"#
+                r#"{{"ok":false,"error":"unknown op '{op}'. Valid: read, write, read_region, ping, charge_limit_read, iot_get, iot_reset_device, iot_empty_wifi, iot_connect_wifi, iot_send_laptop_status, iot_write_wifi_item, iot_delete_wifi_item, iot_set_device_status, iot_set_charging_threshold, iot_get_charging_threshold"}}"#
             ),
         }
     }
 
-    fn hex_decode(s: &str) -> Result<Vec<u8>, String> {
+    fn hex_decode(s: &str) -> HardwareResult<Vec<u8>> {
         let s = s.trim();
         if !s.len().is_multiple_of(2) {
             return Err("hex data must have even number of digits".into());
@@ -2151,7 +2158,8 @@ mod pipe_server {
         (0..s.len())
             .step_by(2)
             .map(|i| {
-                u8::from_str_radix(&s[i..i + 2], 16).map_err(|e| format!("invalid hex byte: {e}"))
+                u8::from_str_radix(&s[i..i + 2], 16)
+                    .map_err(|e| HardwareError::Other(format!("invalid hex byte: {e}")))
             })
             .collect()
     }
@@ -2475,6 +2483,7 @@ mod pipe_server {
 
 mod service {
     use super::pipe_server;
+    use super::HardwareResult;
     use std::ffi::OsString;
     use std::os::windows::ffi::OsStrExt;
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -2490,7 +2499,7 @@ mod service {
     const SERVICE_NAME: &str = "IoTSvc";
     static SHUTDOWN: AtomicBool = AtomicBool::new(false);
 
-    pub fn run() -> Result<(), String> {
+    pub fn run() -> HardwareResult<()> {
         let mut name_w: Vec<u16> = OsString::from(SERVICE_NAME)
             .encode_wide()
             .chain(Some(0))
@@ -2565,9 +2574,7 @@ mod service {
                         if shutdown_watch.load(Ordering::SeqCst) {
                             break;
                         }
-                        super::service_log(
-                            "pipe server exited unexpectedly , restarting it in 1 s",
-                        );
+                        super::service_log("pipe server exited unexpectedly. Restarting it in 1 s");
                         std::thread::sleep(std::time::Duration::from_secs(1));
                     }
                 });
