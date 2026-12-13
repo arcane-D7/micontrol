@@ -748,6 +748,11 @@ pub async fn get_crash_recovery_status(
 }
 
 #[tauri::command]
+pub async fn get_last_watchdog_event() -> Result<Option<serde_json::Value>, ErrorResponse> {
+    Ok(crate::hw::crash_recovery::last_watchdog_event())
+}
+
+#[tauri::command]
 pub async fn mark_clean_exit() -> Result<(), ErrorResponse> {
     run_blocking(|| {
         crate::hw::crash_recovery::mark_clean_exit();
