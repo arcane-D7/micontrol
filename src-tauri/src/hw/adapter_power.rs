@@ -30,6 +30,7 @@
 //!   bound cost).
 //! * Success , clears the gate immediately.
 
+use crate::hw::errors::{HardwareError, HardwareResult};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
@@ -257,7 +258,7 @@ pub fn parse_response(value: &serde_json::Value) -> Result<AdapterPowerReading, 
 }
 
 #[cfg(windows)]
-async fn read_impl(allow_uac: bool, cmd: &'static str) -> Result<AdapterPowerReading, String> {
+async fn read_impl(allow_uac: bool, cmd: &'static str) -> HardwareResult<AdapterPowerReading> {
     // Gate first: no WMI, no bridge, no helper process while suspended.
     if ADAPTER_POWER_GATE.is_open() {
         return Ok(AdapterPowerReading::unsupported(
@@ -269,11 +270,12 @@ async fn read_impl(allow_uac: bool, cmd: &'static str) -> Result<AdapterPowerRea
         crate::elev_bridge::run_elevated(cmd, serde_json::json!({})).await
     } else {
         crate::elev_bridge::run_elevated_no_prompt(cmd, serde_json::json!({})).await
-    };
+    }
+    .map_err(HardwareError::Other);
 
     match result {
         Ok(value) => {
-            let reading = parse_response(&value)?;
+            let reading = parse_response(&value).map_err(HardwareError::Other)?;
             if reading.supported {
                 ADAPTER_POWER_GATE.note_supported();
             } else {
@@ -288,46 +290,49 @@ async fn read_impl(allow_uac: bool, cmd: &'static str) -> Result<AdapterPowerRea
             }
             Ok(reading)
         }
-        Err(message) => match classify_failure(&message) {
-            // Real capability fact: the class/namespace does not exist here.
-            AdapterPowerFailure::HardwareUnsupported => {
-                defer_probe(UNSUPPORTED_DEFER_SECS, &message);
-                Ok(AdapterPowerReading::unsupported(format!(
-                    "WMI class not present: {message}"
-                )))
+        Err(error) => {
+            let message = error.to_string();
+            match classify_failure(&message) {
+                // Real capability fact: the class/namespace does not exist here.
+                AdapterPowerFailure::HardwareUnsupported => {
+                    defer_probe(UNSUPPORTED_DEFER_SECS, &message);
+                    Ok(AdapterPowerReading::unsupported(format!(
+                        "WMI class not present: {message}"
+                    )))
+                }
+                // Provider hiccup: report this poll as "no value" (the UI keeps the
+                // last known wattage) and retry soon. Never disables the feature.
+                AdapterPowerFailure::ProviderDegraded => {
+                    defer_probe(DEGRADED_DEFER_SECS, &message);
+                    Err(error)
+                }
+                AdapterPowerFailure::Other => Err(error),
             }
-            // Provider hiccup: report this poll as "no value" (the UI keeps the
-            // last known wattage) and retry soon. Never disables the feature.
-            AdapterPowerFailure::ProviderDegraded => {
-                defer_probe(DEGRADED_DEFER_SECS, &message);
-                Err(message)
-            }
-            AdapterPowerFailure::Other => Err(message),
-        },
+        }
     }
 }
 
 /// Read AC adapter power through the elevated path (UAC allowed, as before).
 #[cfg(windows)]
-pub async fn read_via_bridge() -> Result<AdapterPowerReading, String> {
+pub async fn read_via_bridge() -> HardwareResult<AdapterPowerReading> {
     read_impl(true, "wmi_ec_read_adapter_power").await
 }
 
 /// Read AC adapter power through the elevated path without ever prompting UAC.
 #[cfg(windows)]
-pub async fn read_via_bridge_no_prompt() -> Result<AdapterPowerReading, String> {
+pub async fn read_via_bridge_no_prompt() -> HardwareResult<AdapterPowerReading> {
     read_impl(false, "wmi_ec_read_adapter_power").await
 }
 
 #[cfg(not(windows))]
-pub async fn read_via_bridge() -> Result<AdapterPowerReading, String> {
+pub async fn read_via_bridge() -> HardwareResult<AdapterPowerReading> {
     Ok(AdapterPowerReading::unsupported(
         "AC adapter power is only available on Windows",
     ))
 }
 
 #[cfg(not(windows))]
-pub async fn read_via_bridge_no_prompt() -> Result<AdapterPowerReading, String> {
+pub async fn read_via_bridge_no_prompt() -> HardwareResult<AdapterPowerReading> {
     read_via_bridge().await
 }
 

@@ -2,12 +2,13 @@
 //!
 //! Exposes hotkey config get/set and key detection to the frontend.
 
+use crate::hw::errors::{ErrorResponse, HardwareError};
 use crate::hw::hotkeys::{
     read_in_memory, run_copilot_apply_if_needed, save_config, update_in_memory, HotkeyMap,
 };
 
 #[tauri::command]
-pub async fn get_hotkey_config() -> Result<HotkeyMap, String> {
+pub async fn get_hotkey_config() -> Result<HotkeyMap, ErrorResponse> {
     Ok(read_in_memory())
 }
 
@@ -22,12 +23,12 @@ pub async fn get_hotkey_config() -> Result<HotkeyMap, String> {
 /// Returns a descriptor of what was applied so the UI can decide whether a
 /// reboot hint is warranted.
 #[tauri::command]
-pub async fn set_hotkey_config(config: HotkeyMap) -> Result<HotkeyApplyResult, String> {
+pub async fn set_hotkey_config(config: HotkeyMap) -> Result<HotkeyApplyResult, ErrorResponse> {
     // S27-005: Wrap in run_blocking , save_config() does sync filesystem I/O.
     let config_for_save = config.clone();
     crate::util::blocking::run_blocking(move || save_config(&config_for_save))
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| ErrorResponse::from(HardwareError::Other(e.to_string())))?;
     update_in_memory(config);
 
     let applied = run_copilot_apply_if_needed().await;
@@ -95,12 +96,12 @@ pub async fn grant_script_consent(
     interpreter: String,
     path: String,
     args: Vec<String>,
-) -> Result<(), String> {
+) -> Result<(), ErrorResponse> {
     crate::util::blocking::run_blocking(move || {
         crate::hw::hotkeys::grant_consent(&interpreter, &path, &args).map_err(|e| {
             crate::hw::errors::HardwareError::Other(format!("Failed to grant script consent: {e}"))
         })
     })
     .await
-    .map_err(|e| e.to_string())
+    .map_err(|e| ErrorResponse::from(HardwareError::Other(e.to_string())))
 }
