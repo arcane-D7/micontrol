@@ -1680,7 +1680,21 @@
     "invalidAddress": "Format d'adresse invalide : doit être un nombre hex",
     "addressOutOfRange": "Adresse hors de la plage sécurisée de la RAM EC (0x{min}–0x{max})",
     "writeWarning": "AVERTISSEMENT : Écrire dans la RAM EC peut endommager l'appareil. Êtes-vous sûr de vouloir continuer ?",
-    "writeSuccess": "Écriture réussie"
+    "writeSuccess": "Écriture réussie",
+    "ecLogShow": "Afficher le diagnostic du journal EC",
+    "ecLogHide": "Masquer le diagnostic du journal EC",
+    "ecLogStatus": "État",
+    "ecLogSource": "Source",
+    "ecLogTimestamp": "Horodatage",
+    "ecLogReason": "Motif",
+    "ecLogLoading": "Chargement",
+    "ecLogUnknown": "Inconnu",
+    "ecLog": {
+      "unavailable": "Indisponible",
+      "available": "Disponible",
+      "stale": "Périmé",
+      "loading": "Chargement"
+    }
   },
   "security": {
     "title": "Centre de Sécurité",
