@@ -6,6 +6,7 @@ import { useToast } from '../../contexts/ToastContext';
 import HardwareDiscovery from '../../components/HardwareDiscovery';
 import type { useHardware } from '../../hooks/useHardware';
 import IotModulePanel from '../../components/IotModulePanel';
+import SystemHealthCards from '../../components/SystemHealthCards';
 import { Icon } from '../../components/ui/icons';
 import type { Hardware } from './shared';
 
@@ -154,6 +155,7 @@ function SystemTab({ hw }: Props) {
   return (
     <>
       <PageHeader title={t('system.title')} subtitle={t('system.subtitle')} />
+      <SystemHealthCards />
 
       {/* Hardware Discovery */}
       <HardwareDiscovery
