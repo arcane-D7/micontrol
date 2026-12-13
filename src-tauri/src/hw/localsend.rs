@@ -47,6 +47,7 @@ use std::time::Duration;
 use tauri::Emitter;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
+use crate::hw::errors::{HardwareError, HardwareResult};
 use crate::util::panic::lock_or_recover;
 
 /// LocalSend protocol major.minor advertised to peers.
@@ -265,12 +266,12 @@ fn parse_info_payload(payload: &[u8]) -> Option<LocalSendInfo> {
 /// HTTPS peers present a locally generated certificate; per the LocalSend
 /// design the fingerprint is the trust anchor, so certificate-chain
 /// validation is skipped (LAN-only usage). Plain-HTTP peers need no TLS at all.
-fn http_client() -> Result<reqwest::Client, String> {
+fn http_client() -> HardwareResult<reqwest::Client> {
     reqwest::Client::builder()
         .timeout(Duration::from_secs(300))
         .danger_accept_invalid_certs(true)
         .build()
-        .map_err(|e| format!("Failed to build HTTP client: {e}"))
+        .map_err(|e| HardwareError::Other(format!("Failed to build HTTP client: {e}")))
 }
 
 /// Best-effort mime guess for the advertised file type.
@@ -315,11 +316,11 @@ fn guess_mime(name: &str) -> String {
 }
 
 /// Build the file metadata (id, name, size, sha256) for one file.
-fn collect_file_meta(path: &Path) -> Result<(LocalSendFile, PathBuf), String> {
-    let meta =
-        std::fs::metadata(path).map_err(|e| format!("Cannot read '{}': {e}", path.display()))?;
+fn collect_file_meta(path: &Path) -> HardwareResult<(LocalSendFile, PathBuf)> {
+    let meta = std::fs::metadata(path)
+        .map_err(|e| HardwareError::Other(format!("Cannot read '{}': {e}", path.display())))?;
     if !meta.is_file() {
-        return Err(format!("'{}' is not a file", path.display()));
+        return Err(HardwareError::Other(format!("'{}' is not a file", path.display())));
     }
     let name = path
         .file_name()
@@ -328,10 +329,10 @@ fn collect_file_meta(path: &Path) -> Result<(LocalSendFile, PathBuf), String> {
         .to_string();
     // Streaming SHA-256 so large files do not explode memory.
     let mut hasher = Sha256::new();
-    let mut f =
-        std::fs::File::open(path).map_err(|e| format!("Cannot open '{}': {e}", path.display()))?;
+    let mut f = std::fs::File::open(path)
+        .map_err(|e| HardwareError::Other(format!("Cannot open '{}': {e}", path.display())))?;
     std::io::copy(&mut f, &mut hasher)
-        .map_err(|e| format!("Error hashing '{}': {e}", path.display()))?;
+        .map_err(|e| HardwareError::Other(format!("Error hashing '{}': {e}", path.display())))?;
     let sha256 = hasher
         .finalize()
         .iter()
@@ -359,9 +360,9 @@ fn peer_base_url(peer: &LocalSendPeer) -> String {
 }
 
 /// Send files to a peer following the LocalSend quote-then-upload flow.
-pub async fn send_files(peer: &LocalSendPeer, paths: &[String]) -> Result<SendReport, String> {
+pub async fn send_files(peer: &LocalSendPeer, paths: &[String]) -> HardwareResult<SendReport> {
     if paths.is_empty() {
-        return Err("No files selected".into());
+        return Err(HardwareError::Other("No files selected".into()));
     }
     let client = http_client()?;
     let base = peer_base_url(peer);
@@ -372,7 +373,8 @@ pub async fn send_files(peer: &LocalSendPeer, paths: &[String]) -> Result<SendRe
         let (meta, path) = collect_file_meta(Path::new(p))?;
         files_json.insert(
             meta.id.clone(),
-            serde_json::to_value(&meta).map_err(|e| e.to_string())?,
+            serde_json::to_value(&meta)
+                .map_err(|e| HardwareError::Other(e.to_string()))?,
         );
         metas.push((meta, path));
     }
@@ -387,24 +389,24 @@ pub async fn send_files(peer: &LocalSendPeer, paths: &[String]) -> Result<SendRe
         .json(&prepare_body)
         .send()
         .await
-        .map_err(|e| format!("Prepare failed ({base}): {e}"))?;
+        .map_err(|e| HardwareError::Other(format!("Prepare failed ({base}): {e}")))?;
     let status = resp.status();
     if !status.is_success() {
-        return Err(format!("Receiver rejected transfer (HTTP {status})"));
+        return Err(HardwareError::Other(format!("Receiver rejected transfer (HTTP {status})")));
     }
     let prepared: serde_json::Value = resp
         .json()
         .await
-        .map_err(|e| format!("Bad prepare response: {e}"))?;
+        .map_err(|e| HardwareError::Other(format!("Bad prepare response: {e}")))?;
     let session_id = prepared
         .get("sessionId")
         .and_then(|v| v.as_str())
-        .ok_or("Missing sessionId in prepare response")?
+        .ok_or_else(|| HardwareError::Other("Missing sessionId in prepare response".into()))?
         .to_string();
     let tokens = prepared
         .get("files")
         .and_then(|v| v.as_object())
-        .ok_or("Missing files map in prepare response")?;
+        .ok_or_else(|| HardwareError::Other("Missing files map in prepare response".into()))?;
 
     // 2. upload each file. Parallel is allowed by the protocol but sequential
     //    keeps the report order stable and is kinder to small LANs.
@@ -414,7 +416,7 @@ pub async fn send_files(peer: &LocalSendPeer, paths: &[String]) -> Result<SendRe
         let token = tokens
             .get(&meta.id)
             .and_then(|v| v.as_str())
-            .ok_or_else(|| format!("No token granted for '{}'", meta.name))?;
+            .ok_or_else(|| HardwareError::Other(format!("No token granted for '{}'", meta.name)))?;
         let url = format!(
             "{base}/api/localsend/v2/upload?sessionId={session_id}&fileId={}&token={token}",
             meta.id
@@ -424,20 +426,21 @@ pub async fn send_files(peer: &LocalSendPeer, paths: &[String]) -> Result<SendRe
         // would mean chunked encoding or an exact `size_hint`, and this
         // receiver , like the LocalSend protocol's own , frames uploads by
         // `Content-Length`. Tracked as a follow-up, not a silent compromise.
-        let bytes = std::fs::read(path).map_err(|e| format!("Cannot read '{}': {e}", meta.name))?;
+        let bytes = std::fs::read(path)
+            .map_err(|e| HardwareError::Other(format!("Cannot read '{}': {e}", meta.name)))?;
         let up = client
             .post(&url)
             .header("Content-Type", "application/octet-stream")
             .body(bytes)
             .send()
             .await
-            .map_err(|e| format!("Upload failed for '{}': {e}", meta.name))?;
+            .map_err(|e| HardwareError::Other(format!("Upload failed for '{}': {e}", meta.name)))?;
         let ustatus = up.status();
         if !ustatus.is_success() {
-            return Err(format!(
+            return Err(HardwareError::Other(format!(
                 "Upload of '{}' rejected (HTTP {ustatus})",
                 meta.name
-            ));
+            )));
         }
         total_bytes += meta.size;
         sent.push(meta.name.clone());
@@ -695,19 +698,20 @@ pub fn respond_consent(session_id: &str, accept: bool) -> bool {
 ///
 /// `app` is kept so incoming transfers can ask the UI for consent; without it
 /// every transfer is declined.
-pub fn start_receiver(app: tauri::AppHandle) -> Result<u16, String> {
+pub fn start_receiver(app: tauri::AppHandle) -> HardwareResult<u16> {
     let state = receiver_state();
     let _ = state.app.set(app);
     if state.running.load(Ordering::Relaxed) {
         return Ok(LS_PORT);
     }
-    let listener = std::net::TcpListener::bind(("0.0.0.0", LS_PORT))
-        .map_err(|e| format!("Cannot listen on port {LS_PORT} (is LocalSend running?): {e}"))?;
-    listener
-        .set_nonblocking(true)
-        .map_err(|e| format!("Cannot set non-blocking: {e}"))?;
+    let listener = std::net::TcpListener::bind(("0.0.0.0", LS_PORT)).map_err(|e| {
+        HardwareError::Other(format!("Cannot listen on port {LS_PORT} (is LocalSend running?): {e}"))
+    })?;
+    listener.set_nonblocking(true).map_err(|e| {
+        HardwareError::Other(format!("Cannot set non-blocking: {e}"))
+    })?;
     let listener = tokio::net::TcpListener::from_std(listener)
-        .map_err(|e| format!("Cannot wrap listener: {e}"))?;
+        .map_err(|e| HardwareError::Other(format!("Cannot wrap listener: {e}")))?;
     state.running.store(true, Ordering::Relaxed);
     tokio::spawn(async move {
         // Poll the running flag every second even while idle, so stop_receiver()

@@ -99,9 +99,7 @@ pub async fn localsend_send_files(
     peer: LocalSendPeer,
     paths: Vec<String>,
 ) -> HardwareResult<SendReport> {
-    crate::hw::localsend::send_files(&peer, &paths)
-        .await
-        .map_err(HardwareError::Other)
+    crate::hw::localsend::send_files(&peer, &paths).await
 }
 
 /// Start the embedded LocalSend receiver.
@@ -111,7 +109,7 @@ pub async fn localsend_send_files(
 /// devices the user explicitly added to the auto-accept list.
 #[tauri::command]
 pub async fn localsend_receiver_start(app: tauri::AppHandle) -> HardwareResult<ReceiverStatus> {
-    let port = crate::hw::localsend::start_receiver(app).map_err(HardwareError::Other)?;
+    let port = crate::hw::localsend::start_receiver(app)?;
     let mut status = crate::hw::localsend::receiver_status();
     status.port = port;
     Ok(status)
