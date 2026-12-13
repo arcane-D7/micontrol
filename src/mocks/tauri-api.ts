@@ -384,7 +384,9 @@ export async function invoke<T>(command: string, args?: InvokeArgs): Promise<T> 
         version: unknown('WMI Win32_BIOS.SMBIOSBIOSVersion'),
         release_date: unknown('WMI Win32_BIOS.ReleaseDate'),
         cpuid: unknown('WMI Win32_Processor.ProcessorId'),
-        microcode_revision: unknown('Registry HKLM\\HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0\\Update Revision'),
+        microcode_revision: unknown(
+          'Registry HKLM\\HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0\\Update Revision',
+        ),
       } as BiosHardwareInfo as T;
     }
 
