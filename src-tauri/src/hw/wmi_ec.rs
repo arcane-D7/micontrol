@@ -47,6 +47,18 @@ const FUN2_SENSOR: u16 = 0x1000;
 // SGER (status) values
 const SGER_SUCCESS: u16 = 0x8000;
 
+fn format_wmaa_stage_error(
+    stage: &str,
+    fun2: u16,
+    fun3: u16,
+    hresult: u32,
+    detail: impl std::fmt::Display,
+) -> String {
+    format!(
+        "wmaa stage={stage} fun2=0x{fun2:04X} fun3=0x{fun3:04X} hresult=0x{hresult:08X}: {detail}"
+    )
+}
+
 /// WMAA response buffer (30 bytes from WMI output).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WmaaResponse {
@@ -291,6 +303,24 @@ mod imp {
         PCWSTR::from_raw(h.as_ptr())
     }
 
+    fn stage_error(
+        stage: &str,
+        fun2: u16,
+        fun3: u16,
+        instance_path: Option<&str>,
+        hresult: u32,
+        detail: impl std::fmt::Display,
+    ) -> anyhow::Error {
+        log::warn!(
+            target: "hw::wmi_ec",
+            "WMAA stage failure: stage={stage} fun2=0x{fun2:04X} fun3=0x{fun3:04X} instance_path={} hresult=0x{hresult:08X}",
+            instance_path.unwrap_or("unavailable")
+        );
+        anyhow::anyhow!(HardwareError::Wmi(format_wmaa_stage_error(
+            stage, fun2, fun3, hresult, detail
+        )))
+    }
+
     /// Call the WMI MiInterface method with the given WMAA parameters.
     pub fn wmi_call(fun1: u16, fun2: u16, fun3: u16, fun4: u32) -> HardwareResult<WmaaResponse> {
         wmi_cache::with_wmi(|conn| {
@@ -329,18 +359,26 @@ mod imp {
             let query = BSTR::from("SELECT * FROM MICommonInterface WHERE Active = TRUE");
             let wql = BSTR::from("WQL");
             let flags = WBEM_FLAG_RETURN_IMMEDIATELY;
-            let enumerator = unsafe { svc.ExecQuery(&wql, &query, flags, None)? };
+            let enumerator = unsafe { svc.ExecQuery(&wql, &query, flags, None) }
+                .map_err(|e| stage_error("exec_query", fun2, fun3, None, e.code().0 as u32, e))?;
 
             // Get first instance
             let mut objs: [Option<IWbemClassObject>; 1] = [None];
             let mut returned: u32 = 0;
             let hr = unsafe { enumerator.Next(-1, &mut objs, &mut returned) };
-            hr.ok()?;
+            let next_hresult = hr.0 as u32;
+            hr.ok()
+                .map_err(|e| stage_error("next", fun2, fun3, None, e.code().0 as u32, e))?;
 
             let instance = objs[0].as_ref().ok_or_else(|| {
-                anyhow::anyhow!(HardwareError::Wmi(
-                    "No MICommonInterface instance found".into()
-                ))
+                stage_error(
+                    "next",
+                    fun2,
+                    fun3,
+                    None,
+                    next_hresult,
+                    "no MICommonInterface instance found",
+                )
             })?;
 
             // Get the instance path. Try __Path first, then __RELPATH as fallback.
@@ -431,8 +469,14 @@ mod imp {
                         if let Err(e) =
                             class_obj.GetMethod(method_name, 0, &mut in_sig, &mut out_sig)
                         {
-                            log::debug!(target: "hw::wmi_ec", "GetMethod(MiInterface) failed: {e}");
-                            return Err(e.into());
+                            return Err(stage_error(
+                                "get_method",
+                                fun2,
+                                fun3,
+                                Some(&path_str),
+                                e.code().0 as u32,
+                                e,
+                            ));
                         }
                     }
 
@@ -441,7 +485,16 @@ mod imp {
                     })?;
 
                     // SpawnInstance on in_sig to create input parameter object
-                    let params = unsafe { in_sig.SpawnInstance(0)? };
+                    let params = unsafe { in_sig.SpawnInstance(0) }.map_err(|e| {
+                        stage_error(
+                            "spawn_instance",
+                            fun2,
+                            fun3,
+                            Some(&path_str),
+                            e.code().0 as u32,
+                            e,
+                        )
+                    })?;
 
                     // Set InData property
                     let prop_name = pcwstr("InData");
@@ -453,8 +506,14 @@ mod imp {
                             // with __Path being unavailable). This is a WMI provider
                             // bug, not our code. Return the error so the caller can
                             // handle it gracefully (most callers use .ok()).
-                            log::trace!(target: "hw::wmi_ec", "params.Put(InData) failed: {e}");
-                            return Err(e.into());
+                            return Err(stage_error(
+                                "put",
+                                fun2,
+                                fun3,
+                                Some(&path_str),
+                                e.code().0 as u32,
+                                e,
+                            ));
                         }
                     }
                     params
@@ -462,11 +521,29 @@ mod imp {
                 Err(ref e) => {
                     // GetObject failed , use fallback: spawn instance from the
                     // queried instance and set InData directly.
-                    log::debug!(target: "hw::wmi_ec", "GetObject(MICommonInterface) failed: {e}, using SpawnInstance fallback");
-                    let params = unsafe { instance.SpawnInstance(0)? };
+                    log::warn!(target: "hw::wmi_ec", "WMAA stage failure: stage=get_object fun2=0x{fun2:04X} fun3=0x{fun3:04X} instance_path={path_str} hresult=0x{:08X}; using existing fallback", e.code().0 as u32);
+                    let params = unsafe { instance.SpawnInstance(0) }.map_err(|e| {
+                        stage_error(
+                            "spawn_instance_fallback",
+                            fun2,
+                            fun3,
+                            Some(&path_str),
+                            e.code().0 as u32,
+                            e,
+                        )
+                    })?;
                     let prop_name = pcwstr("InData");
                     let in_data_var = build_byte_array_variant(&buf)?;
-                    unsafe { params.Put(prop_name, 0, &in_data_var, 0)? };
+                    unsafe { params.Put(prop_name, 0, &in_data_var, 0) }.map_err(|e| {
+                        stage_error(
+                            "put_fallback",
+                            fun2,
+                            fun3,
+                            Some(&path_str),
+                            e.code().0 as u32,
+                            e,
+                        )
+                    })?;
                     params
                 }
             };
@@ -484,8 +561,18 @@ mod imp {
                     &in_params,
                     Some(&mut out_params),
                     None,
-                )?;
+                )
             }
+            .map_err(|e| {
+                stage_error(
+                    "exec_method",
+                    fun2,
+                    fun3,
+                    Some(&path_str),
+                    e.code().0 as u32,
+                    e,
+                )
+            })?;
 
             let out_params = out_params.ok_or_else(|| {
                 anyhow::anyhow!(HardwareError::Wmi(
@@ -1210,6 +1297,25 @@ pub fn set_label_mode(enabled: bool) -> HardwareResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stage_error_format_is_stable_for_wmi_read_stages() {
+        let stages = [
+            "exec_query",
+            "next",
+            "get_object",
+            "get_method",
+            "spawn_instance",
+            "put",
+            "exec_method",
+        ];
+        for stage in stages {
+            let message = format_wmaa_stage_error(stage, 0x0800, 0, 0x80041002, "not found");
+            assert!(message.starts_with(&format!(
+                "wmaa stage={stage} fun2=0x0800 fun3=0x0000 hresult=0x80041002:"
+            )));
+        }
+    }
 
     #[test]
     fn test_make_buffer() {
