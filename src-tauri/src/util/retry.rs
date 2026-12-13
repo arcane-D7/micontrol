@@ -7,8 +7,11 @@
 //! Permanent errors (e.g. WMI `WBEM_E_NOT_FOUND` 0x80041002) skip all retries
 //! and return immediately, avoiding wasted CPU and log spam on every poll cycle.
 
+use crate::hw::errors::HardwareError;
 use rand::Rng;
 use std::time::Duration;
+
+impl ShouldRetry for HardwareError {}
 
 /// Compute the next backoff delay: `current * multiplier`, capped at `max_delay`.
 ///
@@ -222,12 +225,13 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::hw::errors::HardwareResult;
     use std::cell::RefCell;
 
     #[test]
     fn test_succeeds_on_first_attempt() {
         let count = RefCell::new(0);
-        let result: Result<i32, String> = with_retry_backoff(
+        let result: HardwareResult<i32> = with_retry_backoff(
             3,
             Duration::from_millis(1),
             2.0,
@@ -244,7 +248,7 @@ mod tests {
     #[test]
     fn test_succeeds_after_retries() {
         let count = RefCell::new(0);
-        let result: Result<i32, String> = with_retry_backoff(
+        let result: HardwareResult<i32> = with_retry_backoff(
             3,
             Duration::from_millis(1),
             2.0,
@@ -252,7 +256,7 @@ mod tests {
             || {
                 *count.borrow_mut() += 1;
                 if *count.borrow() < 3 {
-                    Err("fail".to_string())
+                    Err("fail".into())
                 } else {
                     Ok(42)
                 }
@@ -265,14 +269,14 @@ mod tests {
     #[test]
     fn test_max_retries_exhausted() {
         let count = RefCell::new(0);
-        let result: Result<i32, String> = with_retry_backoff(
+        let result: HardwareResult<i32> = with_retry_backoff(
             3,
             Duration::from_millis(1),
             2.0,
             Duration::from_millis(10),
             || {
                 *count.borrow_mut() += 1;
-                Err("always fails".to_string())
+                Err("always fails".into())
             },
         );
         assert!(result.is_err());
@@ -283,14 +287,14 @@ mod tests {
     #[test]
     fn test_zero_retries() {
         let count = RefCell::new(0);
-        let result: Result<i32, String> = with_retry_backoff(
+        let result: HardwareResult<i32> = with_retry_backoff(
             0,
             Duration::from_millis(1),
             2.0,
             Duration::from_millis(10),
             || {
                 *count.borrow_mut() += 1;
-                Err("fail".to_string())
+                Err("fail".into())
             },
         );
         assert!(result.is_err());
