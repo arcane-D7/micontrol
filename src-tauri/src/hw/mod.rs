@@ -19,6 +19,7 @@ pub mod crash_recovery;
 pub mod discovery;
 pub mod display;
 pub mod driver_catalog;
+pub mod driver_prepare;
 pub mod ec_log;
 pub mod ecram;
 pub mod ecram_service_mgmt;
