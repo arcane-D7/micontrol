@@ -22,6 +22,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
+use crate::hw::errors::{HardwareError, HardwareResult};
 use crate::util::process_spawn;
 use serde::Serialize;
 
@@ -60,11 +61,11 @@ pub const BIN_ASSET: &str = "sherpa-onnx-v1.13.6-win-x64-static-MT-Release.tar.b
 pub const BIN_URL: &str = "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.6/sherpa-onnx-v1.13.6-win-x64-static-MT-Release.tar.bz2";
 
 /// App-data locations for the downloaded assets.
-pub fn model_dir() -> Result<PathBuf, String> {
+pub fn model_dir() -> HardwareResult<PathBuf> {
     let base = std::env::var_os("APPDATA")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
-        .ok_or_else(|| "cannot locate app data directory".to_string())?;
+        .ok_or_else(|| HardwareError::Other("cannot locate app data directory".into()))?;
     Ok(base
         .join("MiControl")
         .join("sherpa-onnx")
@@ -127,14 +128,14 @@ pub fn build_argv(kind: ModelKind, model_dir: &Path, wav: &Path, num_threads: u3
 }
 
 /// Check whether the model assets are present on disk.
-pub fn ensure_model_assets() -> Result<PathBuf, String> {
+pub fn ensure_model_assets() -> HardwareResult<PathBuf> {
     let dir = model_dir()?;
     for required in ["model.int8.onnx", "tokens.txt"] {
         if !dir.join(required).exists() {
-            return Err(format!(
+            return Err(HardwareError::Other(format!(
                 "missing model asset '{required}' , run 'download_model' first (see {} )",
                 MODEL_URL
-            ));
+            )));
         }
     }
     Ok(dir)
@@ -143,7 +144,7 @@ pub fn ensure_model_assets() -> Result<PathBuf, String> {
 /// Download the int8 paraformer model + tokens into the app-data model dir.
 /// Best-effort: streams the tarball to a temp file and extracts the two files
 /// we need. Returns the model dir when done.
-pub fn download_model() -> Result<PathBuf, String> {
+pub fn download_model() -> HardwareResult<PathBuf> {
     let dir = model_dir()?;
     if dir.join("model.int8.onnx").exists() && dir.join("tokens.txt").exists() {
         return Ok(dir);
@@ -205,6 +206,7 @@ pub fn download_model() -> Result<PathBuf, String> {
         }
         Ok(dir)
     })
+    .map_err(HardwareError::Other)
 }
 
 /// Install the sherpa-onnx CLI into MiControl's app-data bin dir.
@@ -213,7 +215,7 @@ pub fn download_model() -> Result<PathBuf, String> {
 /// Windows x64 release from GitHub, extract it, and copy the `.exe` into
 /// `%APPDATA%\MiControl\sherpa-onnx\bin`. `find_binary()` is then updated to
 /// also look there (see below).
-pub fn install_binary() -> Result<PathBuf, String> {
+pub fn install_binary() -> HardwareResult<PathBuf> {
     let bin_dir = binary_dir()?;
     let exe = bin_dir.join(exe_name());
     if exe.exists() {
@@ -266,14 +268,15 @@ pub fn install_binary() -> Result<PathBuf, String> {
         let _ = std::fs::remove_dir_all(&extract_dir);
         Ok(exe)
     })
+    .map_err(HardwareError::Other)
 }
 
 /// `%APPDATA%\MiControl\sherpa-onnx\bin`
-fn binary_dir() -> Result<PathBuf, String> {
+fn binary_dir() -> HardwareResult<PathBuf> {
     let base = std::env::var_os("APPDATA")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
-        .ok_or_else(|| "cannot locate app data directory".to_string())?;
+        .ok_or_else(|| HardwareError::Other("cannot locate app data directory".into()))?;
     Ok(base.join("MiControl").join("sherpa-onnx").join("bin"))
 }
 
@@ -304,17 +307,22 @@ fn find_exe_in_dir(dir: &Path) -> Option<PathBuf> {
 }
 
 /// Run sherpa-onnx on `wav_path` and return the transcribed text.
-pub fn transcribe(wav_path: &str) -> Result<String, String> {
-    let bin = find_binary()?.ok_or_else(|| {
-        "sherpa-onnx is not installed , click Install in the UI or download from GitHub".to_string()
-    })?;
+pub fn transcribe(wav_path: &str) -> HardwareResult<String> {
+    let bin = find_binary()
+        .map_err(HardwareError::Other)?
+        .ok_or_else(|| {
+            HardwareError::Other(
+                "sherpa-onnx is not installed , click Install in the UI or download from GitHub"
+                    .into(),
+            )
+        })?;
     let model = ensure_model_assets()?;
     let args = build_argv(ModelKind::Paraformer, &model, Path::new(wav_path), 2);
 
     let mut cmd = Command::new(&bin);
     cmd.args(&args);
     let out = process_spawn::run_capture(&mut cmd, TRANSCRIBE_TIMEOUT)
-        .map_err(|e| format!("failed to run sherpa-onnx: {e}"))?;
+        .map_err(|e| HardwareError::Other(format!("failed to run sherpa-onnx: {e}")))?;
 
     // sherpa-onnx prints the recognized text on stdout; keep the first
     // non-empty line (trimmed) so the UI shows clean results.
@@ -332,14 +340,16 @@ pub fn transcribe(wav_path: &str) -> Result<String, String> {
         } else {
             stdout.trim()
         };
-        return Err(format!(
+        return Err(HardwareError::Other(format!(
             "sherpa-onnx exited with {}: {}",
             out.status,
             detail.chars().take(400).collect::<String>()
-        ));
+        )));
     }
     if text.is_empty() {
-        return Err("sherpa-onnx produced no transcript (empty audio?)".into());
+        return Err(HardwareError::Other(
+            "sherpa-onnx produced no transcript (empty audio?)".into(),
+        ));
     }
     Ok(text.to_string())
 }

@@ -238,7 +238,7 @@ pub async fn transcription_status() -> HardwareResult<TranscriptionStatus> {
 /// from GitHub releases). Returns the model dir when ready.
 #[tauri::command]
 pub async fn transcription_download_model() -> HardwareResult<String> {
-    let dir = crate::hw::transcription::download_model().map_err(HardwareError::Other)?;
+    let dir = crate::hw::transcription::download_model()?;
     Ok(dir.display().to_string())
 }
 
@@ -251,15 +251,14 @@ pub async fn transcription_install_binary() -> HardwareResult<String> {
         crate::hw::transcription::install_binary,
     )
     .await
-    .map_err(|e| HardwareError::Other(format!("install task failed: {e}")))?
-    .map_err(HardwareError::Other)?;
+    .map_err(|e| HardwareError::Other(format!("install task failed: {e}")))??;
     Ok(dir.display().to_string())
 }
 
 /// Transcribe a local `.wav` file with sherpa-onnx (on-device, no cloud).
 #[tauri::command]
 pub async fn transcribe_audio(wav_path: String) -> HardwareResult<String> {
-    crate::hw::transcription::transcribe(&wav_path).map_err(HardwareError::Other)
+    crate::hw::transcription::transcribe(&wav_path)
 }
 
 /// Discover KDE Connect devices on the LAN (UDP 1716 broadcast identity).
