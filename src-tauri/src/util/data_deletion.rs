@@ -3,6 +3,7 @@
 //! Deletes AI performance logs, credential store entries, and other
 //! user data when requested.
 
+use crate::hw::errors::{HardwareError, HardwareResult};
 use serde::Serialize;
 use std::path::PathBuf;
 use tauri::Manager;
@@ -15,8 +16,9 @@ use tauri::Manager;
 ///
 /// S29-002: Previously `delete_all_user_data()` only looked in `app_data_dir()`,
 /// missing files that are written to `%LOCALAPPDATA%\MiControl` via `elev_dir()`.
-fn local_data_dir() -> Result<PathBuf, String> {
-    let base = std::env::var("LOCALAPPDATA").map_err(|e| format!("LOCALAPPDATA not set: {e}"))?;
+fn local_data_dir() -> HardwareResult<PathBuf> {
+    let base = std::env::var("LOCALAPPDATA")
+        .map_err(|e| HardwareError::Other(format!("LOCALAPPDATA not set: {e}")))?;
     Ok(PathBuf::from(base).join("MiControl"))
 }
 
@@ -45,13 +47,13 @@ fn try_delete_file(path: &std::path::Path, errors: &mut Vec<String>, label: &str
 /// S29-002: Now deletes from BOTH `app_data_dir()` (Tauri's `%APPDATA%\com.micontrol.app`)
 /// AND `local_data_dir()` (`%LOCALAPPDATA%\MiControl`), because security-sensitive
 /// files (HMAC key, nonces, AI usage, hotkey consent, etc.) are stored in the latter.
-pub fn delete_all_user_data(app: &tauri::AppHandle) -> Result<DeleteDataReport, String> {
+pub fn delete_all_user_data(app: &tauri::AppHandle) -> HardwareResult<DeleteDataReport> {
     let mut report = DeleteDataReport::default();
 
     let app_data = app
         .path()
         .app_data_dir()
-        .map_err(|e| format!("AppData dir unavailable: {e}"))?;
+        .map_err(|e| HardwareError::Other(format!("AppData dir unavailable: {e}")))?;
 
     // S29-002: Also get the local data directory where security-sensitive files live.
     let local_dir = local_data_dir()?;
@@ -199,13 +201,13 @@ pub fn delete_all_user_data(app: &tauri::AppHandle) -> Result<DeleteDataReport, 
 }
 
 /// Rotate AI performance logs , delete entries older than 30 days.
-pub fn rotate_logs(app: &tauri::AppHandle) -> Result<u32, String> {
+pub fn rotate_logs(app: &tauri::AppHandle) -> HardwareResult<u32> {
     let mut deleted_count = 0u32;
 
     let app_data = app
         .path()
         .app_data_dir()
-        .map_err(|e| format!("AppData dir unavailable: {e}"))?;
+        .map_err(|e| HardwareError::Other(format!("AppData dir unavailable: {e}")))?;
 
     let log_dir = app_data.join("ai_perf_logs");
     if !log_dir.exists() {
