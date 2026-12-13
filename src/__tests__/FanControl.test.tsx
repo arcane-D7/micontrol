@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import FanControl from '../components/FanControl';
 import type { FanInfo, FanModeResult } from '../types/hardware';
+import { t } from '../hooks/useI18n';
 
 /**
  * Fan Control honesty tests (audit P2-1 / P2-2).
@@ -26,10 +27,10 @@ function makeFan(overrides: Partial<FanInfo> = {}): FanInfo {
 }
 
 describe('FanControl — no RPM sensor', () => {
-  it('shows N/A instead of a fake 0 RPM, and draws no gauge', () => {
+  it('shows an unknown label instead of a fake zero RPM, and draws no gauge', () => {
     const { container } = render(<FanControl fan={makeFan()} onModeChange={vi.fn()} />);
 
-    expect(screen.getByText('N/A')).toBeInTheDocument();
+    expect(screen.getByText(t('common.unknown'))).toBeInTheDocument();
     expect(screen.queryByText(/^0\s*RPM$/)).not.toBeInTheDocument();
     // The 50 % registry value must not become a gauge.
     expect(container.querySelector('.fan-segments')).toBeNull();
@@ -57,7 +58,7 @@ describe('FanControl — real sensor', () => {
     );
     expect(container.querySelector('.fan-segments')).not.toBeNull();
     expect(screen.getByText(/3[,.]?000\s*RPM/)).toBeInTheDocument();
-    expect(screen.queryByText('N/A')).not.toBeInTheDocument();
+    expect(screen.queryByText(t('common.unknown'))).not.toBeInTheDocument();
   });
 });
 
