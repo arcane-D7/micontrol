@@ -80,6 +80,33 @@ pub fn read_diagnostics() -> Result<IshDiagnostics, crate::hw::errors::HardwareE
     }
 }
 
+/// A WinRT reading older than this is not a current measurement: the sensor
+/// collection on this platform hands back the last report it received, so a
+/// stale timestamp means the stack stopped delivering, not that the value is
+/// live. Two days of silence must never render as "available".
+const STALE_AFTER_MS: u64 = 60_000;
+
+fn apply_freshness(mut reading: SensorReading, now_ms: u64) -> SensorReading {
+    if reading.status != "available" {
+        return reading;
+    }
+    let Some(timestamp) = reading.timestamp else {
+        // A value without a timestamp cannot be proven current.
+        reading.status = "stale";
+        reading.reason =
+            Some("Leitura sem timestamp; não é possível provar que é atual".to_owned());
+        return reading;
+    };
+    if now_ms.saturating_sub(timestamp) > STALE_AFTER_MS {
+        let age_seconds = now_ms.saturating_sub(timestamp) / 1000;
+        reading.status = "stale";
+        reading.reason = Some(format!(
+            "Última leitura há {age_seconds} s; o sensor existe mas não está a entregar valores novos"
+        ));
+    }
+    reading
+}
+
 fn unavailable_all(reason: &str) -> Vec<SensorReading> {
     [
         "Accelerometer",
@@ -174,6 +201,14 @@ fn read_winrt() -> IshDiagnostics {
             sensors: unavailable_all("Nenhum sensor ISH respondeu"),
         };
     }
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+    let sensors = sensors
+        .into_iter()
+        .map(|reading| apply_freshness(reading, now_ms))
+        .collect();
     IshDiagnostics {
         consent: true,
         sensors,
@@ -217,5 +252,46 @@ mod tests {
     #[test]
     fn consent_defaults_off() {
         assert!(!IshConsentState::default().enabled);
+    }
+
+    #[test]
+    fn old_or_untimestamped_readings_are_not_available() {
+        let reading = SensorReading {
+            name: "AmbientLightSensor",
+            status: "available",
+            reason: None,
+            value: Some(serde_json::json!({"illuminanceLux": 0})),
+            timestamp: Some(1_000),
+            source: "Windows.Devices.Sensors",
+        };
+        let stale = apply_freshness(reading, 1_000 + STALE_AFTER_MS + 1);
+        assert_eq!(stale.status, "stale");
+        assert!(stale.reason.is_some());
+
+        let no_timestamp = apply_freshness(
+            SensorReading {
+                name: "Accelerometer",
+                status: "available",
+                reason: None,
+                value: None,
+                timestamp: None,
+                source: "Windows.Devices.Sensors",
+            },
+            5_000,
+        );
+        assert_eq!(no_timestamp.status, "stale");
+
+        let fresh = apply_freshness(
+            SensorReading {
+                name: "Accelerometer",
+                status: "available",
+                reason: None,
+                value: None,
+                timestamp: Some(5_000),
+                source: "Windows.Devices.Sensors",
+            },
+            5_000 + STALE_AFTER_MS,
+        );
+        assert_eq!(fresh.status, "available");
     }
 }

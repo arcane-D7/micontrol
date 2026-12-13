@@ -2426,7 +2426,8 @@
     "status": {
       "available": "disponible",
       "unavailable": "indisponible",
-      "unknown": "inconnu"
+      "unknown": "inconnu",
+      "stale": "obsolète"
     },
     "sensor": {
       "Accelerometer": "Accéléromètre",

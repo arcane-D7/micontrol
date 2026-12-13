@@ -4,7 +4,7 @@ import { t } from '../hooks/useI18n';
 
 type Sensor = {
   name: string;
-  status: 'available' | 'unavailable' | 'unknown';
+  status: 'available' | 'unavailable' | 'unknown' | 'stale';
   reason: string | null;
   value: Record<string, number | null> | null;
   timestamp: number | null;
