@@ -344,9 +344,10 @@ fn verify_authenticode(path: &Path, expected: &str) -> HardwareResult<SignatureI
     use std::process::Command;
     let escaped = path.to_string_lossy().replace('\'', "''");
     let script=format!("$s=Get-AuthenticodeSignature -LiteralPath '{escaped}'; [pscustomobject]@{{Status=$s.Status.ToString();Signer=$s.SignerCertificate.Subject}} | ConvertTo-Json -Compress");
-    let output = Command::new("powershell.exe")
-        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
-        .output()?;
+    let mut command = Command::new("powershell.exe");
+    command.args(["-NoProfile", "-NonInteractive", "-Command", &script]);
+    let output = crate::util::process_spawn::run_capture(&mut command, Duration::from_secs(15))
+        .map_err(|e| err(e.to_string()))?;
     if !output.status.success() {
         return Err(err("Falha WinVerifyTrust/Authenticode"));
     }
