@@ -4,8 +4,8 @@
 //!
 //! The app's handle count grew ~15-16/min even after every RAII fix. A live
 //! `handle64 -a` diff over 90 s showed the growth is:
-//!   * **Thread handles** (~8/min) — threads created and dying,
-//!   * **Sections** (`Theme*`, `__ComCatalogCache__`, `HWNDInterface:*`) —
+//!   * **Thread handles** (~8/min) , threads created and dying,
+//!   * **Sections** (`Theme*`, `__ComCatalogCache__`, `HWNDInterface:*`) ,
 //!     COM/OLE initialization artifacts,
 //!   * **unnamed Events**.
 //!
@@ -19,7 +19,7 @@
 //!
 //! ## The fix
 //!
-//! A FIXED pool (8 threads since STAB-ROUND-1, 4 before) that NEVER exits —
+//! A FIXED pool (8 threads since STAB-ROUND-1, 4 before) that NEVER exits ,
 //! the same contract the bridge service uses for its pipe workers (S55 FIX
 //! 23b) and its dispatch pool (S68). Blocking work is submitted through an
 //! unbounded channel; the caller awaits a `tokio::sync::oneshot` with
@@ -37,7 +37,7 @@
 //! WAITING. Do not reintroduce a synchronous receive here.
 //!
 //! Threads that never exit never run the buggy Rust std Windows TLS
-//! destructor path either (the S55/S68 crash class) — a second win.
+//! destructor path either (the S55/S68 crash class) , a second win.
 //!
 //! ## Usage
 //!
@@ -80,7 +80,7 @@ impl Pool {
         let rx = Arc::new(std::sync::Mutex::new(rx));
         for id in 0..POOL_SIZE {
             let rx = Arc::clone(&rx);
-            // Long-lived worker threads — they NEVER exit, so:
+            // Long-lived worker threads , they NEVER exit, so:
             //   * no tokio blocking-pool churn (the measured handle leak),
             //   * no Rust std Windows TLS destructor on exit (the S55/S68
             //     crash class).
@@ -135,7 +135,7 @@ where
 
 /// Run a blocking closure on the FIXED pool with a bounded wait.
 ///
-/// On timeout the underlying job may still be running on a pool thread — it
+/// On timeout the underlying job may still be running on a pool thread , it
 /// cannot be cancelled safely (same contract as `util::blocking`); the slot
 /// is released immediately so hung jobs cannot exhaust the budget, and the
 /// job's result is discarded when it eventually completes.
@@ -152,7 +152,7 @@ where
 
     let (tx, rx) = tokio::sync::oneshot::channel::<T>();
     pool().submit(Box::new(move || {
-        // The receiver may already be gone (timeout fired) — send is
+        // The receiver may already be gone (timeout fired) , send is
         // best-effort and the result is simply dropped.
         let _ = tx.send(f());
     }));

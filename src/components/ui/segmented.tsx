@@ -1,5 +1,5 @@
 /**
- * Segmented — selector de limite 40/50/60/70/80/100 (spec §5.4, §5.6.3).
+ * Segmented , selector de limite 40/50/60/70/80/100 (spec §5.4, §5.6.3).
  *
  * Contraste: seleccionado = `--accent-soft` + `--accent-ink` + 1 px
  * `--accent` (5,81:1); não seleccionado = `--surface-2` + `--ink-muted`;
@@ -8,7 +8,7 @@
  *
  * Teclado: setas ←/→ movem e aplicam (roving tabindex), Home/End nas pontas.
  * `disabledReason` é a parte que hoje falta: o grupo não fica inerte sem
- * explicação — mostra a razão e um caminho para agir.
+ * explicação , mostra a razão e um caminho para agir.
  */
 
 import { useId, useRef } from 'react';
@@ -23,7 +23,7 @@ export interface SegmentedOption {
 
 export interface SegmentedProps {
   label?: string;
-  /** Semântica que o rótulo não diz — vira um "i" ao lado do nome. */
+  /** Semântica que o rótulo não diz , vira um "i" ao lado do nome. */
   hint?: string;
   hintLabel?: string;
   options: SegmentedOption[];

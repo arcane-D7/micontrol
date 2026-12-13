@@ -17,7 +17,7 @@ import './color.css';
 // ── Types matching Rust structs ──────────────────────────────────────────────
 
 /** EDID identity of the panel behind a display. Absent when Windows could not
- *  join the CCD monitor path to a `WmiMonitorID` row — never guessed. */
+ *  join the CCD monitor path to a `WmiMonitorID` row , never guessed. */
 interface PanelInfo {
   panel_id: string;
   manufacturer: string;
@@ -55,7 +55,7 @@ interface ColorProfileInfo {
   installed_profiles: string[];
   /** The display exposes Windows' advanced-color (HDR / WCG) pipeline. */
   advanced_color_supported?: boolean;
-  /** HDR is on for this display — calibration gammas are ignored meanwhile. */
+  /** HDR is on for this display , calibration gammas are ignored meanwhile. */
   hdr_enabled?: boolean;
   /** EDID panel, when the display could be joined to one monitor. */
   panel?: PanelInfo | null;

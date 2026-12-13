@@ -27,7 +27,7 @@ export function useTelemetryConsent() {
           if (parsed?.value === 'granted') return 'granted';
           if (parsed?.value === 'denied') return 'denied';
         } catch {
-          // Not JSON — treat as unknown
+          // Not JSON , treat as unknown
         }
         return null;
       } catch {
@@ -57,13 +57,13 @@ export function useTelemetryConsent() {
     }
   }
 
-  /** Revoke telemetry consent — deletes the consent secret and disables AI features. */
+  /** Revoke telemetry consent , deletes the consent secret and disables AI features. */
   async function revokeTelemetryConsent(): Promise<void> {
     try {
       await invoke('delete_secret', { key: TELEMETRY_CONSENT_KEY });
       window.dispatchEvent(new CustomEvent('micontrol:consent-changed'));
     } catch {
-      // Ignore — key may not exist yet
+      // Ignore , key may not exist yet
     }
   }
 

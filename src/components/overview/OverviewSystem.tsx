@@ -1,5 +1,5 @@
 /**
- * Estado do sistema — Windows, uptime, perfil de energia, OS Turbo, serviços.
+ * Estado do sistema , Windows, uptime, perfil de energia, OS Turbo, serviços.
  *
  * É o "em que estado está isto agora" do resumo. O perfil de energia aparece
  * como leitura (a alteração vive na tab Desempenho, a um clique pelos atalhos

@@ -1,4 +1,4 @@
-//! LSA Secret vault — stores/reads the Windows sign-in password used by the
+//! LSA Secret vault , stores/reads the Windows sign-in password used by the
 //! Credential Provider to unlock the workstation.
 //!
 //! Port of the reference `face_hello/cred_vault.py`:
@@ -8,7 +8,7 @@
 //! - The password is UTF-16LE, stored in the secret's data buffer.
 //!
 //! Security note (mirrors the reference): the password never crosses the
-//! named pipe — the CP reads it itself in SYSTEM context at unlock time.
+//! named pipe , the CP reads it itself in SYSTEM context at unlock time.
 
 use crate::hw::face::config::LSA_SECRET_PREFIX;
 use crate::hw::face::errors::{FaceError, FaceResult};

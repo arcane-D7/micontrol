@@ -1,6 +1,6 @@
 //! Retry policy for WebView2 window creation.
 //!
-//! `HRESULT(0x800700AA)` is `HRESULT_FROM_WIN32(ERROR_BUSY)` — "The requested
+//! `HRESULT(0x800700AA)` is `HRESULT_FROM_WIN32(ERROR_BUSY)` , "The requested
 //! resource is in use".  WebView2 raises it while the *user data folder* (UDF)
 //! is still locked by a previous process: `msedgewebview2.exe` outlives the
 //! host process for a few seconds after a crash or a `TerminateProcess`, and
@@ -19,7 +19,7 @@
 //!
 //! Retry budget: the initial attempt plus one retry per entry in
 //! [`WEBVIEW_RETRY_DELAYS_MS`] (3 retries → 250 ms / 1 s / 2 s, ≤ 3.25 s of
-//! waiting).  Only `0x800700AA` is retried — any other failure (missing
+//! waiting).  Only `0x800700AA` is retried , any other failure (missing
 //! WebView2 runtime, invalid URL, ACL error) is permanent and returned at once
 //! so we do not stall the caller for 3 s on an unrecoverable problem.
 
@@ -40,7 +40,7 @@ pub const HRESULT_ERROR_BUSY: u32 = 0x8007_00AA;
 /// True when an error message looks like the WebView2 user-data-folder lock.
 ///
 /// Matches the hex form used by `windows::core::Error`'s `Display`
-/// (`HRESULT(0x800700AA)`, any case — Windows prints it upper-case today but
+/// (`HRESULT(0x800700AA)`, any case , Windows prints it upper-case today but
 /// wry/`anyhow` chains sometimes lower-case it) and the signed decimal form
 /// (`-2147024726`) that some wrappers emit.
 pub fn is_udf_lock_error(message: &str) -> bool {

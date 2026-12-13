@@ -1,5 +1,5 @@
 /**
- * Battery Care (EC registo 0xA4) — leitura + escrita isoladas.
+ * Battery Care (EC registo 0xA4) , leitura + escrita isoladas.
  *
  * O estado subiu para o pai da tab porque a linha de fase do cartão de estado
  * precisa de o conhecer: com a proteção desligada o limite não governa nada e
@@ -77,7 +77,7 @@ export function useBatteryCare(): BatteryCareState {
       await invoke('set_battery_care', { enabled });
       setCareState(enabled);
       setError(null);
-      // O write devolve a leitura de confirmação — reaproveita-a.
+      // O write devolve a leitura de confirmação , reaproveita-a.
       try {
         setLimitState(await invoke<ChargeLimitState>('get_charge_limit_state'));
       } catch {

@@ -180,7 +180,7 @@ describe('espelho de amplitude', () => {
   });
 });
 
-/* ── 3. Contraste AA — os 24 pares de §3.5 ──────────────────────────────── */
+/* ── 3. Contraste AA , os 24 pares de §3.5 ──────────────────────────────── */
 
 describe('contraste AA', () => {
   const TEXT_PAIRS: Array<[string, string]> = [

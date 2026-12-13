@@ -94,7 +94,7 @@ export function useAutoUpdate() {
       // S57 FIX: download via the Tauri updater plugin (signature-verified),
       // then install via the MiControlBridge SYSTEM service (`install_update`)
       // instead of the plugin's own `install()`. The plugin launches the NSIS
-      // installer with ShellExecuteW verb "open" — NO elevation — so on this
+      // installer with ShellExecuteW verb "open" , NO elevation , so on this
       // perMachine install (RequestExecutionLevel admin + service hooks) every
       // `sc` command failed with "OpenService FAILED 5: Access is denied", the
       // visible wizard was shown, and the update was never applied. The bridge
@@ -165,7 +165,7 @@ export function useAutoUpdate() {
   //
   // F9.2: both checks are gated on the persisted "Auto-update" switch. Before
   // this, `AutoUpdateEnabled` was written by the settings card and read by
-  // nobody, so turning it off changed nothing — the 4-hour checks kept running.
+  // nobody, so turning it off changed nothing , the 4-hour checks kept running.
   useEffect(() => {
     let cancelled = false;
 

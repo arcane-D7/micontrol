@@ -18,7 +18,7 @@ export interface AppSettings {
   onboardingCompleted: boolean;
   /** OpenAI (or compatible) API key */
   openai_api_key: string;
-  /** Base URL — change to use Ollama, Azure, or any OpenAI-compatible endpoint */
+  /** Base URL , change to use Ollama, Azure, or any OpenAI-compatible endpoint */
   openai_base_url: string;
   /** Model name */
   openai_model: string;
@@ -36,11 +36,11 @@ export interface AppSettings {
   ai_poll_interval_sec: number;
   /** How many times per day to automatically send logs to AI for analysis. */
   ai_daily_analyses: number;
-  /** MCP integration (DOM control for AI agents / debug tools) — opt-in. */
+  /** MCP integration (DOM control for AI agents / debug tools) , opt-in. */
   mcp_integration_enabled: boolean;
 }
 
-/** Context for AI analysis — snapshot of current hardware state. */
+/** Context for AI analysis , snapshot of current hardware state. */
 export interface SystemContext {
   deviceModel: string | null;
   systemInfo: SystemInfo | null;

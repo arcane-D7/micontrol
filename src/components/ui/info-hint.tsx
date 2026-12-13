@@ -17,16 +17,16 @@ export interface InfoHintProps {
 }
 
 /**
- * InfoHint — o "i" de um controlo cuja semântica não cabe no rótulo.
+ * InfoHint , o "i" de um controlo cuja semântica não cabe no rótulo.
  *
  * Não é o `Tooltip`: o `Tooltip` é hover-first e serve para *um* número ou um
  * nome. Este abre por **clique e por foco de teclado** (nunca só hover), fecha
  * com Escape ou clique fora, e liga-se ao gatilho por `aria-describedby`
- * enquanto está aberto — por isso um leitor de ecrã lê a explicação, e um
+ * enquanto está aberto , por isso um leitor de ecrã lê a explicação, e um
  * utilizador de teclado que faz Tab para o "i" recebe-a sem clicar.
  *
  * Regra da casa: um hint por controlo, no máximo. Se a explicação precisa de
- * passos ou de um diagrama, não é um hint — é um `Accordion`.
+ * passos ou de um diagrama, não é um hint , é um `Accordion`.
  */
 export function InfoHint({ label, buttonLabel, side = 'right', className }: InfoHintProps) {
   const id = useId();

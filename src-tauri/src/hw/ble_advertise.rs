@@ -1,5 +1,5 @@
 #![cfg(windows)]
-//! BLE advertising (PC discoverability) — MIOT-38 Round 3.
+//! BLE advertising (PC discoverability) , MIOT-38 Round 3.
 //!
 //! Windows can advertise a Bluetooth LE service with
 //! `BluetoothLEAdvertisementPublisher`, which makes this PC visible to phones
@@ -15,7 +15,7 @@
 //!
 //! The publisher is started/stopped on a dedicated thread that owns a
 //! single-threaded COM apartment (WinRT requires one). Because Tauri's async
-//! runtime is multi-threaded, we never touch WinRT objects from it — the
+//! runtime is multi-threaded, we never touch WinRT objects from it , the
 //! publisher is owned by the advertising thread and reported through a plain
 //! shared status.
 

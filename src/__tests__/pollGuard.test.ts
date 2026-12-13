@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createPollGuard } from '../lib/pollGuard';
 
 /**
- * PollGuard — o remédio para o H-04 do dogfood: `get_fan_info` excedia os 6 s
+ * PollGuard , o remédio para o H-04 do dogfood: `get_fan_info` excedia os 6 s
  * em cada poll e o poll de 2 s empilhava chamadas (2 221 abandonadas em 74
  * min). Os testes fixam: (1) uma em voo, (2) backoff após timeout,
  * (3) reset quando a leitura volta.
@@ -48,7 +48,7 @@ describe('createPollGuard', () => {
       streak: 1,
       retryInMs: 6000,
     });
-    // A promessa original continua viva — o guard sabe disso e não deixa
+    // A promessa original continua viva , o guard sabe disso e não deixa
     // outra leitura empilhar-se em cima.
     expect(guard.inFlight).toBe(true);
 

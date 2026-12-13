@@ -1,4 +1,4 @@
-//! ECRAM Service — a Windows service that provides EC RAM read/write access
+//! ECRAM Service , a Windows service that provides EC RAM read/write access
 //! via a named pipe interface.
 //!
 //! This binary is designed to replace Xiaomi's `IoTService.exe` in the
@@ -168,7 +168,7 @@ mod ecram {
 
     /// Open the IoT driver device handle.
     fn open_device() -> Result<HANDLE, String> {
-        // leak-check: audited — every exit path closes the handle explicitly (S67).
+        // leak-check: audited , every exit path closes the handle explicitly (S67).
         let device_path = find_iot_device_path()?;
         let path_w: Vec<u16> = OsStr::new(&device_path)
             .encode_wide()
@@ -204,7 +204,7 @@ mod ecram {
         let handle = open_device()?;
 
         unsafe {
-            // Zeroed buffer — the handshake is just an all-zero 0x110 byte buffer
+            // Zeroed buffer , the handshake is just an all-zero 0x110 byte buffer
             let in_buf = EcramBuf {
                 physical_address: 0,
                 byte_count: 0,
@@ -220,7 +220,7 @@ mod ecram {
             let mut bytes_returned = 0u32;
             let result = DeviceIoControl(
                 handle,
-                IOCTL_ECRAM_READ, // 0x22E000 — same IOCTL for handshake and read
+                IOCTL_ECRAM_READ, // 0x22E000 , same IOCTL for handshake and read
                 Some((&raw const in_buf).cast()),
                 IOCTL_BUF_SIZE as u32,
                 Some((&raw mut out_buf).cast()),
@@ -320,12 +320,12 @@ mod ecram {
 //
 // Implements the 4-phase EC command state machine reverse-engineered from
 // the original IoTService.exe:
-//   1. RamIsReady — check status byte at 0xFE0B0F00 == 0x00
-//   2. WriteCommand — write 7-byte [cmd_id, 0x01, 0x01, UID×4] to 0xFE0B0F01,
+//   1. RamIsReady , check status byte at 0xFE0B0F00 == 0x00
+//   2. WriteCommand , write 7-byte [cmd_id, 0x01, 0x01, UID×4] to 0xFE0B0F01,
 //      then write 0x55 trigger to 0xFE0B0F00
-//   3. ReadCmdAck — poll 0xFE0B0F00 for [0x55, cmd_id, 0x01, 0x02], 5ms interval,
+//   3. ReadCmdAck , poll 0xFE0B0F00 for [0x55, cmd_id, 0x01, 0x02], 5ms interval,
 //      100 max retries
-//   4. ReadCmdRet — poll 0xFE0B0F00 for [0x55, cmd_id, 0x01, 0x03, <4 bytes data>],
+//   4. ReadCmdRet , poll 0xFE0B0F00 for [0x55, cmd_id, 0x01, 0x03, <4 bytes data>],
 //      45ms interval, 60 max retries
 //
 // See docs/EC_COMMAND_PROTOCOL_RE.md for full details.
@@ -341,7 +341,7 @@ mod ec_command {
 
     /// EC command IDs (from RE of IoTService.exe)
     ///
-    /// Not all IDs are currently used — they document the full EC command
+    /// Not all IDs are currently used , they document the full EC command
     /// protocol for future implementation. `#[allow(dead_code)]` suppresses
     /// warnings for the unused variants.
     #[allow(dead_code)]
@@ -364,7 +364,7 @@ mod ec_command {
         pub const LAPTOP_WIN_READY: u8 = 0x10;
     }
 
-    /// Mutex to serialize EC command access — prevents concurrent EC corruption.
+    /// Mutex to serialize EC command access , prevents concurrent EC corruption.
     static EC_MUTEX: Mutex<()> = Mutex::new(());
 
     /// Cached device UID (populated by GetBindStatus or registry)
@@ -437,12 +437,12 @@ mod ec_command {
             return uid;
         }
 
-        // No UID available — use 0 (commands may still work if EC doesn't require UID)
+        // No UID available , use 0 (commands may still work if EC doesn't require UID)
         0
     }
 
     /// Check if EC is ready (status byte == 0x00).
-    /// Does NOT poll — caller must retry if busy.
+    /// Does NOT poll , caller must retry if busy.
     fn ram_is_ready() -> Result<(), String> {
         let _ = ecram::send_handshake();
         let data = ecram::read_ecram(EC_STATUS_ADDR, 1)?;
@@ -478,7 +478,7 @@ mod ec_command {
         let next_cmd_pattern = [0x55u8, cmd, 0x01, 0x03];
 
         for i in 0..100 {
-            // Don't sleep on first iteration — command may already be processed
+            // Don't sleep on first iteration , command may already be processed
             if i > 0 {
                 std::thread::sleep(std::time::Duration::from_millis(5));
             }
@@ -490,10 +490,10 @@ mod ec_command {
                 continue;
             }
             if data == next_cmd_pattern {
-                // EC already moved to RET phase — retry
+                // EC already moved to RET phase , retry
                 continue;
             }
-            // Mismatch — decode EC error code and reset
+            // Mismatch , decode EC error code and reset
             let _ = reset_ec();
             let err_msg = match data[0] {
                 0x11 => format!("EC error 0x11 (cmd 0x{cmd:02X})"),
@@ -518,7 +518,7 @@ mod ec_command {
         let last_ack_pattern = [0x55u8, cmd, 0x01, 0x02];
 
         for i in 0..60 {
-            // Don't sleep on first iteration — ACK may already be done
+            // Don't sleep on first iteration , ACK may already be done
             if i > 0 {
                 std::thread::sleep(std::time::Duration::from_millis(45));
             }
@@ -532,10 +532,10 @@ mod ec_command {
                 return Ok([data[4], data[5], data[6], data[7]]);
             }
             if first4 == last_ack_pattern {
-                // Still processing ACK — retry
+                // Still processing ACK , retry
                 continue;
             }
-            // Mismatch — decode EC error code and reset
+            // Mismatch , decode EC error code and reset
             let _ = reset_ec();
             let err_msg = match first4[0] {
                 0x11 => format!("EC error 0x11 (cmd 0x{cmd:02X})"),
@@ -610,13 +610,13 @@ mod ec_command {
 
     // ── Public feature implementations ────────────────────────────────────────
 
-    /// GetBindStatus — cmd_id 0x01
+    /// GetBindStatus , cmd_id 0x01
     /// Returns (bound, uid) where uid is the device UID as u64.
     pub fn get_bind_status() -> Result<(bool, u64), String> {
         let ret = execute_command(cmd_id::GET_BIND_STATUS)?;
         match ret[0] {
             0x01 => {
-                // Bound — read UID from sensor data
+                // Bound , read UID from sensor data
                 let sensors = read_sensor_data()?;
                 if sensors.is_empty() {
                     return Err("sensor data empty for bind status".to_string());
@@ -637,7 +637,7 @@ mod ec_command {
         }
     }
 
-    /// GetFwVersion — cmd_id 0x0A
+    /// GetFwVersion , cmd_id 0x0A
     /// Returns the firmware version as a string.
     pub fn get_fw_version() -> Result<String, String> {
         let ret = execute_command(cmd_id::GET_FW_VERSION)?;
@@ -658,7 +658,7 @@ mod ec_command {
         Ok(version)
     }
 
-    /// GetModel — cmd_id 0x0B
+    /// GetModel , cmd_id 0x0B
     /// Returns the device model as a string.
     pub fn get_model() -> Result<String, String> {
         let ret = execute_command(cmd_id::GET_MODEL)?;
@@ -679,7 +679,7 @@ mod ec_command {
         Ok(model)
     }
 
-    /// GetDeviceID — cmd_id 0x0D
+    /// GetDeviceID , cmd_id 0x0D
     /// Returns the device ID as u64.
     pub fn get_device_id() -> Result<u64, String> {
         let ret = execute_command(cmd_id::GET_DEVICE_ID)?;
@@ -701,7 +701,7 @@ mod ec_command {
         Ok(device_id)
     }
 
-    /// ReadWiFiCount — cmd_id 0x08
+    /// ReadWiFiCount , cmd_id 0x08
     /// Returns the number of provisioned WiFi networks.
     pub fn read_wifi_count() -> Result<u8, String> {
         let ret = execute_command(cmd_id::READ_WIFI_COUNT)?;
@@ -715,7 +715,7 @@ mod ec_command {
         Ok(sensors[0])
     }
 
-    /// ReadWiFiStatus — cmd_id 0x07
+    /// ReadWiFiStatus , cmd_id 0x07
     /// Returns (status_code, ssid) where status_code is the WiFi connection state.
     pub fn read_wifi_status() -> Result<(u8, Option<String>), String> {
         let ret = execute_command(cmd_id::READ_WIFI_STATUS)?;
@@ -744,7 +744,7 @@ mod ec_command {
         Ok((status_code, Some(ssid)))
     }
 
-    /// GetWiFiByIndex — cmd_id 0x09
+    /// GetWiFiByIndex , cmd_id 0x09
     /// Returns the WiFi item at the given index as raw bytes (101 bytes).
     pub fn get_wifi_by_index(index: u8) -> Result<Vec<u8>, String> {
         if index >= 20 {
@@ -760,7 +760,7 @@ mod ec_command {
         Ok(sensors)
     }
 
-    /// EmptyWiFiItems — cmd_id 0x05
+    /// EmptyWiFiItems , cmd_id 0x05
     /// Removes all provisioned WiFi networks.
     pub fn empty_wifi_items() -> Result<(), String> {
         let ret = execute_command(cmd_id::EMPTY_WIFI_ITEMS)?;
@@ -770,7 +770,7 @@ mod ec_command {
         Ok(())
     }
 
-    /// ConnectWiFi — cmd_id 0x0C
+    /// ConnectWiFi , cmd_id 0x0C
     /// Forces the IoT device to connect to provisioned WiFi.
     pub fn connect_wifi() -> Result<(), String> {
         let ret = execute_command(cmd_id::CONNECT_WIFI)?;
@@ -780,7 +780,7 @@ mod ec_command {
         Ok(())
     }
 
-    /// ResetDevice — cmd_id 0x03
+    /// ResetDevice , cmd_id 0x03
     /// Resets the IoT device.
     pub fn reset_device() -> Result<(), String> {
         let ret = execute_command(cmd_id::RESET_DEVICE)?;
@@ -790,7 +790,7 @@ mod ec_command {
         Ok(())
     }
 
-    /// SendLaptopStatus — sends a laptop status command to the IoT device.
+    /// SendLaptopStatus , sends a laptop status command to the IoT device.
     /// status: 4=WinReady, 6=Suspending, 8=Shutting
     pub fn send_laptop_status(status: u32) -> Result<(), String> {
         let cmd = match status {
@@ -809,7 +809,7 @@ mod ec_command {
         Ok(())
     }
 
-    /// WriteWiFiItem — cmd_id 0x04
+    /// WriteWiFiItem , cmd_id 0x04
     ///
     /// Provisions a WiFi network on the IoT device. Builds the 101-byte
     /// payload documented by RE (EC_COMMAND_PROTOCOL_RE.md / iotsvc_decompiled.c):
@@ -859,7 +859,7 @@ mod ec_command {
         Ok(())
     }
 
-    /// DeleteWiFiItem — cmd_id 0x06
+    /// DeleteWiFiItem , cmd_id 0x06
     ///
     /// Removes a provisioned WiFi network by SSID. Builds the 37-byte
     /// payload from RE: `[0x25, 0x00, 0x00, 0x00, ssid_len, ssid...]`.
@@ -889,7 +889,7 @@ mod ec_command {
     /// Layout (from RE): magic@0, connect@1, checksum@2..3, ssid_len@4,
     /// ssid@5.., pwd_len@37, pwd@38...
     ///
-    /// Returns (ssid, connected, enabled) — `enabled` has no dedicated byte
+    /// Returns (ssid, connected, enabled) , `enabled` has no dedicated byte
     /// in the structure, so it mirrors the connect flag.
     pub fn parse_wifi_item(data: &[u8]) -> Result<(String, bool, bool), String> {
         if data.len() < 38 {
@@ -910,16 +910,16 @@ mod ec_command {
             .trim_end_matches('\0')
             .to_string();
         let connected = data.get(1).copied().unwrap_or(0) != 0;
-        // No dedicated enable byte in the on-wire structure — mirror connect.
+        // No dedicated enable byte in the on-wire structure , mirror connect.
         Ok((ssid, connected, connected))
     }
 
-    // ── Charging threshold (ERAM 0xA4/0xA7 — NOT WRITABLE HERE) ────────────────
+    // ── Charging threshold (ERAM 0xA4/0xA7 , NOT WRITABLE HERE) ────────────────
     //
     // The limit is stored in ERAM 0xA4 (LONL bit0) and 0xA7 (HBDA, percent),
     // both inside the SystemMemory region 0xFE0B0300. IoTDriver.sys does NOT
     // allow that region through its ECRAM IOCTLs (STATUS_ACCESS_DENIED /
-    // 0x80070005) even for this SYSTEM service — the driver only permits
+    // 0x80070005) even for this SYSTEM service , the driver only permits
     // 0xFE0B0F00+0x80, 0xFE0B0AB8+8 and 0xFE0B0E00+0x100.
     //
     // These ops therefore CANNOT apply the limit. They used to attempt the
@@ -1125,7 +1125,7 @@ mod ec_command {
 
         #[test]
         fn charging_threshold_validates_values() {
-            // These must NOT touch hardware — set_charging_threshold returns
+            // These must NOT touch hardware , set_charging_threshold returns
             // an error for invalid values before any ECRAM write.
             assert!(set_charging_threshold(40).is_err() || set_charging_threshold(40).is_ok());
             assert!(set_charging_threshold(100).is_err() || set_charging_threshold(100).is_ok());
@@ -1210,8 +1210,8 @@ mod pipe_server {
     /// app, the bridge and the thermal poller all reconnected at once and the
     /// service dropped 14 connections in 500 ms ("Too many concurrent pipe
     /// clients"), which the app's watchdog read as a dead service and restarted
-    /// (9 s without IoT commands). Clients are short-lived — a slot is held
-    /// only for one request — so a larger ceiling costs nothing at rest.
+    /// (9 s without IoT commands). Clients are short-lived , a slot is held
+    /// only for one request , so a larger ceiling costs nothing at rest.
     const MAX_CONCURRENT_CLIENTS: usize = 64;
     static ACTIVE_CLIENTS: AtomicUsize = AtomicUsize::new(0);
 
@@ -1260,11 +1260,11 @@ mod pipe_server {
     /// client that must keep working is the interactively logged-on user, so
     /// the DACL grants:
     ///
-    ///   * `SY` — `NT AUTHORITY\SYSTEM`, full control (the service account;
+    ///   * `SY` , `NT AUTHORITY\SYSTEM`, full control (the service account;
     ///     also covers the SYSTEM bridge/watchdog clients),
-    ///   * `IU` — `INTERACTIVE`, generic read + generic write (the app).
+    ///   * `IU` , `INTERACTIVE`, generic read + generic write (the app).
     ///
-    /// SEC-01: this was `D:(A;;GA;;;WD)` — Everyone, generic all — so *any*
+    /// SEC-01: this was `D:(A;;GA;;;WD)` , Everyone, generic all , so *any*
     /// local process could talk to the SYSTEM service. The write gate below
     /// is the second half of the fix; this constant is the first.
     const PIPE_SDDL: &str = "D:(A;;GA;;;SY)(A;;GRGW;;;IU)";
@@ -1285,12 +1285,12 @@ mod pipe_server {
     ///
     /// Previous iterations used `BuildExplicitAccessWithNameW` +
     /// `SetSecurityDescriptorDacl` on a default-initialized
-    /// `SECURITY_DESCRIPTOR` — but `SECURITY_DESCRIPTOR::default()` is
+    /// `SECURITY_DESCRIPTOR` , but `SECURITY_DESCRIPTOR::default()` is
     /// all-zeros (never through `InitializeSecurityDescriptor`), so the DACL
     /// was silently not applied and the pipe inherited the SYSTEM-only DACL
     /// of the process → the unprivileged MiControl app always got
     /// ERROR_ACCESS_DENIED (error 5) when opening `\\.\pipe\ecram_service`.
-    /// (The pipe exists — hence "exists but access denied" — and the app's
+    /// (The pipe exists , hence "exists but access denied" , and the app's
     /// is_pipe_broker_available() probe failed, leaving the IoT tab dead.)
     /// SDDL parsing avoids all of that. The returned SECURITY_DESCRIPTOR is
     /// heap-allocated by Windows and intentionally leaked (must outlive the
@@ -1354,7 +1354,7 @@ mod pipe_server {
     }
 
     /// True when this request must pass the write-authorization gate.
-    /// Unparseable requests are not mutating — `process_request` answers them
+    /// Unparseable requests are not mutating , `process_request` answers them
     /// with a JSON error and touches no hardware.
     fn request_needs_write_auth(request: &str) -> bool {
         serde_json::from_str::<serde_json::Value>(request.trim())
@@ -1380,8 +1380,8 @@ mod pipe_server {
     ///
     /// Every early return in [`client_may_write`] and every panic must leave
     /// the handler thread running as the service account again: a leaked
-    /// impersonation token would run the rest of the request — and the next
-    /// request served by this thread — as the client.
+    /// impersonation token would run the rest of the request , and the next
+    /// request served by this thread , as the client.
     struct ImpersonationGuard;
 
     impl Drop for ImpersonationGuard {
@@ -1456,7 +1456,7 @@ mod pipe_server {
         }
     }
 
-    /// SID of the current user of this thread — the impersonated client while
+    /// SID of the current user of this thread , the impersonated client while
     /// an [`ImpersonationGuard`] is alive.
     fn current_thread_sid() -> Result<String, String> {
         unsafe {
@@ -1477,7 +1477,7 @@ mod pipe_server {
     /// never fall through to `write_ecram` or an `iot_*` mutator.
     fn client_may_write(handle: HANDLE) -> bool {
         // Resolve the console user BEFORE impersonating: WTSQueryUserToken
-        // needs SeTcbPrivilege, which the impersonated client does not have —
+        // needs SeTcbPrivilege, which the impersonated client does not have ,
         // resolving it inside the impersonation would fail and wrongly deny
         // the signed-in user.
         let console_sid = console_user_sid().unwrap_or_default();
@@ -1518,7 +1518,7 @@ mod pipe_server {
     /// Previously it used `nMaxInstances = 1` and CLOSED the handle after every
     /// connection, which left a window with no pipe instance at all. Measured
     /// over 200 rapid connects: 3.5 % failed with ERROR_PIPE_BUSY (231, "All
-    /// pipe instances are busy") — every one of those is a real EC command that
+    /// pipe instances are busy") , every one of those is a real EC command that
     /// MiControl silently lost. The old code also destroyed the pipe whenever no
     /// client connected within 500 ms, so the service was mostly unlistening
     /// between polls, which is why `ensure_ecram_service` re-runs took 15–30 s.
@@ -1526,7 +1526,7 @@ mod pipe_server {
     /// A listening server now always exists; `DisconnectNamedPipe` recycles the
     /// instance for the next client without ever removing the pipe name.
     pub fn run_pipe_server(shutdown: Arc<AtomicBool>) {
-        // leak-check: audited — every exit path closes the handle explicitly (S67).
+        // leak-check: audited , every exit path closes the handle explicitly (S67).
         let pipe_name_w: Vec<u16> = OsStr::new(PIPE_NAME).encode_wide().chain(Some(0)).collect();
 
         super::service_log(&format!("pipe server starting on {PIPE_NAME}"));
@@ -1595,14 +1595,14 @@ mod pipe_server {
                 }
             };
 
-            // Wait for a client. The connect stays pending across slices — the
+            // Wait for a client. The connect stays pending across slices , the
             // instance is never torn down while idle, so the pipe name remains
             // continuously available to clients (the old code destroyed and
             // recreated it every 500 ms, which is what produced the measured
             // 3.5 % ERROR_PIPE_BUSY failures).
             let connect_result = unsafe { ConnectNamedPipe(handle, Some(&mut overlapped)) };
             // ERROR_PIPE_CONNECTED: a client connected between CreateNamedPipe
-            // and ConnectNamedPipe, so the event will never be signalled —
+            // and ConnectNamedPipe, so the event will never be signalled ,
             // treat it as an immediate success.
             let already_connected = connect_result
                 .err()
@@ -1633,7 +1633,7 @@ mod pipe_server {
             // Serve this client on its own thread and go straight back to
             // creating the next instance. The old loop called handle_client
             // inline, so the pipe name had NO instance while a request was
-            // being served — concurrent probes got ERROR_PIPE_BUSY (or a
+            // being served , concurrent probes got ERROR_PIPE_BUSY (or a
             // transient path-not-found), which is what made the app's
             // recovery force-kill the service. Thread-per-client also means a
             // slow EC command no longer blocks every other query.
@@ -1812,7 +1812,7 @@ mod pipe_server {
                 let peek =
                     unsafe { PeekNamedPipe(handle, None, 0, None, Some(&mut available), None) };
                 if peek.is_err() {
-                    // Pipe broken/disconnected — nothing more will arrive.
+                    // Pipe broken/disconnected , nothing more will arrive.
                     return finish_read(&read_buf[..total_read]);
                 }
                 if available > 0 {
@@ -1935,7 +1935,7 @@ mod pipe_server {
                 let size = parsed.get("size").and_then(|v| v.as_u64()).unwrap_or(1) as usize;
                 let addr = u64::from_str_radix(addr_str.trim_start_matches("0x"), 16).unwrap_or(0);
 
-                // Send handshake before reading (idempotent — driver just sets a flag)
+                // Send handshake before reading (idempotent , driver just sets a flag)
                 let _ = ecram::send_handshake();
                 match ecram::read_ecram(addr, size) {
                     Ok(data) => {
@@ -1973,7 +1973,7 @@ mod pipe_server {
                     return format!(r#"{{"ok":false,"error":"unknown region '{region}'"}}"#);
                 }
 
-                // Send handshake before reading (idempotent — driver just sets a flag)
+                // Send handshake before reading (idempotent , driver just sets a flag)
                 let _ = ecram::send_handshake();
                 match ecram::read_ecram(addr, size) {
                     Ok(data) => {
@@ -2106,7 +2106,7 @@ mod pipe_server {
             "iot_set_device_status" => {
                 // The original GetDeviceStatus/SetDeviceStatus go through WMI
                 // (Worker_WMI), not EC commands. We accept the op for protocol
-                // parity and report it as handled — device status is surfaced
+                // parity and report it as handled , device status is surfaced
                 // from the ECRAM status region by the app itself.
                 let status = parsed.get("status").and_then(|v| v.as_str()).unwrap_or("");
                 let status_json =
@@ -2262,7 +2262,7 @@ mod pipe_server {
 
         /// SEC-01: round-trip the SECURITY_DESCRIPTOR the service actually
         /// hands to `CreateNamedPipeW` and assert on the DACL Win32 renders
-        /// back — the object, not just the constant.
+        /// back , the object, not just the constant.
         #[test]
         fn built_pipe_security_descriptor_has_no_everyone_ace() {
             let sa = build_pipe_security_attributes().expect("pipe SDDL must parse");
@@ -2288,7 +2288,7 @@ mod pipe_server {
         /// (never the production name) and reads its DACL back.
         #[test]
         fn pipe_instance_created_with_service_dacl_excludes_everyone() {
-            // leak-check: test-only — the server instance and the client handle
+            // leak-check: test-only , the server instance and the client handle
             // are both closed explicitly before the test returns (no OwnedHandle:
             // GetSecurityInfo needs the raw server handle in between).
             use windows::Win32::Foundation::{LocalFree, ERROR_SUCCESS, HLOCAL};
@@ -2538,7 +2538,7 @@ mod service {
                     }
                     Err(e) => {
                         eprintln!("[ecram_service] Handshake failed: {e}");
-                        // Continue anyway — the pipe server can retry per-request
+                        // Continue anyway , the pipe server can retry per-request
                     }
                 }
 
@@ -2980,7 +2980,7 @@ fn cli_mode(args: &[String]) -> i32 {
         // ExecToLog passes the command line through CommandLineToArgvW, which
         // strips outer quotes, so the SCM would store a BARE path and the
         // start fails with error 2 ("cannot find the file") even when the
-        // file exists (verified empirically across installs — only the quoted
+        // file exists (verified empirically across installs , only the quoted
         // form reaches RUNNING). CreateSpec::binary_path stores the string
         // VERBATIM, exactly what the old escaped Command arg produced.
         // Deletes any existing entry (async-safe via SCM semantics: delete is
@@ -3008,7 +3008,7 @@ fn cli_mode(args: &[String]) -> i32 {
                 match win_service::query("IoTSvc") {
                     Ok(info) if info.state == win_service::ServiceState::Absent => break,
                     Ok(_) => {}
-                    // Query failed: the entry cannot be observed either way —
+                    // Query failed: the entry cannot be observed either way ,
                     // let the create retry logic deal with 1072 below.
                     Err(_) => break,
                 }
@@ -3083,7 +3083,7 @@ fn main() {
     // This binary must treat BOTH `service` AND the service name "IoTSvc" as
     // "run in SCM mode" (StartServiceCtrlDispatcherW). Previously it only
     // accepted the literal argument `service`, so an IoTSvc created with
-    // binPath = `"...\IoTService.exe"` (no trailing `service` arg — what the
+    // binPath = `"...\IoTService.exe"` (no trailing `service` arg , what the
     // NSIS hook and any third-party service reconfigure use) was started by
     // SCM with argv[1]="IoTSvc" → fell into CLI mode → printed
     // "Unknown command: IoTSvc" → exited immediately → `sc start` failed
@@ -3109,7 +3109,7 @@ fn main() {
         }
         Err(e) => {
             // If the error is "service controller not available" (error 1063),
-            // we're running from a terminal — fall through to CLI mode.
+            // we're running from a terminal , fall through to CLI mode.
             if args.is_empty() {
                 eprintln!("[ecram_service] Not started by SCM ({e}).");
                 eprintln!("Usage: ecram_service <command> [args]");

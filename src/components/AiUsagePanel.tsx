@@ -14,7 +14,7 @@ export interface AiUsageStats {
  *
  * The numbers are real (they are written by `analyze_system`), but with no API
  * key and no analysis ever run they are a wall of honest zeros that reads like
- * placeholder data — and a "Reset" button for counters that never moved. Show
+ * placeholder data , and a "Reset" button for counters that never moved. Show
  * the state instead of the numbers until there is something to report.
  */
 export default function AiUsagePanel({

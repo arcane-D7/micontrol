@@ -11,7 +11,7 @@
 //!    [`PolicyAction::is_allowed`].
 //! 2. **No hardware writes.** OS Turbo is a scheduler/power-plan feature. The
 //!    policy has no representation for thermal limits, EC registers, firmware
-//!    settings, fan curves or TDP — [`ForbiddenOperation`] exists so a caller
+//!    settings, fan curves or TDP , [`ForbiddenOperation`] exists so a caller
 //!    attempting one gets an explicit rejection instead of silence.
 //! 3. **Evidence gate.** An action requires a measured effect with a
 //!    confidence bucket at or above [`MIN_ACTION_CONFIDENCE`]. Insufficient

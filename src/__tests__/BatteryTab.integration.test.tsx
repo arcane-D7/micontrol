@@ -7,7 +7,7 @@ import type { BatteryInfo as BatteryData } from '../types/hardware';
 
 /**
  * Smoke test da composição real (sem mocks dos cartões): a tab, o herói, a
- * proteção e os detalhes montados em conjunto — o que o utilizador vê.
+ * proteção e os detalhes montados em conjunto , o que o utilizador vê.
  */
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn((cmd: string) =>

@@ -9,7 +9,7 @@ import type { Hardware } from './shared';
 import { Icon } from '../../components/ui/icons';
 
 // `t` from useI18n types keys as a literal union; error.ts' TranslateFn takes
-// any string — wrap it (matches the pattern used across the codebase).
+// any string , wrap it (matches the pattern used across the codebase).
 const translate: TranslateFn = (key) => t(key as never);
 
 interface AudioEffectsStatus {
@@ -107,7 +107,7 @@ function AudioTab({ hw }: Props) {
         onSetDefaultDevice={hw.setDefaultAudioDevice}
       />
 
-      {/* Audio effects — saved preferences, honestly labelled */}
+      {/* Audio effects , saved preferences, honestly labelled */}
       <div className="card" style={{ marginTop: 16 }}>
         <h3>
           <Icon name="microphone" size={16} /> {t('audio.effectsTitle')}

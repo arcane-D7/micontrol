@@ -1,4 +1,4 @@
-//! HQWmiCommonInterface — BIOS/EC control via WMI.
+//! HQWmiCommonInterface , BIOS/EC control via WMI.
 //!
 //! This module wraps the `HQWmiCommonInterface` WMI class (ROOT\WMI namespace),
 //! which provides BIOS-level operations on Xiaomi Book devices.
@@ -7,17 +7,17 @@
 //! The WMI instance path is `ACPI\PNP0C14\0_0`.
 //!
 //! Methods implemented:
-//! - `SetPerformanceMode(req)` — Set BIOS performance mode
-//! - `ChangeBootOption(req)` — Change boot device order
-//! - `LoadDefault(req)` — Load BIOS default settings
-//! - `S5RTCWakeEnable(req)` — Enable/disable S5 RTC wake
-//! - `EnablePXEBoot(req)` — Enable/disable PXE boot
-//! - `LoadDefaultKey(req)` — Load default security key
-//! - `ClearKey(req)` — Clear security key
-//! - `SetOOBTestMode(req)` — Set OOB test mode
-//! - `ClearOOBTestMode(req)` — Clear OOB test mode
-//! - `WifiCountryCode(req)` — Set WiFi country code
-//! - `ShippingCountryCode(req)` — Set shipping country code
+//! - `SetPerformanceMode(req)` , Set BIOS performance mode
+//! - `ChangeBootOption(req)` , Change boot device order
+//! - `LoadDefault(req)` , Load BIOS default settings
+//! - `S5RTCWakeEnable(req)` , Enable/disable S5 RTC wake
+//! - `EnablePXEBoot(req)` , Enable/disable PXE boot
+//! - `LoadDefaultKey(req)` , Load default security key
+//! - `ClearKey(req)` , Clear security key
+//! - `SetOOBTestMode(req)` , Set OOB test mode
+//! - `ClearOOBTestMode(req)` , Clear OOB test mode
+//! - `WifiCountryCode(req)` , Set WiFi country code
+//! - `ShippingCountryCode(req)` , Set shipping country code
 
 use crate::hw::errors::{HardwareError, HardwareResult};
 use serde::de::Error as _;
@@ -350,7 +350,7 @@ mod imp {
             // Spawn input parameters
             let in_params = if let Some(in_sig) = in_sig {
                 let params = unsafe { in_sig.SpawnInstance(0)? };
-                // Set the "req" parameter — build a VARIANT containing a BSTR
+                // Set the "req" parameter , build a VARIANT containing a BSTR
                 let prop_name = pcwstr("req");
                 let req_bstr = BSTR::from(req);
                 let in_data_var = build_bstr_variant(&req_bstr)?;

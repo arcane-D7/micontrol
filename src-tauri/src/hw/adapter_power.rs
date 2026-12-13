@@ -11,7 +11,7 @@
 //!   -Namespace root\WMI` lists it), so "class not present" was never true.
 //! * `tauri-app.log` for 2026-11-02 → 2026-11-06 records **18 451 successful**
 //!   `wmi_ec_read_adapter_power` dispatches (`ok=true`) against **1 337**
-//!   `0x80041002` failures — i.e. the nicety worked ~93 % of the time, and the
+//!   `0x80041002` failures , i.e. the nicety worked ~93 % of the time, and the
 //!   very next poll (2 s later) always recovered.
 //!
 //! So `0x80041002` here is a *degraded-provider hiccup* (the same one the
@@ -21,14 +21,14 @@
 //!
 //! ## Policy now
 //!
-//! * `0x80041010` / `WBEM_E_INVALID_CLASS` / "invalid namespace" — the class
+//! * `0x80041010` / `WBEM_E_INVALID_CLASS` / "invalid namespace" , the class
 //!   genuinely does not exist. Answer `supported: false` and **defer** probes
 //!   for a long but finite window (1 h): never latch forever.
-//! * `0x80041002` — provider degraded. Retried once inside
+//! * `0x80041002` , provider degraded. Retried once inside
 //!   `wmi_ec::read_adapter_power`; if it still fails the poll simply has no
 //!   value this time and the next poll tries again (short deferral only, to
 //!   bound cost).
-//! * Success — clears the gate immediately.
+//! * Success , clears the gate immediately.
 
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -37,7 +37,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 ///
 /// `supported == false` is a *successful* answer: the platform does not expose
 /// the WMAA adapter-power class. `watts` is then `None` and `reason` explains
-/// why (for logs/diagnostics only — the UI should simply not render the field).
+/// why (for logs/diagnostics only , the UI should simply not render the field).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AdapterPowerReading {
     pub supported: bool,
@@ -69,12 +69,12 @@ impl AdapterPowerReading {
 pub enum AdapterPowerFailure {
     /// The WMI class this command needs really does not exist here
     /// (`WBEM_E_INVALID_CLASS` / invalid namespace). Long deferral, but never a
-    /// permanent latch — the answer survives only for the current session's
+    /// permanent latch , the answer survives only for the current session's
     /// backoff window.
     HardwareUnsupported,
     /// `WBEM_E_NOT_FOUND` (`0x80041002`): on this provider that is the
     /// **degraded-state** error raised while building the method parameters
-    /// (`params.Put(InData)`), not "class missing" — `MICommonInterface` is
+    /// (`params.Put(InData)`), not "class missing" , `MICommonInterface` is
     /// present and the same call succeeded 18 451× on 2026-11-02…06,
     /// interleaved with these failures. Retryable.
     ProviderDegraded,
@@ -84,9 +84,9 @@ pub enum AdapterPowerFailure {
 
 /// HRESULTs seen in production for the adapter-power read.
 ///
-/// * `0x80041002` — `WBEM_E_NOT_FOUND`. NOT a capability fact on this
+/// * `0x80041002` , `WBEM_E_NOT_FOUND`. NOT a capability fact on this
 ///   provider (see [`AdapterPowerFailure::ProviderDegraded`]).
-/// * `0x80041010` — `WBEM_E_INVALID_CLASS` (provider present, class unknown).
+/// * `0x80041010` , `WBEM_E_INVALID_CLASS` (provider present, class unknown).
 ///
 /// Matched as text because `HardwareError` flattens the COM error to its
 /// `Display` string before it reaches us (`HardwareError::Other`). The match is
@@ -228,8 +228,8 @@ pub fn defer_probe(secs: u64, reason: &str) {
 /// Parse the bridge's answer.
 ///
 /// Accepts both shapes for rolling upgrades:
-///   * `{"supported":true,"watts":65}` — new structured payload;
-///   * `65` — legacy bare number returned by older bridge binaries.
+///   * `{"supported":true,"watts":65}` , new structured payload;
+///   * `65` , legacy bare number returned by older bridge binaries.
 pub fn parse_response(value: &serde_json::Value) -> Result<AdapterPowerReading, String> {
     if let Some(watts) = value.as_u64() {
         return Ok(AdapterPowerReading::watts(watts as u32));
@@ -337,7 +337,7 @@ mod tests {
 
     #[test]
     fn classifies_the_production_failure_string() {
-        // Exactly what tauri-app.log showed 1 337 times — interleaved with
+        // Exactly what tauri-app.log showed 1 337 times , interleaved with
         // 18 451 successes, so it is a provider hiccup, NOT a capability fact.
         assert_eq!(
             classify_failure("Hardware error: 0x80041002"),
@@ -488,7 +488,7 @@ mod tests {
         assert_eq!(reading.watts, None);
 
         // The wire shape the frontend sees: an explicit `supported: false`
-        // plus `watts: null` — no error code, no thrown rejection.
+        // plus `watts: null` , no error code, no thrown rejection.
         let json = serde_json::to_value(&reading).unwrap();
         assert_eq!(json["supported"], serde_json::json!(false));
         assert_eq!(json["watts"], serde_json::Value::Null);

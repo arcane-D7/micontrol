@@ -113,7 +113,7 @@ fn service_running() -> bool {
 fn pipe_available() -> bool {
     // The auth pipe's DACL grants SYSTEM + Administrators only (the Credential
     // Provider at LogonUI runs as SYSTEM and unlocks via it). A normal,
-    // non-elevated app user therefore cannot OPEN the pipe — but the pipe
+    // non-elevated app user therefore cannot OPEN the pipe , but the pipe
     // still exists and works. We must not report "unavailable" just because
     // opening failed with access-denied:
     //   - File not found / path invalid → pipe really is gone → false
@@ -133,7 +133,7 @@ fn pipe_available() -> bool {
 }
 
 /// Lightweight health probe for the MiControlFace auth service (service
-/// running + auth pipe present). This deliberately does NOT touch the camera —
+/// running + auth pipe present). This deliberately does NOT touch the camera ,
 /// opening the webcam here on every health-supervisor cycle (~30 s) caused the
 /// camera light to blink on/off repeatedly, and the `Camera::open(0, …)` probe
 /// can even race the real auth capture. Callers that need the full UI status
@@ -243,7 +243,7 @@ pub async fn face_service_ensure() -> Result<serde_json::Value, FaceErrorRespons
 // The ONNX models (InsightFace `buffalo_l`: det_10g + w600k_r50) are ~250 MB
 // and are downloaded on demand into a staging dir under ProgramData (no admin
 // needed), verified with a real ORT session, then copied into
-// `C:\Program Files\MiControl\resources\face_models` (needs admin — done via
+// `C:\Program Files\MiControl\resources\face_models` (needs admin , done via
 // the elevated helper or by the installer on the next reinstall).
 
 /// URL of the InsightFace `buffalo_l` model pack (GH release).
@@ -419,7 +419,7 @@ pub async fn face_download_models(
     }))
 }
 
-/// Move the staged models into `MODELS_DIR` (Program Files — needs admin).
+/// Move the staged models into `MODELS_DIR` (Program Files , needs admin).
 #[tauri::command]
 pub async fn face_install_models() -> Result<serde_json::Value, FaceErrorResponse> {
     let src = models_staging_extract();
@@ -465,7 +465,7 @@ pub async fn face_models_remove_all(
         warnings: &mut Vec<String>,
     ) {
         let Ok(entries) = std::fs::read_dir(dir) else {
-            return; // dir does not exist — nothing to remove
+            return; // dir does not exist , nothing to remove
         };
         for entry in entries.flatten() {
             let path = entry.path();
@@ -644,7 +644,7 @@ pub async fn face_set_password(
 }
 
 /// Whether a sign-in password secret exists for `user` (no elevation needed
-/// to check — the LSA secret is readable by the SYSTEM service; the unprivileged
+/// to check , the LSA secret is readable by the SYSTEM service; the unprivileged
 /// app cannot read it, so this returns `None` for "unknown/not readable"). This
 /// is only a *hint*; the authoritative check happens at unlock time.
 #[tauri::command]
@@ -653,7 +653,7 @@ pub async fn face_password_configured(
 ) -> Result<serde_json::Value, FaceErrorResponse> {
     #[cfg(windows)]
     {
-        // Read requires POLICY_GET_PRIVATE_INFORMATION (SYSTEM) — the app runs
+        // Read requires POLICY_GET_PRIVATE_INFORMATION (SYSTEM) , the app runs
         // unelevated, so reading directly fails. Route through the bridge so
         // the UI can show "password already stored" accurately.
         let args = serde_json::json!({ "user": user });
@@ -670,7 +670,7 @@ pub async fn face_password_configured(
 
 /// List local Windows user accounts for the enrollment dropdown.
 ///
-/// Returns `users` (sorted alphabetically) plus `current_user` — the username
+/// Returns `users` (sorted alphabetically) plus `current_user` , the username
 /// of the currently logged-in interactive account (used as the dropdown
 /// default).
 #[tauri::command]

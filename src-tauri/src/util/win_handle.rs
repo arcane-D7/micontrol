@@ -2,30 +2,30 @@
 //!
 //! Windows kernel handles (files, pipes, events, processes) are NOT garbage
 //! collected: every `CreateFileW` / `CreateEventW` / `OpenProcess` must be
-//! paired with `CloseHandle`. A single `?` on an error path silently leaks —
+//! paired with `CloseHandle`. A single `?` on an error path silently leaks ,
 //! which is exactly how `micontrol.exe` reached **188,715 handles / 2.5 GB
 //! commit charge** after 218 h of uptime (see `memory-leak-audit.md`).
 //!
 //! This module provides three layers of defence:
 //!
-//! 1. [`OwnedHandle`] — RAII wrapper. Closes on `Drop`, so early `?` returns
+//! 1. [`OwnedHandle`] , RAII wrapper. Closes on `Drop`, so early `?` returns
 //!    cannot leak. Use it for EVERY handle that is not owned by a safe wrapper
 //!    (`std::fs::File`, `BorrowedHandle`, COM interfaces).
-//! 2. [`OwnedEvent`] — same for unnamed events created for overlapped I/O.
-//! 3. [`HandleMonitor`] — runtime leak detector. Samples `GetProcessHandleCount`
+//! 2. [`OwnedEvent`] , same for unnamed events created for overlapped I/O.
+//! 3. [`HandleMonitor`] , runtime leak detector. Samples `GetProcessHandleCount`
 //!    periodically, computes the growth rate and logs/alerts when a leak is in
 //!    progress, so a future regression is caught in hours instead of weeks.
 //!
 //! ## Rules for new code
 //!
 //! ```text
-//! // WRONG — leaks on every early return
+//! // WRONG , leaks on every early return
 //! let h = unsafe { CreateFileW(...) }?;
 //! let e = unsafe { CreateEventW(...) }?;
 //! do_work(h, e)?;              // <-- leak here
 //! unsafe { CloseHandle(h) };
 //!
-//! // RIGHT — cannot leak
+//! // RIGHT , cannot leak
 //! let h = OwnedHandle::new(unsafe { CreateFileW(...) }?);
 //! let e = OwnedEvent::new(unsafe { CreateEventW(...) }?);
 //! do_work(h.raw(), e.raw())?;  // drop closes both
@@ -63,14 +63,14 @@ impl OwnedHandle {
         self.0 == INVALID_HANDLE_VALUE || self.0.is_invalid()
     }
 
-    /// Consume the guard and return the raw handle WITHOUT closing it —
+    /// Consume the guard and return the raw handle WITHOUT closing it ,
     /// ownership transfers to the caller (e.g. handing a connected pipe
     /// instance to a worker thread). `Drop` of the guard becomes a no-op.
     pub fn into_raw(mut self) -> HANDLE {
         std::mem::replace(&mut self.0, INVALID_HANDLE_VALUE)
     }
 
-    /// Release the handle now (idempotent — `Drop` becomes a no-op).
+    /// Release the handle now (idempotent , `Drop` becomes a no-op).
     pub fn close(mut self) {
         self.close_inner();
     }
@@ -184,7 +184,7 @@ mod tests {
         assert_handle_is_closed(raw);
     }
 
-    /// An early `?`-style return must not leak — that is the whole point.
+    /// An early `?`-style return must not leak , that is the whole point.
     #[test]
     fn owned_handle_survives_early_return() {
         fn open_and_fail() -> (Result<(), String>, HANDLE) {

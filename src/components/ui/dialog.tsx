@@ -19,11 +19,11 @@ const FOCUSABLE =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /**
- * Dialog — véu da própria cor do fundo (sem blur), painel sobe de 6 px,
+ * Dialog , véu da própria cor do fundo (sem blur), painel sobe de 6 px,
  * 1 px hairline, raio 12, ZERO sombra.
  *
  * O comportamento (focus trap, Escape, restore de foco, `aria-modal`) é escrito
- * à mão — o hairline também não usa Radix. Substitui os 4 diálogos divergentes
+ * à mão , o hairline também não usa Radix. Substitui os 4 diálogos divergentes
  * (InfoModal, ProcessModal, ConsentDialog, .overpower-modal).
  */
 export function Dialog({

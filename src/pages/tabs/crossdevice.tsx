@@ -291,7 +291,7 @@ export default function CrossDeviceTab() {
       setPresenceSampledAt(Date.now());
       setPresenceNow(Date.now());
     } catch (e) {
-      // Presence monitor may be disabled/unavailable — leave defaults.
+      // Presence monitor may be disabled/unavailable , leave defaults.
       console.debug('Presence status unavailable:', e);
     }
   }, []);
@@ -353,7 +353,7 @@ export default function CrossDeviceTab() {
       const cfg = await invoke<BleAdvertiseConfig>('ble_advertise_config');
       setAdvCfg(cfg);
     } catch {
-      // Command may be unavailable on older installs — keep defaults.
+      // Command may be unavailable on older installs , keep defaults.
     }
   }, []);
 
@@ -430,7 +430,7 @@ export default function CrossDeviceTab() {
 
   // Consent prompt: the receiver emits `localsend-incoming` and blocks the
   // sender until the user answers here. No answer within the advertised window
-  // means the transfer is declined — nothing is written to disk.
+  // means the transfer is declined , nothing is written to disk.
   useEffect(() => {
     const unlisten = listen<IncomingTransfer>('localsend-incoming', (event) => {
       setIncoming(event.payload);
@@ -679,7 +679,7 @@ export default function CrossDeviceTab() {
   const handleNfcOpenLink = async () => {
     try {
       // The NFC guidance builds the proper `ms-phone-link:pairing?pc=...`
-      // deep link — open that (not just Settings), so the pairing wizard
+      // deep link , open that (not just Settings), so the pairing wizard
       // actually launches on the phone Link side.
       if (nfc?.linkUri) {
         await invoke('nfc_open_link', { uri: nfc.linkUri });
@@ -775,7 +775,7 @@ export default function CrossDeviceTab() {
   };
 
   // Phone Link actions now do something observable when the app is already
-  // running (it usually is — PhoneExperienceHost is a background process):
+  // running (it usually is , PhoneExperienceHost is a background process):
   // the backend activates the existing window and errors if it cannot. Every
   // action therefore reports a toast instead of failing silently.
   const handleLaunch = async () => {
@@ -983,7 +983,7 @@ export default function CrossDeviceTab() {
           }}
         />
 
-        {/* Connected state + scan now button — always available */}
+        {/* Connected state + scan now button , always available */}
         {connectedPhone && (
           <p className="status-ok" style={{ fontSize: 13, marginTop: 10 }}>
             <Icon name="smartphone" size={16} />{' '}
@@ -1199,7 +1199,7 @@ export default function CrossDeviceTab() {
 
       {/* BLE discovery modal (MIOT-05 revamp): auto-detection picker */}
       {/* `position: fixed` is now viewport-relative because the tab-content
-          animation is opacity-only — a transform would have made this modal
+          animation is opacity-only , a transform would have made this modal
           anchor to the scrollable content area instead of the viewport. */}
       {scanModalOpen && (
         <div
@@ -1568,7 +1568,7 @@ export default function CrossDeviceTab() {
         )}
       </div>
 
-      {/* scrcpy — phone camera (MIOT-07) */}
+      {/* scrcpy , phone camera (MIOT-07) */}
       <div className="card" style={{ marginBottom: 16 }}>
         <h3>
           <Icon name="camera" size={16} /> {t('crossDevice.cameraTitle')}

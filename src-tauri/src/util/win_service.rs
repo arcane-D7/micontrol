@@ -6,7 +6,7 @@
 //! accept loop wedged (C-01), the pipe stayed permanently busy while the
 //! service itself was `RUNNING`, so the app concluded "service not available"
 //! 597 times and fired 702 pointless `install_bridge_service` calls. Service
-//! state must be answered by the SCM — the component that actually knows.
+//! state must be answered by the SCM , the component that actually knows.
 //!
 //! D3 additionally required retiring every production `sc.exe` spawn: the
 //! query path parsed text (`STATE : 4 RUNNING`), the write path leaned on
@@ -771,7 +771,7 @@ mod api {
     ///
     /// Never elevates: query access is granted to standard users by the
     /// default service DACL. An absent service is `Ok` with
-    /// [`ServiceState::Absent`] — only the SCM's own 1060 produces `Absent`;
+    /// [`ServiceState::Absent`] , only the SCM's own 1060 produces `Absent`;
     /// every other failure is an `Err`. (Treating "I could not ask" as "it
     /// does not exist" is what re-introduced install churn in P1.)
     pub fn query(name: &str) -> Result<ServiceInfo, AppError> {
@@ -813,7 +813,7 @@ mod api {
     }
 
     /// Ask the SCM to start `name` (`sc start`). Tolerates
-    /// `ERROR_SERVICE_ALREADY_RUNNING` (1056). Does NOT wait for RUNNING —
+    /// `ERROR_SERVICE_ALREADY_RUNNING` (1056). Does NOT wait for RUNNING ,
     /// compose with [`wait_for_state`] when the caller polled before.
     pub fn start(name: &str) -> Result<(), AppError> {
         let scm = ops::open_scm(SC_MANAGER_CONNECT)?;
@@ -829,7 +829,7 @@ mod api {
     /// Create the service (`sc create`): own-process Win32 service running
     /// as LocalSystem with the given start type / error control / deps.
     /// While an old entry is still settling the SCM fails with Win32 1072
-    /// (marked-for-delete) or 1073 (exists) — callers may retry those.
+    /// (marked-for-delete) or 1073 (exists) , callers may retry those.
     pub fn create(name: &str, spec: &CreateSpec) -> Result<(), AppError> {
         let scm = ops::open_scm(SC_MANAGER_CONNECT | SC_MANAGER_CREATE_SERVICE)?;
         ops::create(
@@ -905,7 +905,7 @@ mod api {
 
     /// Poll (250 ms cadence) until the service reaches `target`, bounded by
     /// `timeout`. `Err(Timeout)` on the deadline. A service that stops (or
-    /// vanishes — a deleted entry cannot come back) before reaching a
+    /// vanishes , a deleted entry cannot come back) before reaching a
     /// non-stopped target fails fast.
     pub fn wait_for_state(
         name: &str,
@@ -987,7 +987,7 @@ mod api {
         match state_before {
             ServiceState::Running => return Ok(()),
             // Already starting: do NOT issue StartServiceW (and never let the
-            // caller conclude "stopped" and reinstall) — just wait for RUNNING.
+            // caller conclude "stopped" and reinstall) , just wait for RUNNING.
             ServiceState::Pending => {}
             ServiceState::Stopped
             | ServiceState::Paused

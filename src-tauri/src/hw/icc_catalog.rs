@@ -8,7 +8,7 @@
 //!   space, with the declared size equal to the real size and the `acsp`
 //!   signature at offset 36;
 //! - downloaded profiles must match a **pinned** sha256 and byte count from the
-//!   manifest — the ICC registry also serves HTML with an ICC content type, so
+//!   manifest , the ICC registry also serves HTML with an ICC content type, so
 //!   "the download succeeded" proves nothing;
 //! - installation only accepts file names from the catalogue, reads from the
 //!   fixed staging directory, and re-validates the bytes as the elevated user
@@ -79,7 +79,7 @@ pub struct IccCatalogEntry {
     pub sha256: Option<String>,
     #[serde(default)]
     pub bytes: Option<u64>,
-    /// Hash observed on the reference machine — informational only, never
+    /// Hash observed on the reference machine , informational only, never
     /// enforced (Windows builds ship different bytes for the same file name).
     #[serde(default)]
     pub sha256_reference: Option<String>,
@@ -400,7 +400,7 @@ pub struct CatalogEntryView {
 
 /// Entries that apply to `monitor`, panel-specific ones first.
 ///
-/// When the panel is unknown only `Any` entries are returned — a panel-specific
+/// When the panel is unknown only `Any` entries are returned , a panel-specific
 /// profile on an unidentified panel is exactly the guess this feature refuses
 /// to make.
 pub fn entries_for(monitor: Option<&MonitorIdentity>, system_dir: &Path) -> Vec<CatalogEntryView> {

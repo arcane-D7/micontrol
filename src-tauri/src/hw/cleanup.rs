@@ -1,4 +1,4 @@
-//! System cleanup — junk file scanning and removal.
+//! System cleanup , junk file scanning and removal.
 //!
 //! Provides a functional equivalent to XPM's "System Cleanup" feature
 //! using standard Windows APIs for temp/cache file cleanup.
@@ -6,21 +6,21 @@
 //! ## Execution context is part of the contract (audit F2.1)
 //!
 //! `scan_junk_files` and the user-side cleanup run **inside the app process**,
-//! which runs as the interactive user — so `TEMP`, `LOCALAPPDATA`, `APPDATA`
+//! which runs as the interactive user , so `TEMP`, `LOCALAPPDATA`, `APPDATA`
 //! and the Recycle Bin all resolve to the user's own profile. That is the
 //! profile the UI measures.
 //!
 //! It did not always: the whole cleanup used to be dispatched through
 //! `elev_bridge::run_elevated`, whose normal path is the `MiControlBridge`
 //! service running as **LocalSystem**. There `TEMP` resolves to
-//! `C:\Windows\Temp` and `LOCALAPPDATA` to the system profile's — 4 of the 6
+//! `C:\Windows\Temp` and `LOCALAPPDATA` to the system profile's , 4 of the 6
 //! categories cleaned a directory the user never saw (and that was usually
 //! empty), while the UI announced "cleanup complete" over the user's 1.5 GB.
 //!
 //! The split is now explicit and enforced by the API:
 //!
-//! * [`clean_user_junk`] — user-owned categories, **unprivileged**, in-process.
-//! * [`clean_system_junk`] — the two machine-wide categories, **elevated**
+//! * [`clean_user_junk`] , user-owned categories, **unprivileged**, in-process.
+//! * [`clean_system_junk`] , the two machine-wide categories, **elevated**
 //!   through the bridge, addressed by absolute paths only (never by env vars,
 //!   which would resolve to the SYSTEM profile again).
 //!
@@ -106,7 +106,7 @@ impl CleanupResult {
 
 /// Categories whose paths resolve to the interactive user's profile.
 ///
-/// These MUST run in the app process (or any process owned by that user) —
+/// These MUST run in the app process (or any process owned by that user) ,
 /// never in the LocalSystem bridge.
 pub const ALL_USER: [CleanupCategory; 4] = [
     CleanupCategory::WindowsTemp,
@@ -170,7 +170,7 @@ pub fn partition_context(
 /// This enumerates known temp/cache directories and calculates
 /// the total size that can be freed for each category.
 ///
-/// Runs in the caller's process — the app, therefore the interactive user —
+/// Runs in the caller's process , the app, therefore the interactive user ,
 /// so the numbers match what [`clean_user_junk`] will actually delete.
 pub fn scan_junk_files() -> HardwareResult<Vec<CleanupItem>> {
     let mut items = Vec::new();
@@ -249,7 +249,7 @@ pub fn scan_junk_files() -> HardwareResult<Vec<CleanupItem>> {
 /// resolve to the same profile `scan_junk_files` measured.
 ///
 /// An empty `categories` list means "all user categories". System-owned
-/// categories are rejected loudly — silently dropping them would recreate the
+/// categories are rejected loudly , silently dropping them would recreate the
 /// original bug (the UI would report a category as cleaned when it never ran).
 pub fn clean_user_junk(categories: Vec<CleanupCategory>) -> HardwareResult<Vec<CleanupResult>> {
     let categories = resolve_categories(categories, ALL_USER.as_slice(), "clean_user_junk")?;
@@ -446,7 +446,7 @@ fn clean_dir_recursive(
     errors: &mut Vec<String>,
     depth: usize,
 ) {
-    // S32-002: Hard depth limit — never recurse deeper than 12 levels and
+    // S32-002: Hard depth limit , never recurse deeper than 12 levels and
     // never follow directory symlinks/junctions/reparse points. A junction
     // planted in %TEMP% could otherwise point at an arbitrary directory
     // (e.g. C:\Windows\System32) and get recursively deleted.
@@ -458,7 +458,7 @@ fn clean_dir_recursive(
     };
     for entry in entries.flatten() {
         let entry_path = entry.path();
-        // Check for reparse points BEFORE is_dir() — on Windows,
+        // Check for reparse points BEFORE is_dir() , on Windows,
         // is_dir() follows symlinks/junctions, so a junction to a
         // directory would pass is_dir() and be recursed into.
         let is_reparse = entry.file_type().map(|ft| ft.is_symlink()).unwrap_or(false)
@@ -590,7 +590,7 @@ fn browser_profile_dirs(user_data: &Path) -> Vec<PathBuf> {
 
 /// Firefox keeps `cache2` under **LOCALAPPDATA** (`%APPDATA%` only holds
 /// `profiles.ini` and preferences). Profiles may live elsewhere when
-/// `IsRelative=0` in profiles.ini — those absolute paths are honoured too.
+/// `IsRelative=0` in profiles.ini , those absolute paths are honoured too.
 fn firefox_cache_dirs() -> Vec<PathBuf> {
     let mut dirs = Vec::new();
 
@@ -660,7 +660,7 @@ fn get_browser_cache_size() -> (u64, u64) {
 ///
 /// `SHQueryRecycleBinW(NULL, …)` reports every Recycle Bin on the machine for
 /// the calling user. Before this, the function returned a hardcoded `(0, 0)`
-/// with a comment saying the real size would be reported after cleanup — it
+/// with a comment saying the real size would be reported after cleanup , it
 /// never was, so the UI always showed "0 B · 0 files" for a bin holding
 /// hundreds of MB.
 fn get_recycle_bin_size() -> (u64, u64) {

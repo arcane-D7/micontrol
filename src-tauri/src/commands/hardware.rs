@@ -66,7 +66,7 @@ pub fn get_wmi_inventory() -> serde_json::Value {
 pub async fn get_performance_mode(
     _state: State<'_, AppState>,
 ) -> Result<PerformanceMode, ErrorResponse> {
-    // S24-013: Wrap in run_blocking — hw_get_perf() does sync WMI/registry I/O.
+    // S24-013: Wrap in run_blocking , hw_get_perf() does sync WMI/registry I/O.
     run_blocking(hw_get_perf).await.map_err(ErrorResponse::from)
 }
 
@@ -76,7 +76,7 @@ pub async fn set_performance_mode(
     state: State<'_, AppState>,
 ) -> Result<PerformanceResult, ErrorResponse> {
     // S62: mode switching from the UI must NEVER trigger a UAC prompt. The
-    // user-visible contract is "profile changes are silent" — if the bridge
+    // user-visible contract is "profile changes are silent" , if the bridge
     // and the scheduled task are both unavailable, we return an error (the UI
     // shows the toast with retry) instead of popping a UAC dialog out of a
     // background action. run_elevated's UAC fallback is reserved for explicit
@@ -95,7 +95,7 @@ pub async fn set_performance_mode(
 #[tauri::command]
 pub async fn get_charging_threshold(_state: State<'_, AppState>) -> Result<u8, ErrorResponse> {
     // Cheap, non-elevated: the *requested* limit from the registry. It is the
-    // value the segmented control edits — NOT proof the firmware took it.
+    // value the segmented control edits , NOT proof the firmware took it.
     // `get_charge_limit_state` carries the firmware truth.
     run_blocking(hw_get_charge)
         .await
@@ -113,8 +113,8 @@ pub async fn get_charging_threshold(_state: State<'_, AppState>) -> Result<u8, E
 ///
 /// P1-2 (recheck 2026-11-11): a read that comes back `applied=false` while
 /// care is on is *also* the cheapest place to notice a drift, so it kicks off
-/// the gated reconciler. The reconcile is fire-and-forget — the read must not
-/// pay for an elevated write — and the gate caps it at one write per 5 min, so
+/// the gated reconciler. The reconcile is fire-and-forget , the read must not
+/// pay for an elevated write , and the gate caps it at one write per 5 min, so
 /// a UI that polls this command cannot turn into a write loop.
 #[tauri::command]
 pub async fn get_charge_limit_state() -> Result<crate::hw::charging::ChargeLimitState, ErrorResponse>
@@ -152,7 +152,7 @@ pub async fn get_charge_limit_state() -> Result<crate::hw::charging::ChargeLimit
     Ok(state)
 }
 
-/// Live hold state — the phase the machine is really in, plus the numbers the
+/// Live hold state , the phase the machine is really in, plus the numbers the
 /// UI shows ("holding at 80", "above the limit, this firmware cannot
 /// discharge", "charging to 80").
 ///
@@ -184,7 +184,7 @@ pub async fn set_charging_threshold(
 #[tauri::command]
 pub async fn get_battery_care() -> Result<bool, ErrorResponse> {
     // The MICommonInterface instance query is denied to non-admin callers
-    // (0x80041003), so the read runs in the elevated helper — never in-process.
+    // (0x80041003), so the read runs in the elevated helper , never in-process.
     let raw = elev_bridge::run_elevated("get_battery_care", serde_json::json!({})).await?;
     Ok(raw.as_bool().unwrap_or(false))
 }
@@ -211,7 +211,7 @@ pub async fn set_battery_care(enabled: bool) -> Result<ChargingResult, ErrorResp
 /// This runs in the main (non-elevated) process since it's read-only.
 #[tauri::command]
 pub async fn get_perf_debug() -> Result<PerfDebugInfo, ErrorResponse> {
-    // S24-013: Wrap in run_blocking — hw_perf_debug() does sync I/O.
+    // S24-013: Wrap in run_blocking , hw_perf_debug() does sync I/O.
     run_blocking(move || Ok(hw_perf_debug()))
         .await
         .map_err(ErrorResponse::from)
@@ -220,7 +220,7 @@ pub async fn get_perf_debug() -> Result<PerfDebugInfo, ErrorResponse> {
 // ── Scenario rules (P2-6: auto perf-mode on AC/DC) ───────────────────────────
 //
 // The rules themselves live in `hw::scenario_rules` and are applied by the IoT
-// event listener (5 s tick) through the elevated dispatcher — i.e. they keep
+// event listener (5 s tick) through the elevated dispatcher , i.e. they keep
 // working with the Performance tab unmounted and the window hidden. These
 // commands are the **user-scope** half: they read/create the HKCU config and
 // expose the backend's last-application status so the UI can subscribe instead
@@ -232,7 +232,7 @@ pub async fn get_perf_debug() -> Result<PerfDebugInfo, ErrorResponse> {
 /// contract trivial and tolerant of a not-yet-applied rule.
 #[derive(Debug, Clone, Default, serde::Serialize)]
 pub struct ScenarioRulesView {
-    /// Rules master switch — the registry `RulesEnabled` value, NOT the
+    /// Rules master switch , the registry `RulesEnabled` value, NOT the
     /// notification switch `Enabled`.
     pub enabled: bool,
     pub on_ac_mode: Option<PerformanceMode>,
@@ -415,7 +415,7 @@ pub async fn read_ecram_raw(address: String, count: u32) -> Result<String, Error
 
         // The direct IOCTL requires the caller to be the DriverStore
         // `IoTService.exe`; the unprivileged app is always refused at open
-        // ("Open IoT driver device") — expected, not the reason a read fails.
+        // ("Open IoT driver device") , expected, not the reason a read fails.
         // The ecram_service JSON pipe is the authoritative source.
         let count = count as usize;
         let direct_err = match crate::hw::ecram::read_ecram(addr, count) {
@@ -488,7 +488,7 @@ pub async fn iot_pipe_available() -> Result<bool, ErrorResponse> {
 /// Called from the frontend when the IoT pipe is not available.
 ///
 /// Uses the no-prompt elevated path: if the bridge pipe is down, the
-/// scheduled task (already elevated) handles this — never a UAC popup.
+/// scheduled task (already elevated) handles this , never a UAC popup.
 #[tauri::command]
 pub async fn ensure_iot_service() -> Result<serde_json::Value, ErrorResponse> {
     let result =
@@ -867,7 +867,7 @@ pub async fn wmi_ec_read_battery_health() -> Result<u32, ErrorResponse> {
 /// Read AC adapter power in watts via WMAA (elevated).
 ///
 /// P2 (audit 2026-11-07): on machines without the WMAA adapter-power class this
-/// used to fail with `0x80041002` (`WBEM_E_NOT_FOUND`) on every poll — 115
+/// used to fail with `0x80041002` (`WBEM_E_NOT_FOUND`) on every poll , 115
 /// failures in 49 h. It now returns a **structured answer**:
 /// `{ supported: false, watts: null, reason }`. That is a success, not an error,
 /// and the caller can simply hide the field.

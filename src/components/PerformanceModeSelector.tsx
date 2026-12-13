@@ -14,7 +14,7 @@ interface Props {
   onOpenSettings?: () => void;
   /**
    * While `true`, the UI shows a pending state on the selected mode and
-   * disables the other buttons — the async confirmation from the backend is
+   * disables the other buttons , the async confirmation from the backend is
    * awaited (no physical timers).
    */
   applying?: boolean;
@@ -24,7 +24,7 @@ type ModeCategory = 'economy' | 'performance' | 'overpower';
 
 /** Modes grouped by category, in the display order the user requested:
  *  Economy (battery-saving) first, then Performance, then Overpower
- *  (experimental, hardware-stressing — gated behind a confirmation modal). */
+ *  (experimental, hardware-stressing , gated behind a confirmation modal). */
 const MODE_GROUPS: Array<{ category: ModeCategory; modes: typeof MODES }> = [
   {
     category: 'economy',
@@ -117,13 +117,13 @@ const MODES: Array<{
   requiresAi?: true;
 }> = MODE_GROUPS.flatMap((g) => g.modes);
 
-/** Hardware constants per mode (not translated — numbers / proper nouns).
+/** Hardware constants per mode (not translated , numbers / proper nouns).
  *  S60c: only VERIFIED data is shown in the button spec row. `sustW` comes
- *  from the nominal PL1 setpoints (TDP_SETPOINTS — the same values the
+ *  from the nominal PL1 setpoints (TDP_SETPOINTS , the same values the
  *  Performance Monitor uses as its cap reference when RAPL reads 0 on
  *  Panther Lake). `peakW` is the documented burst value from MODE_SPECS.tdp.
  *  NO temperature is shown: per-mode peak temps were never measured on this
- *  machine (the S60b tempC column was removed for that reason — the old
+ *  machine (the S60b tempC column was removed for that reason , the old
  *  techDetails numbers were written for a different EC/firmware state and
  *  presenting them as measurements was wrong). Live temperature is shown in
  *  the Performance Monitor from the ESIF/ACPI sensor chain instead. */
@@ -239,7 +239,7 @@ export default function PerformanceModeSelector({
   const spec = MODE_SPECS[current];
   const showSmartDiff = current === 'smart' || current === 'smart_acceleration';
   const { addToast } = useToast();
-  // S60: overpower modes require an explicit confirmation modal — they run
+  // S60: overpower modes require an explicit confirmation modal , they run
   // the hardware at its limits and can shorten its useful life.
   const [pendingOverpower, setPendingOverpower] = useState<PerformanceMode | null>(null);
 
@@ -342,7 +342,7 @@ export default function PerformanceModeSelector({
                       </span>
                     )}
                   </span>
-                  {/* S60b: measured power/thermal spec row — peak TDP,
+                  {/* S60b: measured power/thermal spec row , peak TDP,
                       sustained TDP and expected peak temperature. */}
                   <span className="mode-btn-specs">
                     <span className="mode-btn-spec">
@@ -441,7 +441,7 @@ export default function PerformanceModeSelector({
               </div>
             </div>
 
-            {/* Detailed description — now pulled from i18n */}
+            {/* Detailed description , now pulled from i18n */}
             <div style={{ fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.6 }}>
               {t(
                 `performance.techDetails.modes.${MODES.find((m) => m.key === current)?.detailKey ?? 'balance'}` as Parameters<
@@ -491,7 +491,7 @@ export default function PerformanceModeSelector({
         </details>
       )}
 
-      {/* S60: overpower confirmation modal — experimental modes that push the
+      {/* S60: overpower confirmation modal , experimental modes that push the
           hardware to its limits and can shorten its useful life. */}
       {pendingOverpower && pendingMode && (
         <div

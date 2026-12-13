@@ -13,7 +13,7 @@ export interface TooltipProps {
 }
 
 /**
- * Tooltip — alvo de 24 px, atraso, `aria-describedby`.
+ * Tooltip , alvo de 24 px, atraso, `aria-describedby`.
  * Sem sombra: o plano separa-se por cor invertida (`--ink` sobre `--surface`).
  * Isto é o que os 411 `title=""` do Gestor de Tarefas deviam ser.
  */

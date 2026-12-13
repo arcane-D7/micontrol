@@ -6,7 +6,7 @@ import { t } from '../hooks/useI18n';
 import type { BatteryInfo as BatteryData } from '../types/hardware';
 
 /**
- * Os três estados de leitura da spec §5.5 — o achado #10 do audit
+ * Os três estados de leitura da spec §5.5 , o achado #10 do audit
  * ("carregar, falhar e vazio são o mesmo ecrã"):
  *   1. skeleton com a forma do conteúdo;
  *   2. dados presentes, nada pisca;
@@ -48,7 +48,7 @@ describe('BatteryInfo: estados de leitura', () => {
     expect(screen.getByText('96%')).toBeInTheDocument();
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(screen.getByText(t('battery.updatedAgo', { s: 12 }))).toBeInTheDocument();
-    // 96% com limite 80 → "Em pausa aos 96% — o limite é 80%"
+    // 96% com limite 80 → "Em pausa aos 96% , o limite é 80%"
     expect(screen.getByTestId('charge-phase')).toHaveTextContent(
       t('battery.phase.holding', { level: 96, limit: 80 }),
     );

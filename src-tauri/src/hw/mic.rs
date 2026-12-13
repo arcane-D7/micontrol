@@ -37,7 +37,7 @@ pub fn set_system_mic_mute(muted: bool) {
 pub fn set_system_mic_mute(_muted: bool) {}
 
 /// Set the capture endpoint mute flag and show the OSD with the state the
-/// endpoint reports back. No OSD when the endpoint cannot be reached — silence
+/// endpoint reports back. No OSD when the endpoint cannot be reached , silence
 /// is honest, a wrong icon is not.
 #[cfg(windows)]
 pub fn set_system_mic_mute_osd(muted: bool) {
@@ -122,7 +122,7 @@ where
     };
 
     let hr = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
-    // S_OK (0) = initialised, S_FALSE (1) = already init on this thread — both fine.
+    // S_OK (0) = initialised, S_FALSE (1) = already init on this thread , both fine.
     // RPC_E_CHANGED_MODE (0x80010106) means another apartment model owns this thread.
     if hr.is_err() {
         log::warn!("[mic] CoInitializeEx failed: {:?}", hr);

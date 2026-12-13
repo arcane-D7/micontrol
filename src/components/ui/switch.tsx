@@ -1,5 +1,5 @@
 /**
- * Switch — `button role="switch"`, 40×22, thumb que estica no press (spec §5.4).
+ * Switch , `button role="switch"`, 40×22, thumb que estica no press (spec §5.4).
  *
  * Substitui `ToggleRow` + `ToggleSwitch` (dois donos do mesmo controlo) e
  * resolve o estado que faltava: `pending` (enquanto o EC grava) e
@@ -16,13 +16,13 @@ import { InfoHint } from './info-hint';
 export interface SwitchProps {
   label?: string;
   desc?: string;
-  /** Semântica que o rótulo não diz — vira um "i" ao lado do nome. */
+  /** Semântica que o rótulo não diz , vira um "i" ao lado do nome. */
   hint?: string;
   /** Texto do `aria-label` do "i" quando o rótulo visível não chega. */
   hintLabel?: string;
   checked: boolean;
   onChange: (next: boolean) => void;
-  /** A gravar no hardware — o controlo aceita o clique mas não o repete. */
+  /** A gravar no hardware , o controlo aceita o clique mas não o repete. */
   pending?: boolean;
   disabled?: boolean;
   /** Mostrado quando `disabled`: diz o que fazer, não só que não dá. */

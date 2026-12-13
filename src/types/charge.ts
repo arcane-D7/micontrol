@@ -21,7 +21,7 @@ export interface ChargeLimitState {
 }
 
 /**
- * Fase do controlo de carga — espelho de `hw::charging::HoldPhase`.
+ * Fase do controlo de carga , espelho de `hw::charging::HoldPhase`.
  *
  * O limite é um **tecto**, não um setpoint: o EC pára a carga no limite e
  * deixa o pack aí. Este firmware não tem canal de descarga, por isso um pack

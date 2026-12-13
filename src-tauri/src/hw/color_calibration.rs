@@ -11,7 +11,7 @@
 //! legacy HDC pair (`SetICMProfileW` / `GetICMProfileW`), so association goes
 //! through `AssociateColorProfileWithDeviceW` /
 //! `DisassociateColorProfileFromDeviceW` and the active profile is read with
-//! `WcsGetDefaultColorProfile` — see the `wcs` module.
+//! `WcsGetDefaultColorProfile` , see the `wcs` module.
 
 use crate::hw::display::AttachedDisplayDevice;
 #[cfg(windows)]
@@ -33,7 +33,7 @@ use std::collections::HashMap;
 ///
 /// Present only when the CCD monitor path joined to a `WmiMonitorID` row on a
 /// machine where that join is unambiguous; otherwise the field is absent and
-/// the UI shows “—”. Guessing here would make the catalogue match profiles to
+/// the UI shows “,”. Guessing here would make the catalogue match profiles to
 /// the wrong panel.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PanelInfo {
@@ -45,7 +45,7 @@ pub struct PanelInfo {
     pub product_code: String,
     /// Windows monitor name when EDID carries one, else the panel id.
     pub name: String,
-    /// `EDO4503` — what Panelook / NotebookCheck index.
+    /// `EDO4503` , what Panelook / NotebookCheck index.
     pub model_token: String,
     pub year: Option<u16>,
 }
@@ -88,7 +88,7 @@ pub struct ColorProfileInfo {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum WizardBlock {
-    /// Nothing is attached to the desktop — there is nothing to calibrate.
+    /// Nothing is attached to the desktop , there is nothing to calibrate.
     NoDisplay,
     /// HDR is on: Windows ignores the calibration gamma ramp.
     HdrEnabled,
@@ -140,7 +140,7 @@ pub fn get_color_status() -> HardwareResult<ColorCalibrationStatus> {
         // Windows ignores the calibration gamma ramp while HDR is on.
         let devices = attached_display_devices();
         let hdr = crate::hw::display::hdr_displays();
-        // One CCD pass for the monitor device paths (EDID join) — the GDI
+        // One CCD pass for the monitor device paths (EDID join) , the GDI
         // display name alone cannot identify a panel.
         let monitor_paths = crate::hw::display::monitor_device_paths();
         let monitors = panel_edid::read_monitors();
@@ -172,7 +172,7 @@ pub fn get_color_status() -> HardwareResult<ColorCalibrationStatus> {
 
 /// Load an ICC profile for a specific display.
 ///
-/// Associates the profile with the display device — the supported equivalent of
+/// Associates the profile with the display device , the supported equivalent of
 /// the old `SetICMProfile(HDC, ...)`, whose export this Windows build dropped.
 pub fn load_icc_profile(display: &str, profile_path: &str) -> HardwareResult<()> {
     #[cfg(windows)]
@@ -199,12 +199,12 @@ pub fn load_icc_profile(display: &str, profile_path: &str) -> HardwareResult<()>
         // S32-002: Canonicalize and contain the path to the system color
         // profiles directory. A crafted .icc path from a compromised webview
         // must not be able to load arbitrary files (or be used to probe the
-        // filesystem) — restrict to the known profiles location.
+        // filesystem) , restrict to the known profiles location.
         let canonical = std::fs::canonicalize(path)
             .map_err(|e| HardwareError::Other(format!("Cannot resolve ICC path: {e}")))?;
         let profiles_dir = get_color_profiles_dir();
         // `canonicalize` yields the extended-length form (`\\?\C:\...`), the
-        // profiles dir does not — comparing one against the other always failed
+        // profiles dir does not , comparing one against the other always failed
         // even for a legitimate profile in the right folder. Canonicalize BOTH
         // sides for the containment check (symlink-safe), then hand mscms the
         // simplified form (mscms does not accept `\\?\` paths).
@@ -344,7 +344,7 @@ pub fn launch_color_calibration_wizard() -> HardwareResult<()> {
         let system_root = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".to_string());
         let dccw = format!("{}\\System32\\dccw.exe", system_root);
 
-        // Remember whether eye protection was on so we can restore it — with
+        // Remember whether eye protection was on so we can restore it , with
         // its intensity: the old code dropped it (`let _ = eye_intensity`) and
         // the user's setting fell back to the default 50 after every wizard.
         let eye_was_on = crate::hw::eye_protection::get_eye_protection()
@@ -400,7 +400,7 @@ pub fn launch_color_calibration_wizard() -> HardwareResult<()> {
 
 /// Why the wizard must stay disabled, if it must.
 ///
-/// Pure — the three inputs are the only things that decide it, so the gating is
+/// Pure , the three inputs are the only things that decide it, so the gating is
 /// testable without a display. A disabled button with a reason replaces the old
 /// behaviour where the button was always enabled and the action silently did
 /// nothing useful (audit 2.9: 0 executions in 73 h).
@@ -486,7 +486,7 @@ fn get_srgb_profile_path() -> HardwareResult<String> {
 /// removed from `mscms.dll` (GetProcAddress returns NULL for all four on build
 /// 26200), which is why the old HDC-based FFI failed with "SetICMProfileW not
 /// found" and the UI always showed "No ICC profile loaded". The calls below are
-/// exported and are the supported replacement — signatures and constant values
+/// exported and are the supported replacement , signatures and constant values
 /// come from the Windows SDK 10.0.26100 `um/Icm.h`:
 ///
 /// ```c
@@ -520,11 +520,11 @@ mod wcs {
     const SCOPE_SYSTEM_WIDE: u32 = 0;
     const SCOPE_CURRENT_USER: u32 = 1;
 
-    /// `COLORPROFILETYPE.CPT_ICC` — first enumerator of the enum, i.e. 0
+    /// `COLORPROFILETYPE.CPT_ICC` , first enumerator of the enum, i.e. 0
     /// (`CPT_DMP` is 1, `CPT_CAMP` 2, `CPT_GMMP` 3).
     const CPT_ICC: u32 = 0;
 
-    /// `COLORPROFILESUBTYPE.CPST_NONE` — the four `CPST_*` intent values take
+    /// `COLORPROFILESUBTYPE.CPST_NONE` , the four `CPST_*` intent values take
     /// 0..=3, so "the device's own profile, no particular intent" is 4.
     const CPST_NONE: u32 = 4;
 
@@ -585,7 +585,7 @@ mod wcs {
         }
     }
 
-    /// `AssociateColorProfileWithDeviceW(NULL, profile, device)` — makes
+    /// `AssociateColorProfileWithDeviceW(NULL, profile, device)` , makes
     /// `profile` the default ICC profile of a display (the modern equivalent of
     /// `SetICMProfile`). Writes the current user's association list, so it needs
     /// no elevation for a display the user owns.
@@ -685,7 +685,7 @@ mod wcs {
         })))
     }
 
-    /// `DisassociateColorProfileFromDeviceW(NULL, profile, device)` — removes one
+    /// `DisassociateColorProfileFromDeviceW(NULL, profile, device)` , removes one
     /// profile from the display's association list.
     pub fn disassociate_profile(device: &str, profile: &Path) -> Result<(), String> {
         let profile = wide_os(profile.as_os_str());
@@ -724,7 +724,7 @@ mod wcs {
     }
 
     /// Default ICC profile of `device`, as reported by
-    /// `WcsGetDefaultColorProfile` — the profile name only, no directory.
+    /// `WcsGetDefaultColorProfile` , the profile name only, no directory.
     ///
     /// The user's association wins over the machine-wide one, which is where
     /// `AssociateColorProfileWithDeviceW` writes.
@@ -832,7 +832,7 @@ fn profiles_for_devices(
         .map(|dev| {
             let hdr_state = hdr.iter().find(|h| h.device == dev.device);
             // EDID panel: CCD monitor path → WmiMonitorID instance. `None` on
-            // any ambiguity, and the UI then shows "—" instead of a guess.
+            // any ambiguity, and the UI then shows "," instead of a guess.
             let monitor = panel_edid::monitor_for_display(
                 monitor_paths.get(&dev.device).map(String::as_str),
                 monitors,
@@ -869,7 +869,7 @@ fn profiles_for_devices(
 
 #[cfg(windows)]
 fn get_icm_profile_gdi(device_name: &str) -> Option<String> {
-    // `GetICMProfileW` — the HDC twin of `SetICMProfileW` — is gone from
+    // `GetICMProfileW` , the HDC twin of `SetICMProfileW` , is gone from
     // mscms.dll on this Windows build too, so the active profile comes from
     // WCS. That is the same value Windows Settings shows: the first entry of
     // the device's `ICM\ProfileAssociations\Display` list.
@@ -1098,7 +1098,7 @@ mod tests {
     #[test]
     fn profiles_are_one_per_attached_device_not_eight() {
         // Registries / DCs for these pseudo devices do not exist, so the ICC
-        // lookups return None — exactly the "no profile loaded" case the UI
+        // lookups return None , exactly the "no profile loaded" case the UI
         // must show for a real display without a profile.
         let devices = [
             device("MICONTROL_TEST_DISPLAYA", true, true),

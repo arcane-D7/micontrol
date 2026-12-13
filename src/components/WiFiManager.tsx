@@ -18,7 +18,7 @@ interface WifiStatus {
   interface: string | null;
 }
 
-/// The backend creates WPA2-PSK, WPA3-SAE or open profiles — an empty password
+/// The backend creates WPA2-PSK, WPA3-SAE or open profiles , an empty password
 /// can only fail for a secured network, so the UI blocks it.
 function requiresPassword(security: string): boolean {
   return security !== 'Open' && security !== 'Unknown';

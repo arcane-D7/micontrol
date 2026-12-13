@@ -56,7 +56,7 @@ export function parseErrorResponse(error: unknown): ErrorResponse {
 }
 
 /**
- * Translation function type — matches the `t` function from `useI18n`.
+ * Translation function type , matches the `t` function from `useI18n`.
  * Accepts a dot-path key and returns the localized string.
  */
 export type TranslateFn = (key: string) => string;

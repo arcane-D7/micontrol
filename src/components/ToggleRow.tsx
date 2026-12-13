@@ -3,7 +3,7 @@ import Switch from './ui/switch';
 interface ToggleRowProps {
   label: string;
   desc?: string;
-  /** Semântica escondida do controlo — vira um "i" ao lado do rótulo. */
+  /** Semântica escondida do controlo , vira um "i" ao lado do rótulo. */
   hint?: string;
   hintLabel?: string;
   checked: boolean;
@@ -12,7 +12,7 @@ interface ToggleRowProps {
 }
 
 /**
- * ToggleRow — agora uma linha do primitivo `Switch` (o dono único do controlo).
+ * ToggleRow , agora uma linha do primitivo `Switch` (o dono único do controlo).
  * A API não mudou: `label`/`desc`/`checked`/`onChange`/`disabled`.
  */
 export default function ToggleRow({

@@ -1,4 +1,4 @@
-//! Windows startup manager — every place Windows can launch something at
+//! Windows startup manager , every place Windows can launch something at
 //! sign-in, in one list, with an honest enable/disable switch.
 //!
 //! Sources:
@@ -28,7 +28,7 @@
 //! enumerate surfaces an error instead of silently disappearing.
 //!
 //! Auto-start **services** are intentionally not listed. They are not logon
-//! entries — they belong to `services.msc` — and a hardware-control UI must
+//! entries , they belong to `services.msc` , and a hardware-control UI must
 //! not offer to disable them by accident. The brief marked them optional and
 //! read-only; this first version leaves them out rather than shipping a list
 //! that cannot be acted on.
@@ -115,7 +115,7 @@ impl StartupSource {
 #[serde(rename_all = "snake_case")]
 pub enum ToggleBlocked {
     /// A file dropped straight into a Startup folder (`.exe`, `.bat`, …).
-    /// Windows has no `StartupApproved` slot for those — disabling one means
+    /// Windows has no `StartupApproved` slot for those , disabling one means
     /// moving/renaming the file, which this app will not do behind the user.
     FolderEntryNotShortcut,
 }
@@ -138,7 +138,7 @@ pub struct StartupItem {
     /// Human-readable origin: registry value name, folder path, task path.
     pub location: String,
     pub requires_admin: bool,
-    /// Normalised executable path — entries sharing it are the same program.
+    /// Normalised executable path , entries sharing it are the same program.
     pub link_key: Option<String>,
     pub linked_count: usize,
     pub toggleable: bool,
@@ -146,7 +146,7 @@ pub struct StartupItem {
     /// MiControl's own HKCU Run entry: its switch lives in Settings > General,
     /// so the Startup tab shows it but does not offer a second control.
     pub managed_in_settings: bool,
-    /// Task principal (`SYSTEM`, a user name, …) — `None` for non-task items.
+    /// Task principal (`SYSTEM`, a user name, …) , `None` for non-task items.
     pub principal: Option<String>,
 }
 
@@ -201,7 +201,7 @@ pub fn approved_blob(previous: Option<&[u8]>, enabled: bool) -> [u8; 12] {
 // ── Command-line helpers ─────────────────────────────────────────────────────
 
 /// Expand `%VAR%` references using the current process environment. Unknown
-/// variables are preserved verbatim — the UI can then show the raw command
+/// variables are preserved verbatim , the UI can then show the raw command
 /// rather than a truncated lie.
 pub fn expand_env_vars(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
@@ -373,7 +373,7 @@ pub fn split_task_path(path: &str) -> Option<(&str, &str)> {
 }
 
 /// Validated form of the elevated command payload. The bridge accepts no raw
-/// registry paths or free-form hives — only these enums and bounded strings.
+/// registry paths or free-form hives , only these enums and bounded strings.
 #[derive(Debug, PartialEq, Eq)]
 pub enum ValidatedToggle {
     Approved {
@@ -761,7 +761,7 @@ type ExecutableProbe = (Option<String>, Option<String>, Option<String>, Option<b
 
 /// Trim surrounding quotes and, for bare command names (`powershell.exe`),
 /// resolve them through `PATH`. A bare name that cannot be resolved is
-/// reported as "unknown", never as "missing" — a task may rely on its own
+/// reported as "unknown", never as "missing" , a task may rely on its own
 /// working directory or a shell alias we cannot see.
 fn resolve_executable(raw: &str) -> (String, Option<bool>) {
     let trimmed = raw.trim().trim_matches('"').trim();
@@ -1457,7 +1457,7 @@ pub fn elevated_args(plan: &TogglePlan, enabled: bool) -> serde_json::Value {
     }
 }
 
-/// Entry point for the elevated helper. Validates the payload again — the
+/// Entry point for the elevated helper. Validates the payload again , the
 /// helper must never trust the caller.
 pub fn apply_elevated_toggle(args: &serde_json::Value) -> Result<(), String> {
     let validated = validate_toggle_args(args)?;
@@ -1760,7 +1760,7 @@ mod tests {
     ///
     /// Creates a temporary `notepad.exe` entry (never launched), flips it off and
     /// on through the same `StartupApproved` blob the UI writes, and removes both
-    /// registry values on the way out — including on panic.
+    /// registry values on the way out , including on panic.
     #[cfg(windows)]
     #[test]
     #[ignore]

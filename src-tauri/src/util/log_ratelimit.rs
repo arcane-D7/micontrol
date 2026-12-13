@@ -2,20 +2,20 @@
 //!
 //! The audit of 2026-11-07 found a single failing condition (bridge probe,
 //! battery WMI timeout, IGCL fallback) producing **hundreds of identical
-//! lines** per hour — 665 lines for one constant condition, 82 KB of noise
+//! lines** per hour , 665 lines for one constant condition, 82 KB of noise
 //! that buries the lines that actually matter.
 //!
 //! This module implements the cheap, bounded deduplication the audit asks for:
 //!
 //! - the **same signature** (level + target + message, with digit runs
 //!   collapsed) repeated less than [`DEFAULT_WINDOW_MS`] after its previous
-//!   occurrence is suppressed — a rolling quiet-period window, not fixed
+//!   occurrence is suppressed , a rolling quiet-period window, not fixed
 //!   clock buckets, so a steady 1/second trickle is also silenced;
 //! - the suppression is not silent: the next emitted record is prefixed with
 //!   `×N repetições suprimidas …`, and while the spam continues a summary is
 //!   emitted at most once per window;
 //! - state is a fixed-size slot table (64 entries) with LRU eviction, so the
-//!   cost per record is one short scan and the memory is constant — no map
+//!   cost per record is one short scan and the memory is constant , no map
 //!   growth, no allocations on the hot path.
 //!
 //! Only `WARN` and `ERROR` are filtered (see `debug_log::emit_record`), so
@@ -48,7 +48,7 @@ struct Slot {
     count: u32,
     last_seen_ms: u64,
     last_summary_ms: u64,
-    /// Monotonic usage counter — the LRU key. A millisecond clock is too
+    /// Monotonic usage counter , the LRU key. A millisecond clock is too
     /// coarse to order a burst of records (ties would make eviction pick slot
     /// 0 and could drop a signature that was just used).
     last_used_seq: u64,
@@ -195,7 +195,7 @@ pub fn global() -> &'static Mutex<RateLimiter> {
 ///
 /// `level_rank` is `log::Level as u8`. Digit runs in the message are collapsed
 /// to a single `#` so retry counters, durations and ids (`attempt=1`,
-/// `attempt=2`, `took 5012 ms`) map to the same signature — that is exactly the
+/// `attempt=2`, `took 5012 ms`) map to the same signature , that is exactly the
 /// spam shape the audit found. The emitted message is never altered.
 pub fn signature(level_rank: u8, target: &str, message: &str) -> u64 {
     use std::collections::hash_map::DefaultHasher;
@@ -267,7 +267,7 @@ mod tests {
     }
 
     /// A steady stream (one record every 15 s, the bridge-probe cadence) never
-    /// goes quiet, so it stays suppressed across window boundaries — only the
+    /// goes quiet, so it stays suppressed across window boundaries , only the
     /// periodic summaries reach the file.
     #[test]
     fn steady_trickle_never_reemits_even_though_it_crosses_windows() {

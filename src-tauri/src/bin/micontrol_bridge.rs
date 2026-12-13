@@ -1,11 +1,11 @@
-//! MiControl Bridge — autonomous elevated service.
+//! MiControl Bridge , autonomous elevated service.
 //!
 //! A Windows service installed at install time (as `NT AUTHORITY\SYSTEM`).
 //! It exposes a named pipe `\\.\pipe\micontrol_bridge` and executes privileged
 //! hardware commands on behalf of the main (unprivileged) MiControl process.
 //!
 //! Because the service runs elevated from installation onward, the main app
-//! NEVER needs to prompt UAC for privileged operations — it simply sends the
+//! NEVER needs to prompt UAC for privileged operations , it simply sends the
 //! HMAC-authenticated command over the pipe and reads the response.
 //!
 //! Protocol (JSON line over named pipe):
@@ -26,10 +26,10 @@
 //!   micontrol_bridge uninstall            Uninstall the service (admin required)
 //!   micontrol_bridge self-test            Validate the pipe DACL (no admin)
 //!   micontrol_bridge install-update <file>  Relay a silent update install to the
-//!                                       SYSTEM service (no admin — "Ponte Elevada")
+//!                                       SYSTEM service (no admin , "Ponte Elevada")
 //!   micontrol_bridge auto-update [<url>] Download a beta installer (persisted
 //!                                       feed or explicit URL) + install via the
-//!                                       bridge (dev/CLI/MCP hook — hidden option)
+//!                                       bridge (dev/CLI/MCP hook , hidden option)
 
 #![cfg(windows)]
 
@@ -102,7 +102,7 @@ fn main() {
             // the NSIS installer (silent /S /UPDATE /R) which kills the old
             // app + old bridge, installs the new files, re-creates the
             // MiControlBridge service and relaunches the app for the
-            // interactive user — all without any UAC prompt.
+            // interactive user , all without any UAC prompt.
             //
             // Usage:
             //   micontrol_bridge install-update <C:\path\to\MiControl_setup.exe>
@@ -124,13 +124,13 @@ fn main() {
             // Fetches the beta feed URL from HKCU (set via the app UI, the
             // `set_auto_update_beta_feed` Tauri command, or this CLI's
             // `--url` argument), downloads the installer to %TEMP%\MiControl\
-            // and relays `install_update` to the SYSTEM service — all in one
+            // and relays `install_update` to the SYSTEM service , all in one
             // step. Intended for development / MCP: point this CLI at a
             // freshly built setup.exe URL and MiControl updates itself.
             //
             // Usage:
             //   micontrol_bridge auto-update [<url>]
-            //     <url> optional — overrides the persisted beta feed URL.
+            //     <url> optional , overrides the persisted beta feed URL.
             //   micontrol_bridge auto-update --url <url>
             let url_arg = args.get(2).map(|s| s.as_str());
             let explicit_url = url_arg.is_some();
@@ -186,17 +186,17 @@ fn current_exe() -> String {
 
 /// Stop + delete a possibly-running service, then attempt to wait for the SCM
 /// entry to actually disappear. DeleteService is ASYNC: the entry lingers
-/// (marked for deletion, 1072) until every open service handle closes — which
+/// (marked for deletion, 1072) until every open service handle closes , which
 /// may take much longer than 15 s on an upgrade (the old bridge process /
 /// installer service-control race). This is BEST-EFFORT: it never aborts the
 /// install. The long create retry loop below is the actual wait mechanism
 /// (1072 is transient and retried), so failing to observe deletion here must
-/// not be fatal — aborting guarantees a broken install, retrying usually wins.
+/// not be fatal , aborting guarantees a broken install, retrying usually wins.
 fn remove_service_wait(name: &str) -> Result<(), String> {
     use micontrol_lib::util::win_service;
 
     // S58 FIX: disable SCM crash auto-restart BEFORE stopping. The service is
-    // installed with `restart/5000` — on a degraded SCM (1061 busy, 1072
+    // installed with `restart/5000` , on a degraded SCM (1061 busy, 1072
     // delete-pending) the stop request may be delayed or ignored, and the SCM
     // revives the process between our stop and the binary overwrite, re-locking
     // the exe ("Error opening file for writing"). A stopped service must STAY
@@ -223,13 +223,13 @@ fn remove_service_wait(name: &str) -> Result<(), String> {
 
     // Poll until the entry is gone (SCM says 1060 -> Absent) or ~30 s.
     // NOTE: while marked-for-delete the entry STILL queries successfully, so
-    // we keep polling. Best effort — see the doc comment above.
+    // we keep polling. Best effort , see the doc comment above.
     for _ in 0..60 {
         match win_service::query(name) {
             Ok(info) if info.state == win_service::ServiceState::Absent => return Ok(()),
             Ok(_) => std::thread::sleep(std::time::Duration::from_millis(500)),
             // Query failed (SCM busy, access denied): treat as gone enough to
-            // proceed — a failed query means no usable entry, same call the
+            // proceed , a failed query means no usable entry, same call the
             // old exit-code check made.
             Err(e) => {
                 eprintln!("[install_service] query during delete wait failed: {e}");
@@ -256,7 +256,7 @@ fn install_service() -> Result<(), String> {
     let bin_path = format!("\"{exe}\" service");
 
     // Stop + delete any existing service first (best-effort; see doc comment
-    // above — a 1072-marked-for-delete entry must NOT abort the install, the
+    // above , a 1072-marked-for-delete entry must NOT abort the install, the
     // retry loop below absorbs it).
     if let Err(e) = remove_service_wait(SERVICE_NAME) {
         eprintln!("[install_service] {e}");
@@ -265,7 +265,7 @@ fn install_service() -> Result<(), String> {
     // Create the service with a LONG retry window. DeleteService is async:
     // the old entry can stay marked-for-delete (1072) well past a fixed sleep,
     // especially when service-control handles linger. 1072/1073 are
-    // transient upgrade states — keep retrying; only fail on a definite error
+    // transient upgrade states , keep retrying; only fail on a definite error
     // (e.g. access denied 5, invalid param 87).
     const MAX_CREATE_ATTEMPTS: usize = 30; // ~30 s window
     const RETRY_DELAY_MS: u64 = 1000;
@@ -282,7 +282,7 @@ fn install_service() -> Result<(), String> {
             Ok(()) => break,
             Err(e) => {
                 // 1072 (marked-for-delete) and 1073 (already exists) are the
-                // ONLY transient upgrade states — the async delete is still
+                // ONLY transient upgrade states , the async delete is still
                 // settling. Any other code (5 access denied, 87 invalid
                 // param, ...) is a definite failure that retrying will never
                 // fix: fail fast with a clear error.
@@ -317,7 +317,7 @@ fn install_service() -> Result<(), String> {
 
     // Start the service (already-running 1056 tolerated inside start()).
     if let Err(e) = win_service::start(SERVICE_NAME) {
-        // Might already be running — check, exactly like the old
+        // Might already be running , check, exactly like the old
         // `sc start` + `sc query` fallback.
         match win_service::query(SERVICE_NAME) {
             Ok(info) if info.state == win_service::ServiceState::Running => {}
@@ -352,13 +352,13 @@ fn uninstall_service() -> Result<(), String> {
 /// This is the "Ponte Elevada" the user asked for: running
 ///   `micontrol_bridge install-update path\to\MiControl_setup.exe`
 /// (or the app's install-invocation) talks to the ALREADY-RUNNING SYSTEM
-/// service — no admin, no UAC — and the service launches the silent installer
+/// service , no admin, no UAC , and the service launches the silent installer
 /// which replaces the app + bridge, re-creates the service, and relaunches the
 /// app for the logged-on user.
 ///
 /// Returns the bridge's JSON reply (pretty-printed) on success.
 fn relay_install_update(installer_path: Option<String>) -> Result<String, String> {
-    // leak-check: audited — every exit path closes the handle explicitly (S67).
+    // leak-check: audited , every exit path closes the handle explicitly (S67).
     use std::ffi::OsStr;
     use std::os::windows::ffi::OsStrExt;
     use windows::core::PCWSTR;
@@ -509,7 +509,7 @@ fn relay_install_update(installer_path: Option<String>) -> Result<String, String
     Ok(serde_json::to_string_pretty(&v).unwrap_or(read_result))
 }
 
-/// Milliseconds since Unix epoch (small local helper — avoids importing chrono here).
+/// Milliseconds since Unix epoch (small local helper , avoids importing chrono here).
 fn now_unix_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -517,7 +517,7 @@ fn now_unix_ms() -> u64 {
         .unwrap_or(0)
 }
 
-/// S45-002: dev-driven auto-update — download a beta installer from `url`
+/// S45-002: dev-driven auto-update , download a beta installer from `url`
 /// (or the persisted beta feed) into `%TEMP%\MiControl\updates\`, then relay
 /// `install_update` to the SYSTEM bridge exactly like `auto-update`.
 ///
@@ -744,7 +744,7 @@ mod pipe_server {
     /// access to the named pipe.
     ///
     /// When the service runs as `NT AUTHORITY\SYSTEM`, pipes created without
-    /// explicit security inherit a DACL that only SYSTEM can access — the
+    /// explicit security inherit a DACL that only SYSTEM can access , the
     /// unprivileged MiControl app would then fail to open
     /// `\\.\pipe\micontrol_bridge` (ERROR_ACCESS_DENIED, error 5) and every
     /// elevated command would fall back to the scheduled task / UAC prompt at
@@ -759,7 +759,7 @@ mod pipe_server {
     /// works identically whether the process runs as the interactive user or
     /// as SYSTEM. Previous iterations used `BuildExplicitAccessWithNameW`
     /// (silently failed on non-English/restricted Windows) and then
-    /// `CreateWellKnownSid` + `SetEntriesInAclW` — which can return errors
+    /// `CreateWellKnownSid` + `SetEntriesInAclW` , which can return errors
     /// under SYSTEM and leave the pipe SYSTEM-only; SDDL parsing avoids all of
     /// that. The returned SECURITY_DESCRIPTOR is heap-allocated by Windows and
     /// intentionally leaked (must outlive the SECURITY_ATTRIBUTES usages).
@@ -809,9 +809,9 @@ mod pipe_server {
     /// handle across a thread boundary where ownership is 1:1 and unambiguous.
     ///
     /// SAFETY (both impls): a handle is an opaque kernel identifier, not memory.
-    /// The value is owned by exactly one thread at a time — the accept loop
+    /// The value is owned by exactly one thread at a time , the accept loop
     /// stops touching it after the handoff and an unbounded channel has a single
-    /// consumer per item — so no two threads ever use the same handle
+    /// consumer per item , so no two threads ever use the same handle
     /// concurrently.
     use micontrol_lib::util::win_handle::{OwnedEvent, OwnedHandle};
 
@@ -845,7 +845,7 @@ mod pipe_server {
         Connected,
         /// A client had ALREADY connected when `ConnectNamedPipe` ran, so the
         /// call failed with `ERROR_PIPE_CONNECTED` (535) *without queueing any
-        /// overlapped I/O*. The event is never signalled — but the pipe IS
+        /// overlapped I/O*. The event is never signalled , but the pipe IS
         /// connected and the client must be served.
         AlreadyConnected,
         /// `ConnectNamedPipe` (or the wait) failed hard; the instance is
@@ -868,7 +868,7 @@ mod pipe_server {
     /// be signalled and the accept loop parked forever: the service stayed
     /// RUNNING, the single listening instance stayed connected to a client
     /// nobody served, and every later open failed with `ERROR_PIPE_BUSY`
-    /// (0x800700E7) — the app then fell back to one elevated helper process per
+    /// (0x800700E7) , the app then fell back to one elevated helper process per
     /// hardware read. `bridge.log` stops right after such a client
     /// ("client connected" / "read 0 bytes").
     ///
@@ -885,7 +885,7 @@ mod pipe_server {
         let last_error = std::io::Error::last_os_error();
 
         if connect.is_ok() {
-            // Connected synchronously — there is no pending I/O to wait for.
+            // Connected synchronously , there is no pending I/O to wait for.
             return AcceptOutcome::Connected;
         }
 
@@ -914,7 +914,7 @@ mod pipe_server {
     /// used for its overlapped accept.
     ///
     /// Owns both HANDLEs: `Drop` closes them, so every `continue` in the accept
-    /// loop is leak-free (S67 RAII discipline — the loop used to close handles
+    /// loop is leak-free (S67 RAII discipline , the loop used to close handles
     /// by hand at four different exits). [`PipeInstance::into_handles`] releases
     /// them to the worker that serves the client.
     struct PipeInstance {
@@ -961,7 +961,7 @@ mod pipe_server {
                         "[micontrol_bridge] CreateEventW failed: {}",
                         std::io::Error::last_os_error()
                     );
-                    // `handle` (OwnedHandle) closes itself on drop — no manual
+                    // `handle` (OwnedHandle) closes itself on drop , no manual
                     // CloseHandle, no leak on this early return.
                     return None;
                 }
@@ -988,7 +988,7 @@ mod pipe_server {
             .chain(Some(0))
             .collect();
 
-        // S55 FIX 23b: fixed worker pool — see the long comment at the send
+        // S55 FIX 23b: fixed worker pool , see the long comment at the send
         // site below for why thread-per-client had to go (std Windows TLS
         // dtor AV on thread exit crashing the whole SYSTEM service).
         // 4 workers absorb realistic bursts (app serialized lock + pollers);
@@ -998,7 +998,7 @@ mod pipe_server {
         // worker pops the job; the accept loop never touches them again and
         // no other thread can see them (unbounded channel, single consumer
         // per item). The module-level SendHandle/SendEvent newtypes assert
-        // `Send` only — see their definition above.
+        // `Send` only , see their definition above.
 
         const PIPE_WORKERS: usize = 4;
         let (worker_tx, worker_rx) = std::sync::mpsc::channel::<(SendHandle, SendEvent)>();
@@ -1009,14 +1009,14 @@ mod pipe_server {
                 .name(format!("pipe-worker-{worker_id}"))
                 .spawn(move || loop {
                     // Park until the accept loop hands us a connected client.
-                    // The lock is held only for the pop — handle_client runs
+                    // The lock is held only for the pop , handle_client runs
                     // OUTSIDE the lock so workers serve in parallel.
                     let job = {
                         let guard = rx.lock().expect("worker rx mutex poisoned");
                         guard.recv()
                     };
                     let Ok((h, ev)) = job else {
-                        // Channel closed (sender dropped) — only happens at
+                        // Channel closed (sender dropped) , only happens at
                         // process teardown. Exit is fine here: the process is
                         // dying anyway.
                         break;
@@ -1027,7 +1027,7 @@ mod pipe_server {
                         // S55 FIX 24c: the pipe handle was created with
                         // FILE_FLAG_OVERLAPPED (needed for the async accept).
                         // handle_client's sync WriteFile(…, None) on an async
-                        // handle leaves the response in flight — disconnecting
+                        // handle leaves the response in flight , disconnecting
                         // immediately can discard it, and the client sees
                         // EOF/"No response". FlushFileBuffers blocks until
                         // all buffered data is delivered to the client.
@@ -1046,7 +1046,7 @@ mod pipe_server {
         // S32-005c FIX: this server used to serve ONE connection at a time in
         // this loop (create instance → connect → handle_client inline →
         // recreate). While a client was being served (even briefly, but
-        // especially when its request took time — HMAC verify, EC access,
+        // especially when its request took time , HMAC verify, EC access,
         // PowerShell helpers), the second instance did not exist, so a second
         // concurrent client got ERROR_PIPE_BUSY (0x800700E7). The app's
         // elevated calls serialize on one lock, but background pollers
@@ -1055,7 +1055,7 @@ mod pipe_server {
         // "All pipe instances are busy" fallbacks to schtasks in the app log.
         // FIX: the accept loop creates a fresh pipe instance, hands the
         // connected client to the fixed worker pool, and immediately recreates
-        // the listener — effectively unlimited concurrent clients.
+        // the listener , effectively unlimited concurrent clients.
         //
         // C-01: `last_accept_error` throttles accept-failure logging to one line
         // per distinct error code, so a stuck listener is visible in bridge.log
@@ -1063,7 +1063,7 @@ mod pipe_server {
         let mut last_accept_error: Option<u32> = None;
         while !shutdown.load(Ordering::SeqCst) {
             // The SECURITY_ATTRIBUTES only has to outlive each CreateNamedPipeW
-            // call — the kernel copies the descriptor into the pipe object — so
+            // call , the kernel copies the descriptor into the pipe object , so
             // it is built ONCE here. Building it inside the loop (as before)
             // leaked one heap SECURITY_DESCRIPTOR per accepted connection:
             // ConvertStringSecurityDescriptorToSecurityDescriptorW allocates
@@ -1119,7 +1119,7 @@ mod pipe_server {
             // was destroyed before handle_client could run, so the app saw
             // "No response from bridge service (timed out or empty)" and fell
             // back to the (broken) scheduled-task path. The wait is therefore
-            // INFINITE — a client connection is the only wake-up. That wait now
+            // INFINITE , a client connection is the only wake-up. That wait now
             // lives in `accept_client`, which also handles the
             // ERROR_PIPE_CONNECTED case where no wait must happen at all.
 
@@ -1133,7 +1133,7 @@ mod pipe_server {
             // The bug exists in rustc 1.95 AND 1.98.1 (PR #148799 changed the
             // storage model but the callback path is still unsafe here). With
             // thread-per-client, the service created/destroyed dozens of
-            // threads per minute — each exit a lottery ticket for the crash.
+            // threads per minute , each exit a lottery ticket for the crash.
             //
             // FIX: N long-lived worker threads (created ONCE, never exit) pull
             // client handles from a channel. Zero thread churn → the buggy
@@ -1142,7 +1142,7 @@ mod pipe_server {
             // in ms; the queue absorbs bursts).
             let job = (SendHandle(handle), SendEvent(event));
             if let Err(e) = worker_tx.send(job) {
-                // All workers gone (should never happen — they never exit).
+                // All workers gone (should never happen , they never exit).
                 // Serve inline as a last resort so the request is not lost.
                 eprintln!("[micontrol_bridge] worker pool dead ({e}); serving inline");
                 handle_client(handle);
@@ -1159,15 +1159,15 @@ mod pipe_server {
     /// S55 FIX 25b: service-side request log (ProgramData\MiControl\logs\
     /// bridge.log). eprintln is invisible for a windowed service, and without
     /// this there was NO way to see whether a client request even reached the
-    /// worker — the recurring "No response" loop was undiagnosable.
+    /// worker , the recurring "No response" loop was undiagnosable.
     ///
-    /// S64: size-based rotation (8 MiB x 7 since the 2026-11-07 logging fix) —
+    /// S64: size-based rotation (8 MiB x 7 since the 2026-11-07 logging fix) ,
     /// this file reached 18 MB in one release cycle with no cap.
     fn bridge_log(msg: &str) {
         let dir = std::path::Path::new("C:\\ProgramData\\MiControl\\logs");
         let path = dir.join("bridge.log");
         // `append_line` adds the RFC 3339 timestamp and writes the record in a
-        // single append — do not prepend a second (epoch) timestamp here.
+        // single append , do not prepend a second (epoch) timestamp here.
         if let Err(e) = micontrol_lib::util::log_rotation::append_line(
             &path,
             msg,
@@ -1203,7 +1203,7 @@ mod pipe_server {
         // connect-and-close. The first suppression attempt ("log on change,
         // reset by any real request") did not work: a real poll lands between
         // two probes every 15 s, so the flag was cleared constantly and
-        // bridge.log still collected 1 601 + 3 828 probe lines in 53 h — one
+        // bridge.log still collected 1 601 + 3 828 probe lines in 53 h , one
         // per 30 s. Suppression is now TIME-based and independent of traffic.
         static LAST_EMPTY_PROBE_LOG_MS: AtomicU64 = AtomicU64::new(0);
         static EMPTY_PROBES_SINCE_LOG: AtomicU64 = AtomicU64::new(0);
@@ -1213,7 +1213,7 @@ mod pipe_server {
         // (required by the async accept). Doing SYNCHRONOUS ReadFile/WriteFile
         // (overlapped=None) on an async handle is invalid: the call starts the
         // I/O and returns ERROR_IO_PENDING, which the old loop treated as an
-        // error and bailed out — the client then saw EOF / "No response from
+        // error and bailed out , the client then saw EOF / "No response from
         // bridge service (timed out or empty)" even though the service was
         // healthy. This is why the app kept falling back to the (missing)
         // scheduled task while raw probes (which happened to race differently)
@@ -1229,7 +1229,7 @@ mod pipe_server {
             Ok(ev) => ev,
             Err(_) => return,
         };
-        // S67: RAII — the event was closed manually at two of the three exits;
+        // S67: RAII , the event was closed manually at two of the three exits;
         // the `return` in the read loop (read 0 bytes) leaked it on every
         // client that disconnected without sending a request.
         let _io_event_guard = micontrol_lib::util::win_handle::OwnedEvent::new(io_event_raw);
@@ -1388,14 +1388,14 @@ mod pipe_server {
         // ── Dispatch ───────────────────────────────────────────────────────
         // S66-004: bound the dispatch wall-clock. One read_thermal_readings
         // dispatch blocked a worker for 652 s (2026-10-21 17:42) when the
-        // ESIF/ACPI WMI provider hung — the client had timed out long before,
+        // ESIF/ACPI WMI provider hung , the client had timed out long before,
         // and new requests piled up behind the stuck worker. A bounded wait
         // returns an error response to the client instead of blocking the
         // worker indefinitely. Healthy dispatches are single-digit ms, so
         // 30 s is a generous ceiling that only trips on genuine hangs.
         //
         // S68 FIX (TLS crash): the first version of this fix spawned a
-        // short-lived thread PER DISPATCH — and every thread exit runs the
+        // short-lived thread PER DISPATCH , and every thread exit runs the
         // buggy Rust std Windows TLS destructor path
         // (std::sys::thread_local::native::eager::destroy), which crashes
         // this SYSTEM service with 0xc0000005 (same class as S55 FIX 23b:
@@ -1427,7 +1427,7 @@ mod pipe_server {
             let rx = std::sync::Arc::new(std::sync::Mutex::new(rx));
             for id in 0..DISPATCH_POOL {
                 let rx = std::sync::Arc::clone(&rx);
-                // Long-lived dispatch threads — they NEVER exit, so the
+                // Long-lived dispatch threads , they NEVER exit, so the
                 // buggy TLS destructor path is never exercised (S55 23b).
                 let _ = std::thread::Builder::new()
                     .name(format!("bridge-dispatch-{id}"))
@@ -1452,7 +1452,7 @@ mod pipe_server {
             match reply_rx.recv_timeout(std::time::Duration::from_secs(DISPATCH_DEADLINE_SECS)) {
                 Ok(r) => r,
                 Err(_) => {
-                    // The dispatch thread is still running the hung call — it
+                    // The dispatch thread is still running the hung call , it
                     // will finish (or not) on its own; its reply is dropped when
                     // the channel sender goes out of scope. The dispatch pool
                     // being fixed-size bounds how many hung calls can stack.
@@ -1485,7 +1485,7 @@ mod pipe_server {
     /// Exit code 0 = DACL works; 1 = DACL broken (ACCESS_DENIED would hit the
     /// real app, exactly the v0.1.16 bug).
     pub fn self_test() -> i32 {
-        // leak-check: audited — every exit path closes the handle explicitly (S67).
+        // leak-check: audited , every exit path closes the handle explicitly (S67).
         use windows::Win32::Foundation::{GENERIC_READ, GENERIC_WRITE};
         use windows::Win32::Storage::FileSystem::{
             CreateFileW, ReadFile, WriteFile, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
@@ -1525,7 +1525,7 @@ mod pipe_server {
         // which is the case the service hits in production (a client that
         // connects between CreateNamedPipeW and ConnectNamedPipe). The accept
         // step therefore takes the ERROR_PIPE_CONNECTED path deterministically,
-        // so this self-test doubles as a field canary for C-01 — the deadlock
+        // so this self-test doubles as a field canary for C-01 , the deadlock
         // that parked the accept loop in production from 2026-11-02.
         let event = unsafe { CreateEventW(None, true, false, PCWSTR::null()) };
         let Ok(event) = event else {
@@ -1717,7 +1717,7 @@ mod pipe_server {
         }
 
         /// Server-side read on an overlapped instance handle. `None` means the
-        /// client is gone (`ERROR_BROKEN_PIPE` / `ERROR_PIPE_NOT_CONNECTED`) —
+        /// client is gone (`ERROR_BROKEN_PIPE` / `ERROR_PIPE_NOT_CONNECTED`) ,
         /// the condition `handle_client` maps to "read 0 bytes".
         fn server_read(handle: HANDLE, buf: &mut [u8]) -> Option<usize> {
             let event = OwnedEvent::new(
@@ -1761,7 +1761,7 @@ mod pipe_server {
                 }
             };
 
-            // OwnedEvent closes the event on drop — no manual CloseHandle.
+            // OwnedEvent closes the event on drop , no manual CloseHandle.
             result
         }
 
@@ -1790,7 +1790,7 @@ mod pipe_server {
             let name = unique_pipe_name("race");
             let instance = listening_instance(&name);
 
-            // Client first — this IS the race.
+            // Client first , this IS the race.
             let client = connect_client(&name);
 
             let outcome = accept_with_timeout(instance.handle.raw(), instance.event.raw());
@@ -1811,7 +1811,7 @@ mod pipe_server {
 
         /// Normal path: no client yet, so `ConnectNamedPipe` pends
         /// (ERROR_IO_PENDING) and the accept step must return exactly when the
-        /// client connects — never before.
+        /// client connects , never before.
         #[test]
         fn accept_returns_when_client_connects_after_connect_named_pipe() {
             let name = unique_pipe_name("normal");
@@ -1847,7 +1847,7 @@ mod pipe_server {
         }
 
         /// A client that connects and immediately disappears must not wedge the
-        /// accept step, and the loop must keep serving afterwards — the
+        /// accept step, and the loop must keep serving afterwards , the
         /// production signature was "client connected" / "read 0 bytes" right
         /// before bridge.log went silent for five days.
         #[test]
@@ -1872,7 +1872,7 @@ mod pipe_server {
                 );
             }
 
-            // Round 2: same pipe name, fresh instance — the loop can still
+            // Round 2: same pipe name, fresh instance , the loop can still
             // accept and serve a real client (the name is released on drop).
             let instance = listening_instance(&name);
             let client = connect_client(&name);
@@ -1924,12 +1924,12 @@ mod pipe_server {
 //   whenever it disappears unexpectedly.
 //
 // Relaunch is gated on TWO machine-wide markers in `%ProgramData%\MiControl`:
-//   - `watchdog_enabled`   — present AND `"1"` iff the user has autostart
+//   - `watchdog_enabled`   , present AND `"1"` iff the user has autostart
 //                            enabled (mirrored by the app at every startup and
 //                            toggled with it). This is the production arming
 //                            source: the file has existed since 2026-11-06
 //                            22:19 but the service ignored it until now.
-//   - `watchdog_user_quit` — sentinel written by the app on INTENTIONAL quit
+//   - `watchdog_user_quit` , sentinel written by the app on INTENTIONAL quit
 //                            (tray Quit, dev window close). Its presence keeps
 //                            the watchdog silent indefinitely; the app REMOVES
 //                            it on its own startup, re-arming the watchdog for
@@ -1955,7 +1955,7 @@ mod watchdog {
     use windows::Win32::System::RemoteDesktop::{WTSGetActiveConsoleSessionId, WTSQueryUserToken};
     use windows::Win32::System::Threading::{CreateProcessAsUserW, STARTUPINFOW};
 
-    /// Poll interval (ms) — 30 s. Crashes recurred in clusters every few
+    /// Poll interval (ms) , 30 s. Crashes recurred in clusters every few
     /// minutes; 30 s keeps worst-case downtime well under a minute while
     /// being cheap for a SYSTEM service.
     const POLL_MS: u64 = 30_000;
@@ -1969,13 +1969,13 @@ mod watchdog {
     /// crash/relaunch). The watchdog force-restarts such instances.
     ///
     /// The app's ticker is a dedicated OS thread with a 10 s period, so 45 s
-    /// is 4.5 missed ticks — no healthy process ever trips this.
+    /// is 4.5 missed ticks , no healthy process ever trips this.
     const HEARTBEAT_STALE_MS: u64 = 45_000;
     /// How long `ui_ok=0` must be observed before acting.
     ///
     /// The app reports `ui_ok=0` from the very first heartbeat after process
     /// start (the window does not exist yet), so acting on the first sample
-    /// would kill every launch. 60 s is two poll periods — the confirmation
+    /// would kill every launch. 60 s is two poll periods , the confirmation
     /// window the stale path has always used, now explicit and time-based.
     const UI_DEAD_GRACE_MS: u64 = 60_000;
     /// After a watchdog-initiated relaunch, ignore missing/stale heartbeats
@@ -2124,11 +2124,11 @@ mod watchdog {
     ///
     /// The sentinel is written by the app's tray Quit handler and REMOVED by
     /// the app's own startup (setup). While it exists, the watchdog must NOT
-    /// relaunch — "MiControl never stops unless the user quits it manually"
+    /// relaunch , "MiControl never stops unless the user quits it manually"
     /// means exactly that: a manual quit is armed forever, until the user
     /// starts the app again themselves.
     fn user_quit_pending() -> bool {
-        // Logging is done by `log_gate_transition` — one line per transition,
+        // Logging is done by `log_gate_transition` , one line per transition,
         // not one line every 30 s poll.
         marker_path(QUIT_MARKER).exists()
     }
@@ -2183,7 +2183,7 @@ mod watchdog {
 
     /// Returns the PID of a running `micontrol.exe`, if any.
     fn app_pid() -> Option<u32> {
-        // leak-check: audited — every exit path closes the handle explicitly (S67).
+        // leak-check: audited , every exit path closes the handle explicitly (S67).
         let target: Vec<u16> = "micontrol.exe".encode_utf16().collect();
         let Ok(snapshot) = (unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }) else {
             return None;
@@ -2227,8 +2227,8 @@ mod watchdog {
     /// `<epoch_ms>\n<pid>\n<ui_ok>\n`. All three fields are mandatory.
     ///
     /// Before 2026-11-07 `app_heartbeat_fresh()` read **only** line 1, so a
-    /// fresh timestamp with `ui_ok=0` — a process whose tokio runtime is
-    /// starved and whose UI cannot answer — looked perfectly healthy. The
+    /// fresh timestamp with `ui_ok=0` , a process whose tokio runtime is
+    /// starved and whose UI cannot answer , looked perfectly healthy. The
     /// 06-Nov starvation ran 2 h 46 min that way.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     struct Heartbeat {
@@ -2329,10 +2329,10 @@ mod watchdog {
     enum HeartbeatHealth {
         /// Fresh, same pid, `ui_ok=1`.
         Healthy,
-        /// Fresh, same pid, `ui_ok=0` — main window gone (WebView2 crash) or
+        /// Fresh, same pid, `ui_ok=0` , main window gone (WebView2 crash) or
         /// the async runtime is starved. Needs the grace period, then restart.
         UiNotReady { age_ms: u64 },
-        /// Fresh timestamp, but written by another process — typically the
+        /// Fresh timestamp, but written by another process , typically the
         /// previous instance right after a relaunch, before the new one has
         /// written its first heartbeat.
         ForeignPid { pid: u32 },
@@ -2450,7 +2450,7 @@ mod watchdog {
         }
     }
 
-    /// Why a poll decided to wait instead of acting — logged and asserted by
+    /// Why a poll decided to wait instead of acting , logged and asserted by
     /// the decision-matrix tests.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     enum WaitDetail {
@@ -2767,7 +2767,7 @@ mod watchdog {
     /// Force-terminate the running micontrol.exe instance(s). Returns true if
     /// at least one process was killed.
     fn kill_app() -> bool {
-        // leak-check: audited — every exit path closes the handle explicitly (S67).
+        // leak-check: audited , every exit path closes the handle explicitly (S67).
         use windows::Win32::System::Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE};
         let mut killed_any = false;
         while let Some(pid) = app_pid() {
@@ -2795,7 +2795,7 @@ mod watchdog {
     /// Locate `micontrol.exe`: Uninstall-registry first, then the default
     /// install path.
     fn find_app_exe() -> Option<std::path::PathBuf> {
-        // 1) Uninstall registry entries — DisplayIcon / InstallLocation.
+        // 1) Uninstall registry entries , DisplayIcon / InstallLocation.
         for root in [
             winreg::enums::HKEY_LOCAL_MACHINE,
             winreg::enums::HKEY_CURRENT_USER,
@@ -2828,7 +2828,7 @@ mod watchdog {
                                     }
                                 }
                                 if let Some(icon) = di {
-                                    // DisplayIcon may be "path,0" — strip index.
+                                    // DisplayIcon may be "path,0" , strip index.
                                     let icon = icon.split(',').next().unwrap_or(&icon);
                                     let p = std::path::PathBuf::from(icon);
                                     // Icon path is the exe itself in our installer.
@@ -2865,7 +2865,7 @@ mod watchdog {
     ///
     /// Deliberately a BIND probe, not a connect probe: connecting to the old
     /// listener creates an accepted-but-unaccepted connection that keeps the
-    /// port occupied (TIME_WAIT) *after* the listener exits — the probe would
+    /// port occupied (TIME_WAIT) *after* the listener exits , the probe would
     /// poison the very condition it is measuring. A bind leaves nothing behind
     /// when it fails, and exactly mirrors what the new process will do.
     fn mcp_port_is_free(port: u16) -> bool {
@@ -2981,10 +2981,10 @@ mod watchdog {
         // IMPORTANT: do NOT set STARTF_USESHOWWINDOW + SW_HIDE and do NOT pass
         // CREATE_NO_WINDOW. A Tauri GUI app must be created with the default
         // startup info and flags (same as launching from Explorer / Run key,
-        // which works — autostart uses Run key with `--minimized`). Forcing
+        // which works , autostart uses Run key with `--minimized`). Forcing
         // SW_HIDE/CREATE_NO_WINDOW from a SYSTEM service was observed to leave
         // the relaunched micontrol.exe in a half-initialized state (process +
-        // hidden window handle alive, but Tauri setup never completes — no log
+        // hidden window handle alive, but Tauri setup never completes , no log
         // output, no hotkeys registered, tray-only broken). The app hides its
         // own main window when `--minimized` is present (lib.rs setup).
         let mut si: STARTUPINFOW = unsafe { std::mem::zeroed() };
@@ -2997,9 +2997,9 @@ mod watchdog {
         // (the SYSTEM service's), so USERPROFILE / LOCALAPPDATA / APPDATA point
         // at C:\Windows\System32\config\systemprofile instead of the real user
         // profile. The relaunched app then cannot create its log file, its
-        // WebView2 user-data folder, or its SmartBrightness cache — it ends up
+        // WebView2 user-data folder, or its SmartBrightness cache , it ends up
         // as a half-initialized zombie (process + single-instance window +
-        // heartbeat ticker alive, but NO main window and NO tray popup — the
+        // heartbeat ticker alive, but NO main window and NO tray popup , the
         // exact 0.1.23-style crash regression after watchdog relaunch).
         let mut env_block: *mut core::ffi::c_void = std::ptr::null_mut();
         let env_ok = unsafe { CreateEnvironmentBlock(&mut env_block, token, false).is_ok() };
@@ -3013,7 +3013,7 @@ mod watchdog {
         // per MSDN, when lpEnvironment points at a Unicode block the
         // CREATE_UNICODE_ENVIRONMENT flag MUST be set in dwCreationFlags,
         // otherwise CreateProcessAsUserW fails with ERROR_INVALID_PARAMETER
-        // (0x80070057 — observed live after the env-block fix alone).
+        // (0x80070057 , observed live after the env-block fix alone).
         let mut flags = windows::Win32::System::Threading::PROCESS_CREATION_FLAGS(0);
         if env_ok && !env_block.is_null() {
             flags |= windows::Win32::System::Threading::CREATE_UNICODE_ENVIRONMENT;
@@ -3027,7 +3027,7 @@ mod watchdog {
                 None,
                 None,
                 false,
-                flags, // no CREATE_NO_WINDOW — normal GUI launch; +CREATE_UNICODE_ENVIRONMENT with user env block
+                flags, // no CREATE_NO_WINDOW , normal GUI launch; +CREATE_UNICODE_ENVIRONMENT with user env block
                 if env_ok && !env_block.is_null() {
                     Some(env_block as *const core::ffi::c_void)
                 } else {
@@ -3083,7 +3083,7 @@ mod watchdog {
         while !shutdown.load(Ordering::SeqCst) {
             // S55 FIX 18: the whole poll body runs inside catch_unwind. A
             // panic anywhere here (WTS token paths, registry reads, process
-            // enumeration — all unsafe Win32) previously unwound past the
+            // enumeration , all unsafe Win32) previously unwound past the
             // thread boundary and TERMINATED THE WHOLE SYSTEM SERVICE,
             // producing an endless crash/restart loop every ~45 s with the
             // pipe down between restarts (the "abas em Loading eterno" and
@@ -3110,7 +3110,7 @@ mod watchdog {
     /// One watchdog poll: observe everything, decide (pure), then act.
     ///
     /// S55 FIX 18: extracted so the watchdog loop can run it inside
-    /// catch_unwind — a panic here must skip the tick, not kill the service.
+    /// catch_unwind , a panic here must skip the tick, not kill the service.
     fn watchdog_poll(state: &mut WatchdogState) {
         let now_ms = epoch_ms();
         let quit_pending = user_quit_pending();
@@ -3518,7 +3518,7 @@ mod watchdog {
                 micontrol_lib::hw::crash_recovery::STARVATION_MARKER_TTL_MS + 1,
                 10,
             ));
-            // Falls back to the normal ui_ok grace — no immediate restart.
+            // Falls back to the normal ui_ok grace , no immediate restart.
             assert_eq!(
                 decide(&stale_marker, &mut state),
                 WatchdogAction::Wait {
@@ -3646,7 +3646,7 @@ mod watchdog {
         /// RECHECK-2: the probe line was supposed to be suppressed "until a
         /// real request arrives", but a real poll lands every 15 s between two
         /// 30 s probes, so the flag was cleared constantly: 5 429 lines in
-        /// 53 h (1 601 + 3 828) — one per 30 s. Time-based now.
+        /// 53 h (1 601 + 3 828) , one per 30 s. Time-based now.
         #[test]
         fn the_health_probe_line_is_windowed() {
             use crate::pipe_server::{should_log_empty_probe, EMPTY_PROBE_LOG_INTERVAL_MS};

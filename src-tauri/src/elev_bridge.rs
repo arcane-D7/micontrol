@@ -3,7 +3,7 @@
 //! Every privileged hardware operation is dispatched through here:
 //!   0. Try the autonomous `MiControlBridge` Windows service via named pipe
 //!      `\\.\pipe\micontrol_bridge` (installed at install time, runs as
-//!      `NT AUTHORITY\SYSTEM` — NO UAC prompt ever, even after reboot).
+//!      `NT AUTHORITY\SYSTEM` , NO UAC prompt ever, even after reboot).
 //!   1. If the service is not installed/running, fall back to the
 //!      `MiControlElevated` scheduled task: write a JSON command to
 //!      `%LOCALAPPDATA%\MiControl\elev_cmd_<request_id>.json`, trigger the task
@@ -20,7 +20,7 @@
 //! single `CreateFileW` on the pipe. When the bridge's accept loop deadlocked
 //! (C-01), the service stayed `RUNNING` while the pipe stayed permanently busy
 //! (`ERROR_PIPE_BUSY`), so the app concluded "not available" **597×** and fired
-//! **702** `install_bridge_service` calls — every one of them a no-op because
+//! **702** `install_bridge_service` calls , every one of them a no-op because
 //! the service was, in fact, running.
 //!
 //! The decision now uses [`util::win_service`] (`OpenServiceW` +
@@ -29,13 +29,13 @@
 //!
 //! | SCM state | pipe | action |
 //! |-----------|------|--------|
-//! | `Running` | (ignored) | [`BridgeAction::AlreadyRunning`] — never install |
+//! | `Running` | (ignored) | [`BridgeAction::AlreadyRunning`] , never install |
 //! | `Stopped` / pending | (ignored) | [`BridgeAction::StartService`] |
 //! | `Absent` | (ignored) | [`BridgeAction::Install`] |
 //! | unknown | reachable | [`BridgeAction::AlreadyRunning`] |
 //! | unknown | unreachable | [`BridgeAction::Install`] |
 //!
-//! The pipe is still probed — but as *data-path health*, not as an existence
+//! The pipe is still probed , but as *data-path health*, not as an existence
 //! check, and only when the SCM could not answer.
 //!
 //! # P8 (audit 2026-11-07): why background commands never prompt for UAC
@@ -83,8 +83,8 @@ static ELEV_REQUEST_LOCK: Mutex<()> = Mutex::const_new(());
 ///
 /// P1-3 (recheck 2026-11-11): a `wmi_ec_read` reported its 15 s poll timeout
 /// but only released the caller after **124 s**. The time was spent in the
-/// phases *before* the poll — two pipe attempts (15 s each), the stale-file
-/// sweep (10 s), the HMAC key (10 s) and the task heal (30 s) — each with its
+/// phases *before* the poll , two pipe attempts (15 s each), the stale-file
+/// sweep (10 s), the HMAC key (10 s) and the task heal (30 s) , each with its
 /// own budget, so the sum was 8× the declared limit and one of the eight pool
 /// threads was held for two minutes. The total is now bounded by
 /// [`timeout_for_cmd`] and this enum names the phase that was running when the
@@ -139,7 +139,7 @@ fn remaining(deadline: Instant) -> Duration {
 /// At most **half** the command budget, so the scheduled-task fallback always
 /// keeps the other half; never more than the 15 s pipe ceiling (the bridge
 /// answers in ~14 ms p50 / 29 ms p99, so 15 s is already ~1000× normal). Below
-/// 2 s of command budget the attempt is skipped outright — a sub-2 s window
+/// 2 s of command budget the attempt is skipped outright , a sub-2 s window
 /// would fail a healthy service that happens to be under load.
 ///
 /// Pure and unit-tested: this is the arithmetic whose absence let two attempts
@@ -159,8 +159,8 @@ fn pipe_attempt_budget(command_remaining: Duration, hard_remaining: Duration) ->
 /// UAC prompts from background elevated dispatch are one-shot by default:
 /// once the user cancels a consent dialog (or the elevated helper fails to
 /// launch), every subsequent elevated call in this process skips the prompt
-/// and returns an error instead. This prevents the MIOT-38 UAC storm — the
-/// `MCElev_heal.bat` consent popup firing every few seconds — when the
+/// and returns an error instead. This prevents the MIOT-38 UAC storm , the
+/// `MCElev_heal.bat` consent popup firing every few seconds , when the
 /// scheduled task is broken AND the bridge service is absent.
 static UAC_DECLINED: AtomicBool = AtomicBool::new(false);
 
@@ -210,19 +210,19 @@ pub struct BridgeProbe {
 /// What [`decide_bridge_action`] wants the caller to do next.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeAction {
-    /// Service is (or is believed to be) already running — do nothing.
+    /// Service is (or is believed to be) already running , do nothing.
     AlreadyRunning,
-    /// Service exists but is stopped — try `StartServiceW`, no install.
+    /// Service exists but is stopped , try `StartServiceW`, no install.
     StartService,
-    /// Service does not exist (or cannot be identified) — dispatch the
+    /// Service does not exist (or cannot be identified) , dispatch the
     /// elevated `ensure_bridge_service` installer.
     Install,
 }
 
 /// P1: decide what to do about the bridge service from its SCM state.
 ///
-/// Pure and total: every combination has a defined outcome. The key property —
-/// the one that fixes the 597-warning loop — is that a `Running` service is
+/// Pure and total: every combination has a defined outcome. The key property ,
+/// the one that fixes the 597-warning loop , is that a `Running` service is
 /// never re-installed, no matter how busy its pipe is.
 pub fn decide_bridge_action(probe: BridgeProbe) -> BridgeAction {
     match probe.service {
@@ -272,7 +272,7 @@ pub fn bridge_service_state() -> BridgeServiceState {
 /// This answers "can I talk to the bridge right now?", NOT "is the service
 /// installed?". P1 exists because those two questions used to be conflated.
 pub fn is_bridge_pipe_reachable() -> bool {
-    // leak-check: audited — every exit path closes the handle explicitly (S67).
+    // leak-check: audited , every exit path closes the handle explicitly (S67).
     #[cfg(windows)]
     {
         use std::os::windows::ffi::OsStrExt;
@@ -352,7 +352,7 @@ impl BridgeHealth {
     }
 }
 
-/// Probe both layers. The pipe is only touched when the service is running —
+/// Probe both layers. The pipe is only touched when the service is running ,
 /// there is nothing to talk to otherwise, and the probe costs a handle.
 pub fn bridge_health() -> BridgeHealth {
     match bridge_service_state() {
@@ -386,7 +386,7 @@ pub fn is_bridge_service_available() -> bool {
 ///   * `STOPPED` → try `StartServiceW` directly (cheap, usually permitted);
 ///     only if that is refused, dispatch the elevated helper.
 ///   * absent/unknown → dispatch `ensure_bridge_service` through the elevated
-///     path (scheduled task, already elevated — no UAC).
+///     path (scheduled task, already elevated , no UAC).
 ///
 /// Never shows a UAC prompt (see the P8 note in the module docs): a consent
 /// dialog at boot is exactly what the autonomous-bridge design prevents.
@@ -406,7 +406,7 @@ pub async fn ensure_bridge_service() -> Result<Value, String> {
         })),
         BridgeAction::StartService => {
             // `StartServiceW` + the bounded RUNNING wait sleep on the calling
-            // thread — run it on the fixed blocking pool so the async runtime
+            // thread , run it on the fixed blocking pool so the async runtime
             // is never stalled (S69: fixed pool, no thread churn).
             let start_result: Result<(), String> =
                 match crate::util::fixed_pool::run_blocking_timeout(Duration::from_secs(12), || {
@@ -458,7 +458,7 @@ pub async fn ensure_bridge_service() -> Result<Value, String> {
 /// Post-reboot self-heal for the `MiControlFace` auth service.
 ///
 /// The face service crashes ~60 min after boot (0xc0000005 in
-/// FrameServerClient.dll_unloaded) and — having no SCM failure actions — is
+/// FrameServerClient.dll_unloaded) and , having no SCM failure actions , is
 /// left STOPPED-1067 forever, breaking Face Unlock after every reboot.
 ///
 /// This walks the same launch-ordering ladder as `ensure_bridge_service`:
@@ -467,7 +467,7 @@ pub async fn ensure_bridge_service() -> Result<Value, String> {
 ///      face service is dead).
 ///   1. Otherwise fall back to the MiControlElevated scheduled task.
 ///
-/// Never prompts UAC — strictly, even when `MICONTROL_ELEV_ALLOW_UAC=1`, since
+/// Never prompts UAC , strictly, even when `MICONTROL_ELEV_ALLOW_UAC=1`, since
 /// this runs unattended at boot. Callers invoke this once at app startup and
 /// on the Face Unlock tab when `service_running` is false.
 pub async fn ensure_face_service() -> Result<Value, String> {
@@ -477,7 +477,7 @@ static NEXT_REQ: AtomicU64 = AtomicU64::new(1);
 
 /// Outcome of a task-path self-healing attempt.
 enum TaskHealResult {
-    /// Task already exists and points to the current exe — no action needed.
+    /// Task already exists and points to the current exe , no action needed.
     AlreadyCorrect,
     /// Task was missing or mis-pointed and has been re-registered successfully.
     Healed,
@@ -664,7 +664,7 @@ fn timeout_for_cmd(cmd: &str) -> Duration {
         // (Windows Update cache + Windows logs). It walks two trees, so it gets
         // the slow budget like any other multi-step elevated command.
         "clean_system_junk" | "set_sys_opt_tweak" => {
-            // S55 FIX 7: set_sys_opt_tweak can run heavy operations — OneDrive
+            // S55 FIX 7: set_sys_opt_tweak can run heavy operations , OneDrive
             // uninstall (PowerShell + OneDriveSetup wait), services sweep
             // (multiple sc stop), Appx removals. The default 15 s timeout
             // killed the pipe round-trip mid-operation: the UI showed an
@@ -674,7 +674,7 @@ fn timeout_for_cmd(cmd: &str) -> Duration {
             Duration::from_secs(ELEV_TIMEOUT_SLOW_SECS)
         }
         // SCM query + start is quick (~1-2 s), but `sc failure` may hit a
-        // busy SCM on cold boot — give it the medium timeout.
+        // busy SCM on cold boot , give it the medium timeout.
         "ensure_face_service" => Duration::from_secs(ELEV_TIMEOUT_MEDIUM_SECS),
         // `archive_event_log` shells out twice (`wevtutil epl` of a full
         // 20 MB channel, then `wevtutil cl`). Both are single-digit seconds on
@@ -740,7 +740,7 @@ pub fn parse_bool_flag(value: &str) -> bool {
 /// [`run_elevated`], but if no path succeeds it returns an error instead of
 /// popping the elevation consent dialog. Use this for non-critical reads and
 /// background work (thermal/temperature polling, boot-time policy writes) where
-/// a UAC prompt at boot would be a terrible user experience — the worst case is
+/// a UAC prompt at boot would be a terrible user experience , the worst case is
 /// a missing value.
 ///
 /// P8: the fallback can be enabled for a debugging session with
@@ -788,7 +788,7 @@ pub async fn run_elevated_bridge_only(cmd: &'static str, args: Value) -> Result<
 // The breaker tracks consecutive "no elevated path" failures. After
 // BREAKER_TRIP_THRESHOLD consecutive failures it short-circuits with the
 // cached error (no schtasks spawn, single log line) until
-// `note_elevated_recovery()` is called — either by a successful call or by the
+// `note_elevated_recovery()` is called , either by a successful call or by the
 // periodic `ensure_bridge_service` health check succeeding.
 const BREAKER_TRIP_THRESHOLD: u32 = 3;
 
@@ -819,7 +819,7 @@ fn note_elevated_failure() {
     }
 }
 
-/// Record an elevated-path success — closes the circuit.
+/// Record an elevated-path success , closes the circuit.
 fn note_elevated_success() {
     let was_broken = ELEVATED_BROKEN_STREAK.swap(0, std::sync::atomic::Ordering::Relaxed);
     if was_broken >= BREAKER_TRIP_THRESHOLD {
@@ -839,7 +839,7 @@ pub fn note_elevated_recovery() {
 // C-01 wedges the bridge's accept loop: the service is RUNNING, the pipe exists
 // but never answers. Without a cooldown every elevated command first spends its
 // whole 15 s pipe budget (twice, because of the S66-002 retry) before falling
-// back to the scheduled task — which is why the four boot-time commands in the
+// back to the scheduled task , which is why the four boot-time commands in the
 // audit timed out at 15 s/15 s/15 s/45 s instead of reaching the task path
 // immediately. After two consecutive pipe timeouts the pipe is skipped for
 // 60 s; a single successful round-trip resets the streak.
@@ -1045,7 +1045,7 @@ pub fn format_boot_summary(failures: &[BootFailure], successes: u32) -> String {
 /// Spawn the one-time boot summary (90 s after startup).
 ///
 /// Called once from `lib.rs` setup. If the app is a short-lived dev run the task
-/// dies with the runtime — acceptable: the per-command WARNs are already in the
+/// dies with the runtime , acceptable: the per-command WARNs are already in the
 /// log.
 pub fn spawn_boot_summary() {
     if background_uac_fallback_enabled() {
@@ -1086,7 +1086,7 @@ pub fn spawn_boot_summary() {
 /// P1-3: the whole dispatch is bounded by [`timeout_for_cmd`]. Before this, the
 /// per-phase budgets added up (2 × 15 s pipe + 10 s sweep + 10 s signing +
 /// 30 s heal + 15 s poll) and a single `wmi_ec_read` held its caller for
-/// 124 s — 8× the declared limit — while occupying one of the eight pool
+/// 124 s , 8× the declared limit , while occupying one of the eight pool
 /// threads. The deadline is now the contract, and the phase that was running
 /// when it expired is named in the error.
 async fn run_elevated_impl(
@@ -1128,7 +1128,7 @@ async fn run_elevated_impl(
             let elapsed = started.elapsed();
             // A timeout that fires late is not the same as one honoured at the
             // declared limit: the runtime can be blocked (battery WMI stalls)
-            // and the timer only gets polled afterwards — 15 s budget, 29.6 s
+            // and the timer only gets polled afterwards , 15 s budget, 29.6 s
             // in phase 'startup', 34.3 s of wall clock. Say which one happened.
             let overrun = elapsed.saturating_sub(total_budget).as_millis();
             let (log_line, reason) = if overrun > 500 {
@@ -1178,7 +1178,7 @@ async fn run_elevated_impl(
     note_boot_outcome(cmd, elapsed, &result);
 
     if let Err(reason) = &result {
-        // P8: one actionable line per command per 5 min — command, elapsed,
+        // P8: one actionable line per command per 5 min , command, elapsed,
         // reason and policy. Callers may log their own context too; this is the
         // canonical line for triage.
         log_rate_limited(true, cmd, |_| {
@@ -1268,7 +1268,7 @@ async fn run_elevated_inner(
     }
 
     // ── Preferred path: autonomous MiControlBridge service pipe ─────────────
-    // The service runs as SYSTEM since installation — no UAC prompt ever.
+    // The service runs as SYSTEM since installation , no UAC prompt ever.
     //
     // P8: honour the pipe-health cooldown. When the service answers but its
     // pipe is wedged (C-01), attempting it costs the full 15 s budget per try.
@@ -1276,7 +1276,7 @@ async fn run_elevated_inner(
     // command reaches the scheduled task immediately.
     let mut pipe_was_skipped = false;
     if pipe_attempt_allowed() {
-        // P1-3: half the command budget (max 15 s) — the bridge answers in
+        // P1-3: half the command budget (max 15 s) , the bridge answers in
         // ~14 ms p50 / 29 ms p99, so this is ~250× the normal latency while
         // still leaving the scheduled-task path half the budget to work with.
         match pipe_attempt_budget(
@@ -1312,7 +1312,7 @@ async fn run_elevated_inner(
     // The bridge answers routine polls in ~14 ms average (47k ok responses
     // over 4 days), yet transient pipe hiccups (ERROR_PIPE_BUSY, a busy
     // worker, a slow HMAC read) dropped ~90-150 calls/hour into the
-    // scheduled-task path — each one spawning a full helper process that
+    // scheduled-task path , each one spawning a full helper process that
     // used to crash at exit (S66-001) and still costs a process spawn +
     // WER report. A single short retry absorbs the transient failures
     // without measurably delaying the genuine-failure fallback.
@@ -1361,7 +1361,7 @@ async fn run_elevated_inner(
         // The first attempt tripped the cooldown mid-call; do not retry.
         pipe_was_skipped = true;
     }
-    // Service pipe unavailable after retry — fall through to the scheduled task.
+    // Service pipe unavailable after retry , fall through to the scheduled task.
     if pipe_was_skipped {
         log::debug!(
             target: "elev_bridge",
@@ -1478,22 +1478,22 @@ async fn run_elevated_inner(
     }
 
     let dir = crate::elevated::elev_dir();
-    // S26-006: run on a blocking thread — cleanup_stale_elev_files() uses
+    // S26-006: run on a blocking thread , cleanup_stale_elev_files() uses
     // std::fs::read_dir. S69: FIXED pool (no tokio blocking-pool churn).
     //
     // STAB-ROUND-1 F-05: this sweep is housekeeping and must NOT gate the
     // command. It used to `?` on the timeout, so a saturated pool aborted the
     // request before it was even written (production: `wmi_ec_read_adapter_power`
     // failed after 30.8 s because the cleanup had exhausted its 10 s budget).
-    // A stale file cannot collide with this request — the name carries a fresh
-    // request id — so a failed sweep is a warning, not a failure.
+    // A stale file cannot collide with this request , the name carries a fresh
+    // request id , so a failed sweep is a warning, not a failure.
     let dir_clone = dir.clone();
     set_phase(ElevPhase::Sweep);
     // P1-3: housekeeping must not eat the command's last milliseconds.
     //
     // It also must not run on every dispatch: the sweep is a `read_dir` over
     // `%LOCALAPPDATA%\MiControl` and, when the filesystem is slow, it takes
-    // seconds. Observed 09:35:25: 16 128 ms stuck in 'stale-file sweep' — the
+    // seconds. Observed 09:35:25: 16 128 ms stuck in 'stale-file sweep' , the
     // housekeeping consumed the whole budget of a dispatch that never left.
     // Stale files are 120 s old by definition, so once per 5 min is plenty.
     let sweep = if remaining(hard_deadline) < Duration::from_millis(500) {
@@ -1543,7 +1543,7 @@ async fn run_elevated_inner(
     let _ = tokio::fs::remove_file(&result_path).await;
 
     // Write the command payload atomically: write to a temp file, then rename.
-    // This eliminates the TOCTOU race — the elevated helper never sees a
+    // This eliminates the TOCTOU race , the elevated helper never sees a
     // partially-written file.
     let tmp_path = dir.join(format!("elev_cmd_{request_id}.tmp"));
     tokio::fs::write(&tmp_path, payload.to_string())
@@ -1570,7 +1570,7 @@ async fn run_elevated_inner(
     // elevated call behind a single slot: while the thermal poll (which runs
     // every ~15 s) holds the lock, a set_performance_mode invoke would starve
     // indefinitely. The lock only needs to guard the write+dispatch critical
-    // section above — the request_id is unique, so concurrent poll loops are
+    // section above , the request_id is unique, so concurrent poll loops are
     // safe.
     drop(_guard);
 
@@ -1647,7 +1647,7 @@ async fn run_elevated_inner(
             // commands only: background commands already returned above).
             launch_uac_fallback(&request_id, &cmd_path).await?;
         }
-        // S51: pipe + task both failed without UAC — the infrastructure is
+        // S51: pipe + task both failed without UAC , the infrastructure is
         // degraded this session. Count it so later no-prompt calls fail fast
         // instead of repeating the whole spawn/heal chain. A healthy-service
         // skip does NOT count: the pipe is fine, only this command lost.
@@ -1710,7 +1710,7 @@ async fn run_elevated_inner(
                 if !allow_uac {
                     let _ = tokio::fs::remove_file(&cmd_path).await;
                     // P8: name the command, the real elapsed time and the
-                    // policy that suppressed the fallback — this line is what
+                    // policy that suppressed the fallback , this line is what
                     // makes the failure actionable instead of silent.
                     log::warn!(
                         target: "elev_bridge",
@@ -1870,7 +1870,7 @@ async fn run_via_service_pipe(
     });
 
     // Sign the payload (same shared key as the scheduled-task bridge).
-    // S69: run on the FIXED pool — `tokio::task::spawn_blocking` pool threads
+    // S69: run on the FIXED pool , `tokio::task::spawn_blocking` pool threads
     // expire after ~10 s idle and churn (each new thread initializes COM and
     // the TLS teardown retains handles: the residual ~15 handles/min leak).
     let key = crate::util::fixed_pool::run_blocking_timeout(
@@ -1882,7 +1882,7 @@ async fn run_via_service_pipe(
     .map_err(|e| ServicePipeError::Transport(format!("Cannot obtain HMAC key: {e}")))?;
     auth::sign_payload(&mut payload, &key);
 
-    // Open the pipe (blocking — do it on a blocking thread). Bound the whole
+    // Open the pipe (blocking , do it on a blocking thread). Bound the whole
     // round-trip with a timeout so a wedged bridge service can never hold the
     // serialized ELEV_REQUEST_LOCK forever (a hung pipe previously stalled
     // every subsequent elevated command and froze the UI).
@@ -1897,7 +1897,7 @@ async fn run_via_service_pipe(
     .map_err(|_| {
         ServicePipeError::Transport({
             // MIOT-38: this silent failure previously hid WHY the app fell back
-            // to the scheduled-task/UAC path — log it so the root cause is
+            // to the scheduled-task/UAC path , log it so the root cause is
             // visible in tauri-app.log.
             // P8: rate-limited (P1 storm: 4.298 identical lines in 49 h) and
             // counted by the pipe-health cooldown.
@@ -1941,7 +1941,7 @@ async fn run_via_service_pipe(
     };
 
     // Parse + verify response.
-    // S68: these error paths were SILENT — the app fell back to the scheduled
+    // S68: these error paths were SILENT , the app fell back to the scheduled
     // task (spawning a helper process per poll) with no log line explaining
     // why the healthy pipe was skipped. Every failure now logs its reason.
     let mut v: Value = serde_json::from_str(&content).map_err(|e| {
@@ -2001,7 +2001,7 @@ fn pipe_request(body: &str) -> Result<String, String> {
     use windows::Win32::System::IO::{CancelIoEx, GetOverlappedResult};
 
     // S55 FIX 25c: was 8s. `ensure_ecram_service` legitimately takes ~10.4s
-    // (pipe probe + DriverStore check + service restart retries — measured in
+    // (pipe probe + DriverStore check + service restart retries , measured in
     // bridge.log), which exceeded the old per-op wait: the app cancelled the
     // read, logged "No response from bridge service" and fell back to the
     // missing scheduled task every ~2.5 min, even though the service answered
@@ -2019,7 +2019,7 @@ fn pipe_request(body: &str) -> Result<String, String> {
     // S55 FIX 22: ERROR_FILE_NOT_FOUND (0x2) is equally transient. The
     // accept loop hands a connected instance to a client thread and then
     // recreates the listener; in that sub-millisecond window NO instance
-    // exists and CreateFileW returns 0x2. Retrying is correct — the next
+    // exists and CreateFileW returns 0x2. Retrying is correct , the next
     // listener appears immediately. Without this, the first elevated call
     // after boot periodically fell back to the (missing) scheduled task.
     const PIPE_BUSY_RETRIES: u32 = 20;
@@ -2070,12 +2070,12 @@ fn pipe_request(body: &str) -> Result<String, String> {
     // S67: RAII for the pipe handle as well. Before this, every early return
     // below (`write_result.map_err(..)?` and the read loop's break paths that
     // bail through errors) skipped the two manual CloseHandle calls at the end,
-    // leaking 2 kernel handles per failed elevated round-trip — the audited
+    // leaking 2 kernel handles per failed elevated round-trip , the audited
     // ~11 handles/min that reached 188,715 handles / 2.5 GB commit in 218 h.
     let _pipe_guard = crate::util::win_handle::OwnedHandle::new(handle);
 
     // Event used for both the write and read overlapped waits.
-    // S67: RAII — the event is closed on EVERY exit path (including the
+    // S67: RAII , the event is closed on EVERY exit path (including the
     // `write_result.map_err(...)?` below, which previously leaked it).
     let _event_guard = crate::util::win_handle::OwnedEvent::new(
         unsafe { CreateEventW(None, true, false, PCWSTR::null()) }
@@ -2124,7 +2124,7 @@ fn pipe_request(body: &str) -> Result<String, String> {
                 if GetOverlappedResult(handle, &write_ov, &mut transferred, false).is_err() {
                     write_result = Err(windows::core::Error::from_win32());
                 }
-                // transferred bytes are not needed — a successful write of the
+                // transferred bytes are not needed , a successful write of the
                 // full request body is implied by GetOverlappedResult OK.
             }
         }
@@ -2156,7 +2156,7 @@ fn pipe_request(body: &str) -> Result<String, String> {
                 if code != 997
                 /* ERROR_IO_PENDING */
                 {
-                    break; // EOF or real error — stop reading.
+                    break; // EOF or real error , stop reading.
                 }
                 // Pending: wait with timeout, then collect the result.
                 let wait = WaitForSingleObject(event, PIPE_OP_TIMEOUT_MS);
@@ -2185,7 +2185,7 @@ fn pipe_request(body: &str) -> Result<String, String> {
     }
 
     // S67: the pipe handle and overlapped event are owned by `_pipe_guard` /
-    // `_event_guard` and closed on drop — including every early return above.
+    // `_event_guard` and closed on drop , including every early return above.
     // Manual CloseHandle calls were removed (they double-closed on the happy
     // path, and leaked on every error path).
 
@@ -2237,11 +2237,11 @@ async fn launch_uac_fallback(request_id: &str, cmd_path: &std::path::Path) -> Re
 /// must still poll for `elev_result.json`.
 ///
 /// MIOT-38: this is the ONLY remaining UAC prompt in the elevated chain. It
-/// is gated by [`UAC_DECLINED`] — once the user dismisses the dialog, every
+/// is gated by [`UAC_DECLINED`] , once the user dismisses the dialog, every
 /// later call in this process skips the prompt (no more prompt storms).
 #[cfg(windows)]
 fn launch_elevated_via_uac(request_id: &str) -> Result<(), String> {
-    // Session memory: the user already declined a UAC prompt — do NOT ask
+    // Session memory: the user already declined a UAC prompt , do NOT ask
     // again (this is what turned into the MCElev_heal.bat prompt storm).
     if UAC_DECLINED.load(Ordering::SeqCst) {
         return Err(
@@ -2277,13 +2277,13 @@ fn launch_elevated_via_uac(request_id: &str) -> Result<(), String> {
             lpVerb: PCWSTR(verb.as_ptr()),
             lpFile: PCWSTR(file.as_ptr()),
             lpParameters: PCWSTR(params.as_ptr()),
-            nShow: 0, // SW_HIDE — no visible window
+            nShow: 0, // SW_HIDE , no visible window
             ..std::mem::zeroed()
         };
 
         // SAFETY: ShellExecuteExW with SEE_MASK_NOCLOSEPROCESS launches the executable and returns a process handle. The verb ("runas"), file, and parameters are all valid null-terminated wide strings. hProcess is checked for validity before WaitForSingleObject/CloseHandle. zeroed() is safe for the remaining fields as cbSize is explicitly set and Windows ignores unspecified fields.
         if let Err(e) = ShellExecuteExW(&mut info) {
-            // ERROR_CANCELLED (0x800704C7) — the user closed/dismissed the
+            // ERROR_CANCELLED (0x800704C7) , the user closed/dismissed the
             // UAC consent dialog. Remember it and NEVER re-prompt in this
             // session (MIOT-38 prompt storm). NOTE: HRESULT is i32, so the
             // high bit makes this negative (−2147023673).
@@ -2354,7 +2354,7 @@ pub fn relaunch_self_as_admin() -> Result<(), String> {
 #[cfg(windows)]
 fn is_admin() -> bool {
     use windows::Win32::UI::Shell::IsUserAnAdmin;
-    // SAFETY: IsUserAnAdmin() is a simple Win32 check with no safety invariants — it always succeeds and returns a BOOL.
+    // SAFETY: IsUserAnAdmin() is a simple Win32 check with no safety invariants , it always succeeds and returns a BOOL.
     unsafe { IsUserAnAdmin().as_bool() }
 }
 
@@ -2460,7 +2460,7 @@ fn cleanup_stale_elev_files(dir: &std::path::Path) {
 /// `cargo tauri dev`), re-register it with the correct path.
 ///
 /// Tries non-elevated `schtasks` only. If that fails (Access Denied on a
-/// standard user session) it does NOT elevate — the scheduled task is merely
+/// standard user session) it does NOT elevate , the scheduled task is merely
 /// a fallback behind the MiControlBridge SYSTEM service (the primary
 /// elevated path, installed post-install, never prompts). MIOT-38: elevating
 /// here (ShellExecuteExW "runas" → MCElev_heal.bat) is what produced the
@@ -2923,7 +2923,7 @@ mod tests {
     #[test]
     fn a_failed_stale_file_sweep_is_a_warning_not_an_abort() {
         // STAB-ROUND-1 F-05: the sweep is housekeeping. If it times out on a
-        // saturated pool the command must still be dispatched — the old `?`
+        // saturated pool the command must still be dispatched , the old `?`
         // killed `wmi_ec_read_adapter_power` after 30.8 s before writing the
         // request file.
         assert!(sweep_warning(Ok(())).is_none());
@@ -2959,7 +2959,7 @@ mod tests {
 
     // ── P1-3: the total budget is the contract ─────────────────────────────
 
-    /// The declared limit for a routine command is 15 s — the number the
+    /// The declared limit for a routine command is 15 s , the number the
     /// recheck compared against the observed 124 s.
     #[test]
     fn routine_commands_declare_a_fifteen_second_budget() {
@@ -2991,7 +2991,7 @@ mod tests {
             assert_eq!(ElevPhase::from_code(phase as u8), phase);
             assert!(!phase.describe().is_empty());
         }
-        // An unknown code must not panic — it degrades to "startup".
+        // An unknown code must not panic , it degrades to "startup".
         assert_eq!(ElevPhase::from_code(200), ElevPhase::Start);
     }
 

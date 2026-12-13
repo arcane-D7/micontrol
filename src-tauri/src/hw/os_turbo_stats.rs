@@ -42,7 +42,7 @@ pub const MIN_EFFECT_SIZE: f64 = 0.2;
 /// boundary so in-memory arithmetic stays full precision.
 pub const SERIALIZED_DECIMALS: u32 = 4;
 
-/// Coarse workload class. Only samples of the same class are comparable —
+/// Coarse workload class. Only samples of the same class are comparable ,
 /// comparing an idle window against a gaming window would attribute the
 /// workload change to OS Turbo.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -123,7 +123,7 @@ pub struct MetricSample {
 
 impl MetricSample {
     /// Returns `None` when the value is non-finite or outside the metric's
-    /// plausible range — invalid data must never enter a window.
+    /// plausible range , invalid data must never enter a window.
     pub fn validated(workload: WorkloadClass, metric: MetricKind, value: f64) -> Option<Self> {
         if !value.is_finite() {
             return None;
@@ -207,7 +207,7 @@ impl Welford {
     }
 
     /// Sample standard deviation (`n - 1` denominator). Returns `None` when
-    /// fewer than two samples exist — a single sample has no spread.
+    /// fewer than two samples exist , a single sample has no spread.
     pub fn sample_sd(&self) -> Option<f64> {
         if self.count < 2 {
             return None;

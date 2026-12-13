@@ -2,7 +2,7 @@
  * Formatação da tab Overview.
  *
  * Regras da casa herdadas da tab Bateria (`src/lib/format.ts`): `null`/`0`
- * nunca produzem um número falso — devolvem `—`. A diferença é o locale: o
+ * nunca produzem um número falso , devolvem `,`. A diferença é o locale: o
  * resumo é a única superfície que mostra CPU, RAM, disco e rede juntos, e um
  * disco "952.9 GB" ao lado de uma bateria "17,37 V" lia-se como dois idiomas.
  * Tudo aqui usa o locale activo; o espaço antes da unidade é não separável para
@@ -30,7 +30,7 @@ function formatter(digits: number): Intl.NumberFormat {
   }
 }
 
-/** `1234.5` → `1 234,5` (locale activo). `null`/`NaN` → `—`. */
+/** `1234.5` → `1 234,5` (locale activo). `null`/`NaN` → `,`. */
 export function fmtNumber(value: number | null | undefined, digits = 0): string {
   if (value == null || !Number.isFinite(value)) return EMPTY;
   return formatter(digits).format(value);
@@ -42,7 +42,7 @@ export function fmtUnit(value: number | null | undefined, unit: string, digits =
   return `${formatter(digits).format(value)}${NBSP}${unit}`;
 }
 
-/** Texto já formatado pelo backend, ou `—`. */
+/** Texto já formatado pelo backend, ou `,`. */
 export function fmtText(value: string | null | undefined): string {
   const trimmed = value?.trim();
   return trimmed ? trimmed : EMPTY;
@@ -52,7 +52,7 @@ export function fmtText(value: string | null | undefined): string {
  * Segundos → `3 d 4 h` / `4 h 12 min` / `<1 min`.
  *
  * As abreviaturas (`d`, `h`, `min`) são as mesmas nos quatro locales da app,
- * por isso não passam pelo i18n — traduzir "d" só criaria divergência.
+ * por isso não passam pelo i18n , traduzir "d" só criaria divergência.
  */
 export function fmtUptime(totalSecs: number | null | undefined): string {
   if (totalSecs == null || !Number.isFinite(totalSecs) || totalSecs < 0) return EMPTY;
@@ -84,7 +84,7 @@ export function fmtIsoDate(iso: string | null | undefined): string {
   }
 }
 
-/** `3120` × `2080` → `3120 × 2080`. `0` (não lido) → `—`.
+/** `3120` × `2080` → `3120 × 2080`. `0` (não lido) → `,`.
  *
  *  Sem separador de milhares de propósito: uma resolução não é uma quantidade
  *  ("3,120" lê-se como três vírgula doze). */

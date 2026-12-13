@@ -106,12 +106,12 @@ export function useHardware() {
   const [performanceMode, setPerformanceModeState] = useState<PerformanceMode>('balance');
   const [lastPerfResult, setLastPerfResult] = useState<PerformanceResult | null>(null);
   // True while a set_performance_mode round-trip is in flight (async
-  // confirmation). Drives the "applying" UI state — replaces the old
+  // confirmation). Drives the "applying" UI state , replaces the old
   // setTimeout-based mode switching.
   const [perfApplying, setPerfApplying] = useState(false);
   // Perf-mode writes can take seconds (elevated bridge round-trip). Until the
   // confirmed result arrives (plus a small grace), the slow poll must NOT
-  // overwrite the optimistic state — otherwise the UI "jumps" back to the old
+  // overwrite the optimistic state , otherwise the UI "jumps" back to the old
   // mode mid-transition (async fix, no physical timer).
   const perfWriteDirtyUntil = useRef<number>(0);
   const [chargingThreshold, setChargingThresholdState] = useState<number>(80);
@@ -175,11 +175,11 @@ export function useHardware() {
   }
 
   // ── Tiered polling (S11-002) ─────────────────────────────────────────────
-  // Fast tier: 2 s — CPU usage, GPU usage, RAM (get_system_info) + fan speed,
+  // Fast tier: 2 s , CPU usage, GPU usage, RAM (get_system_info) + fan speed,
   // CPU temp, GPU temp, audio. get_system_info is polled on its OWN leg so a
   // slow/hung get_fan_info can never freeze the overview CPU/GPU values.
-  // Slow tier: 15 s — battery, display, touchpad
-  // Poll-once: system info — fetched on mount only
+  // Slow tier: 15 s , battery, display, touchpad
+  // Poll-once: system info , fetched on mount only
 
   const FAST_POLL_INTERVAL = 2000;
   const SLOW_POLL_INTERVAL = 15000;
@@ -217,7 +217,7 @@ export function useHardware() {
     [safe],
   );
 
-  // System leg (CPU/GPU/RAM) — polled alone so a hung get_fan_info cannot
+  // System leg (CPU/GPU/RAM) , polled alone so a hung get_fan_info cannot
   // freeze the overview. This is the hottest, cheapest query (PDH caches).
   const fastPollSystem = useCallback(async () => {
     // Stall watchdog: a previous leg may have hung with no timeout (abandoned
@@ -367,7 +367,7 @@ export function useHardware() {
             chargeThreshold,
           ] = await Promise.all([
             // Bounded fan leg at boot too, through the same guard: get_fan_info
-            // can hang when WMI is wedged — never let it pin
+            // can hang when WMI is wedged , never let it pin
             // initialLoadInFlightRef forever (which would block ALL later polls
             // → frozen overview), and never stack a second boot read on it.
             pollFan('init:get_fan_info'),
@@ -401,7 +401,7 @@ export function useHardware() {
             if (profile) {
               setHardwareProfile(profile);
             } else {
-              // Profile not cached — trigger discovery automatically
+              // Profile not cached , trigger discovery automatically
               try {
                 const discovered = await invoke<HardwareProfile>('run_hardware_discovery');
                 setHardwareProfile(discovered);
@@ -482,7 +482,7 @@ export function useHardware() {
   const setPerformanceMode = useCallback(async (mode: PerformanceMode) => {
     const snap = performanceModeRef.current;
     // Optimistic UI + guard: polls must not clobber the selection during the
-    // elevated round-trip (which can take seconds). No physical timer — the
+    // elevated round-trip (which can take seconds). No physical timer , the
     // confirmed `result.mode` from the backend decides the final state.
     perfWriteDirtyUntil.current = Date.now() + 8000;
     setPerfApplying(true);
@@ -490,7 +490,7 @@ export function useHardware() {
     try {
       const result = await invoke<PerformanceResult>('set_performance_mode', { mode });
       setLastPerfResult(result);
-      // Apply the CONFIRMED mode (source of truth from the bridge) — this is
+      // Apply the CONFIRMED mode (source of truth from the bridge) , this is
       // the async confirmation that ends the transition.
       setPerformanceModeState(result.mode);
       perfWriteDirtyUntil.current = Date.now() + 1500; // grace after settle
@@ -595,7 +595,7 @@ export function useHardware() {
   /**
    * Apply a fan mode and return what actually happened.
    *
-   * The optimistic update only touches `mode` and the *requested* percentage —
+   * The optimistic update only touches `mode` and the *requested* percentage ,
    * measured RPM/percentage stay untouched, because they are readback values
    * and only the next poll can change them.
    */
@@ -614,7 +614,7 @@ export function useHardware() {
       try {
         // Tauri v2 converts snake_case Rust parameters to camelCase JS keys.
         // The command declares `speed_percent: u8`, so the payload key MUST be
-        // `speedPercent` — `speed_percent` is silently unmatched and the whole
+        // `speedPercent` , `speed_percent` is silently unmatched and the whole
         // call fails with "missing required key speedPercent" (dogfood: every
         // fan mode/fixed-speed change failed this way). Pinned by
         // useHardware.setFanMode tests.
@@ -825,7 +825,7 @@ export function useHardware() {
     }
   }, []);
 
-  // Update status is NOT polled — fetched once on mount + manually
+  // Update status is NOT polled , fetched once on mount + manually
   const refreshUpdateStatus = useCallback(async () => {
     setLoadingUpdate(true);
     try {
@@ -835,11 +835,11 @@ export function useHardware() {
         new Promise<void>((resolve) => setTimeout(resolve, 2000)),
       ]);
       setUpdateStatus(status);
-      // Do NOT clear a hardware error here — this auto-runs on mount and
+      // Do NOT clear a hardware error here , this auto-runs on mount and
       // would erase a real hardware failure surfaced by the initial load.
       // Errors are cleared by an all-success initial load or clearError().
     } catch (e) {
-      // non-fatal — update panel shows fallback
+      // non-fatal , update panel shows fallback
       console.warn('get_update_status error:', e);
       setError(getUserFriendlyMessage(parseErrorResponse(e), translate));
     } finally {
@@ -851,12 +851,12 @@ export function useHardware() {
     void refreshUpdateStatus();
   }, [refreshUpdateStatus]);
 
-  // Hardware profile — fetched once at mount; re-fetched after a discovery run
+  // Hardware profile , fetched once at mount; re-fetched after a discovery run
   const refreshHardwareProfile = useCallback(async () => {
     try {
       const profile = await invoke<HardwareProfile | null>('get_hardware_profile');
       setHardwareProfile(profile ?? null);
-      // Do NOT clear a hardware error here — see refreshUpdateStatus.
+      // Do NOT clear a hardware error here , see refreshUpdateStatus.
     } catch (e) {
       console.warn('get_hardware_profile error:', e);
       setError(getUserFriendlyMessage(parseErrorResponse(e), translate));
@@ -1091,7 +1091,7 @@ export function useHardware() {
   }, []);
 
   // ── WMAA / WMI MiInterface (elevated bridge) ──────────────────────────────
-  // Direct EC access via WMI MiInterface — bypasses IoTDriver process check.
+  // Direct EC access via WMI MiInterface , bypasses IoTDriver process check.
   // All commands require admin privileges (auto-elevated through the bridge).
 
   const wmiEcRead = useCallback(async (fun2: number, fun3: number) => {
@@ -1231,7 +1231,7 @@ export function useHardware() {
       chargingThreshold: fanState.chargingThreshold,
       // A perna rápida de sistema (CPU/GPU/RAM) exposta para refresco a pedido
       // (ex.: o bloco "Consumo vivo" do Overview). Tem as mesmas guardas de
-      // in-flight/stall da perna — chamar isto nunca abre uma segunda sampler.
+      // in-flight/stall da perna , chamar isto nunca abre uma segunda sampler.
       refreshSystem: fastPollSystem,
       perfApplying,
       loading,

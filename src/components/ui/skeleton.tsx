@@ -1,7 +1,7 @@
 /**
- * Skeleton — **com a forma do conteúdo** (spec §5.5, estado 1).
+ * Skeleton , **com a forma do conteúdo** (spec §5.5, estado 1).
  *
- * O `BatteryInfo.tsx:50` de hoje desenha um `.skeleton` de `height:120` — um
+ * O `BatteryInfo.tsx:50` de hoje desenha um `.skeleton` de `height:120` , um
  * rectângulo que não se parece com nada e salta quando os dados chegam. Aqui o
  * skeleton desenha o herói (anel/número), três linhas a 60/40/28% e a barra de
  * 8 px, pela mesma ordem e com a mesma altura do conteúdo real (CLS 0).
@@ -15,7 +15,7 @@ export interface SkeletonProps {
   shape?: SkeletonShape;
   /** `ring`: diâmetro. `block`: altura. */
   size?: number;
-  /** Largura — número (px) ou percentagem. */
+  /** Largura , número (px) ou percentagem. */
   width?: string | number;
 }
 
@@ -50,7 +50,7 @@ export function Skeleton({ shape = 'line', size, width }: SkeletonProps) {
   );
 }
 
-/** Skeleton do card de bateria: herói + 3 linhas + barra — a forma do real. */
+/** Skeleton do card de bateria: herói + 3 linhas + barra , a forma do real. */
 export function BatterySkeleton({ label }: { label: string }) {
   return (
     <div className="mc-batskeleton" role="status" aria-busy="true" aria-live="polite">
@@ -77,7 +77,7 @@ export interface SkeletonSwapProps {
   /** A forma do conteúdo que vai chegar. */
   fallback: ReactNode;
   children: ReactNode;
-  /** "A ler a bateria" — o skeleton é a mensagem, isto é para o leitor. */
+  /** "A ler a bateria" , o skeleton é a mensagem, isto é para o leitor. */
   label?: string;
 }
 

@@ -78,7 +78,7 @@ export default function AudioControl({
 
   /**
    * Apply a slider value: unmute first when the endpoint is muted (Windows
-   * behaviour — dragging the slider is an explicit "I want to hear this"),
+   * behaviour , dragging the slider is an explicit "I want to hear this"),
    * then write the volume.
    */
   const commitVolume = useMemo(
@@ -238,7 +238,7 @@ export default function AudioControl({
         </span>
       </div>
 
-      {/* Device List — loading state (skeleton rows, product pattern) */}
+      {/* Device List , loading state (skeleton rows, product pattern) */}
       {devices === null && (
         <div role="status" aria-live="polite" aria-busy="true">
           <span className="sr-only">{t('common.loading')}</span>
@@ -270,7 +270,7 @@ export default function AudioControl({
         </div>
       )}
 
-      {/* Device List — loaded */}
+      {/* Device List , loaded */}
       {devices !== null && devices.playback.length > 0 && (
         <div style={{ marginTop: 12 }}>
           <div style={{ fontWeight: 600, marginBottom: 8, color: 'var(--text-dim)', fontSize: 13 }}>
@@ -314,7 +314,7 @@ export default function AudioControl({
         </div>
       )}
 
-      {/* Device List — empty state */}
+      {/* Device List , empty state */}
       {devices !== null && devices.playback.length === 0 && (
         <p style={{ marginTop: 12, color: 'var(--text-muted)' }}>{t('audio.noDevices')}</p>
       )}

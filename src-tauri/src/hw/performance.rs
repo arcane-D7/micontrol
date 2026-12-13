@@ -82,7 +82,7 @@ fn hq_readback_result(
 /// after switching Decepticon → Balance the fans slowed immediately while
 /// package power stayed at 41 W (ESIF P_0). The real EC power limit lives on
 /// the MiInterface WMAA channel (`wmi_ec`), which `set_fan_mode` already
-/// writes — the two channels were writing different subsystems. We now write
+/// writes , the two channels were writing different subsystems. We now write
 /// BOTH: HQ WMI (fan curve + DPTF table) AND the EC power mode (PL1/PL2).
 pub fn set_performance_mode(mode: PerformanceMode) -> HardwareResult<PerformanceResult> {
     set_performance_mode_impl(mode, true)
@@ -144,14 +144,14 @@ fn set_performance_mode_impl(
     #[cfg(windows)]
     match send_via_hq_wmi(mode) {
         Ok(()) => {
-            // The EC mode changed — drop the cached readback so the next UI poll
+            // The EC mode changed , drop the cached readback so the next UI poll
             // shows the real value instead of up to 3 s of stale mode.
             crate::hw::fan::invalidate_ec_mode_cache();
 
             // VERIFY the value actually latched in `QFAN`. The HQ WMI method
             // returns success even when the EC refuses the value: measured live
             // on the TM2424 firmware, Turbo (2) latches and LongBattery (11)
-            // leaves QFAN untouched — reporting success there was a lie.
+            // leaves QFAN untouched , reporting success there was a lie.
             let want = mode.to_hw_value() as u16;
             let raw = crate::hw::wmi_ec::read_active_mode().ok().map(|(r, _)| r);
             let result = hq_readback_result(mode, want, raw, ec_write_accepted);
@@ -208,10 +208,10 @@ fn set_performance_mode_impl(
 /// Read current performance mode from registry.
 ///
 /// Priority:
-///  1. Our own MI registry key — written by `set_performance_mode`, stores the
+///  1. Our own MI registry key , written by `set_performance_mode`, stores the
 ///     **exact** mode including Silence (0), Smart (10), and SmartAcceleration (14)
 ///     which all three Windows overlay GUIDs cannot distinguish on their own.
-///  2. Windows power overlay GUID — used as fallback to reflect external changes
+///  2. Windows power overlay GUID , used as fallback to reflect external changes
 ///     made by XiaomiPcManager or the Windows Settings power slider.
 ///
 /// The previous approach (overlay first) meant that polling every 2 s would
@@ -220,7 +220,7 @@ fn set_performance_mode_impl(
 pub fn get_performance_mode() -> HardwareResult<PerformanceMode> {
     #[cfg(windows)]
     {
-        // Prefer our own registry — contains exact mode value (0–14).
+        // Prefer our own registry , contains exact mode value (0–14).
         if let Some(mode) = read_mi_registry_mode() {
             return Ok(mode);
         }
@@ -341,7 +341,7 @@ fn read_windows_power_overlay() -> Option<PerformanceMode> {
     unsafe {
         // SAFETY: Null-terminated wide strings, stack buffer aligned for u16 (REG_SZ data).
         // hkey is assume_init only after RegOpenKeyExW succeeds. buf is a fixed [u16; 64] on
-        // the stack — well within the typical REG_SZ size for a GUID string.
+        // the stack , well within the typical REG_SZ size for a GUID string.
         let key_w: Vec<u16> = OsStr::new(OVERLAY_REG_KEY)
             .encode_wide()
             .chain(Some(0))
@@ -390,7 +390,7 @@ fn read_windows_power_overlay() -> Option<PerformanceMode> {
 }
 
 /// Called by the elevated process to also update the Windows power overlay.
-/// 1. Calls PowerSetActiveOverlayScheme (powrprof.dll) — updates the LIVE
+/// 1. Calls PowerSetActiveOverlayScheme (powrprof.dll) , updates the LIVE
 ///    Windows power state so Settings / Task Manager reflect the change immediately.
 /// 2. Writes the GUID to BOTH ActiveOverlayAcPowerScheme and
 ///    ActiveOverlayDcPowerScheme so the registry reflects the choice regardless
@@ -599,7 +599,7 @@ fn send_via_hq_wmi(mode: PerformanceMode) -> Result<()> {
 /// `WMAA 0x0800 / 0` proves whether it landed (see
 /// [`crate::hw::wmi_ec::qfan_write_verified`]).
 ///
-/// Deliberately does **not** touch the registry or the Windows overlay — callers
+/// Deliberately does **not** touch the registry or the Windows overlay , callers
 /// that only need the hardware write (the fan tab verify/retry path) must not
 /// silently rewrite the performance-mode preference.
 #[cfg(windows)]
@@ -624,7 +624,7 @@ fn send_via_hq_wmi_raw(hw_value: u32) -> Result<()> {
         .context("HQ WMI: connect root\\WMI")?;
 
     // Dynamically discover the active HQWmiCommonInterface instance name instead
-    // of hardcoding "ACPI\PNP0C14\0_0" — firmware revisions (Panther Lake, future
+    // of hardcoding "ACPI\PNP0C14\0_0" , firmware revisions (Panther Lake, future
     // Xiaomi hardware) may use a different ACPI path.
     let instance_name = find_hq_wmi_instance_name(&wmi)
         .context("HQ WMI: cannot find active HQWmiCommonInterface instance")?;
@@ -700,7 +700,7 @@ fn send_via_hq_wmi_raw(hw_value: u32) -> Result<()> {
 
 #[cfg(windows)]
 fn send_via_vhf(mode: PerformanceMode) -> Result<()> {
-    // leak-check: audited — every exit path closes the handle explicitly (S67).
+    // leak-check: audited , every exit path closes the handle explicitly (S67).
     // Try the path cached during startup discovery; avoids repeated SetupDi enumeration.
     let device_path = crate::hw::discovery::global_profile()
         .and_then(|p| p.vhf_device_path.clone())
@@ -755,7 +755,7 @@ fn send_via_vhf(mode: PerformanceMode) -> Result<()> {
 
 #[cfg(not(windows))]
 fn send_via_vhf(_mode: PerformanceMode) -> Result<()> {
-    // leak-check: audited — every exit path closes the handle explicitly (S67).
+    // leak-check: audited , every exit path closes the handle explicitly (S67).
     anyhow::bail!("VHF not available on non-Windows")
 }
 
@@ -900,7 +900,7 @@ pub fn get_perf_debug() -> PerfDebugInfo {
             // Wrap in a closure so `?` propagates into anyhow::Result correctly.
             let test_ok: anyhow::Result<String> = (|| -> anyhow::Result<String> {
                 unsafe {
-                    // SAFETY: Same WMI COM pattern as send_via_hq_wmi — the class objects and
+                    // SAFETY: Same WMI COM pattern as send_via_hq_wmi , the class objects and
                     // in/out params are ref-counted COM pointers. All BSTR/VARIANT temporaries
                     // live on the stack for the duration of each call.
                     let mut class_obj = None;

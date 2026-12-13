@@ -5,11 +5,11 @@ interface MiControlIconProps extends SVGProps<SVGSVGElement> {
 }
 
 /**
- * Small cut of the MiControl symbol (docs/brand — "M de precisão").
+ * Small cut of the MiControl symbol (docs/brand , "M de precisão").
  *
  * Mono, single `currentColor` fill: the brand palette is closed, so the mark
  * never carries an accent hue. The small cut (22% stem, no corner chamfers) is
- * the one specified for 16–24 px — at those sizes the master cut's chamfers
+ * the one specified for 16–24 px , at those sizes the master cut's chamfers
  * smear into the stem.
  */
 const MARK_PATH =

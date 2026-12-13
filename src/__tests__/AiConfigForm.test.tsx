@@ -79,7 +79,7 @@ describe('AiConfigForm', () => {
     const user = userEvent.setup();
     renderForm();
 
-    // Find the GPT-4o preset button (not mini) — mock i18n returns the key
+    // Find the GPT-4o preset button (not mini) , mock i18n returns the key
     const gpt4oButton = screen.getByText('settings.presetGpt4o');
     await user.click(gpt4oButton);
 

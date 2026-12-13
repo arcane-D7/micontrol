@@ -10,17 +10,17 @@ use serde::{Deserialize, Serialize};
 ///
 /// The distinction is UX-critical on this platform. The IoT driver's range/ACL
 /// check refuses ERAM (`0xFE0B0300`) and SMA2 (`0xFE0B0A00`) with `0x80070005`
-/// even for SYSTEM — only its own DriverStore service may read the three
+/// even for SYSTEM , only its own DriverStore service may read the three
 /// sensor ranges (`0xFE0B0E00`…`0xFE0B0F80`). That is the *expected* state on
-/// this machine and must render as a calm "—", never as an error banner.
+/// this machine and must render as a calm ",", never as an error banner.
 ///
 /// A stopped/absent `ecram_service` is a genuine fault and must be surfaced.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RegionBlockKind {
-    /// Driver range/ACL check refused the address (`0x80070005`) — expected.
+    /// Driver range/ACL check refused the address (`0x80070005`) , expected.
     DriverBlocked,
-    /// `ecram_service` pipe unreachable or not answering — real fault.
+    /// `ecram_service` pipe unreachable or not answering , real fault.
     ServiceUnavailable,
     /// Anything else, including a short/corrupt answer.
     Unknown,
@@ -87,10 +87,10 @@ pub enum HardwareError {
     Ecram(String),
 
     /// A whole ECRAM region could not be read, classified so the UI can tell
-    /// the platform's *expected* driver block (calm "—") from a real fault
+    /// the platform's *expected* driver block (calm ",") from a real fault
     /// (missing `ecram_service`, unknown failure → error banner).
     ///
-    /// `detail` always names which side failed and why — never the app's own
+    /// `detail` always names which side failed and why , never the app's own
     /// "Open IoT driver device" alone, which is expected and used to mask the
     /// service's actual answer.
     #[error("{detail}")]
@@ -446,7 +446,7 @@ mod tests {
 
     #[test]
     fn test_hardware_error_from_string() {
-        // S19-03: blanket From<String> removed — use Other() directly.
+        // S19-03: blanket From<String> removed , use Other() directly.
         let e = HardwareError::Other("custom error".to_string());
         assert_eq!(e.code().as_str(), "other");
         assert!(e.to_string().contains("custom error"));

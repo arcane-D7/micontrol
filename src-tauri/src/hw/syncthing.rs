@@ -1,15 +1,15 @@
-//! Syncthing REST client — status, folders, and minimal folder toggle (MIOT-12).
+//! Syncthing REST client , status, folders, and minimal folder toggle (MIOT-12).
 //!
 //! [Syncthing](https://syncthing.net) exposes a REST API on
 //! `127.0.0.1:8384` (configurable) authenticated with an API key. This module
 //! is a *read + single-write* client:
 //!
-//! - `get_status()` — hits `system/status` and `config/folders`, mapping the
+//! - `get_status()` , hits `system/status` and `config/folders`, mapping the
 //!   interesting fields into a compact [`SyncthingStatus`] for the UI.
-//! - `get_folders()` — `config/folders` full list.
-//! - `set_folder_paused(folder_id, paused)` — PATCHes a single folder via the
+//! - `get_folders()` , `config/folders` full list.
+//! - `set_folder_paused(folder_id, paused)` , PATCHes a single folder via the
 //!   REST endpoint so a folder can be enabled/disabled from MiControl.
-//! - `events()` — polls `events` for a bounded listen (used by the UI refresh
+//! - `events()` , polls `events` for a bounded listen (used by the UI refresh
 //!   to detect folder state changes).
 //!
 //! Fully isolated: all HTTP goes through `reqwest` (already a dependency) and
@@ -150,7 +150,7 @@ pub async fn fetch_folders(cfg: &SyncthingConfig) -> Result<Vec<SyncthingFolder>
         .map_err(|e| format!("syncthing folders parse: {e}"))
 }
 
-/// `GET /rest/system/status` + `config/folders` — the compact UI status.
+/// `GET /rest/system/status` + `config/folders` , the compact UI status.
 pub async fn get_status(cfg: &SyncthingConfig) -> SyncthingStatus {
     let address = base_url(cfg);
     match (fetch_system_status(cfg).await, fetch_folders(cfg).await) {

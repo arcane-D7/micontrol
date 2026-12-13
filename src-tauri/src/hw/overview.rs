@@ -1,4 +1,4 @@
-//! Overview snapshot — the single data source for the "Visão Geral" tab.
+//! Overview snapshot , the single data source for the "Visão Geral" tab.
 //!
 //! The Overview is meant to be a *summary of the whole application*, so it
 //! needs more than CPU% + GPU%: identity (model/SKU/BIOS), silicon specs
@@ -17,9 +17,9 @@
 //!
 //! ## Honesty rules applied here
 //!
-//! * Anything the platform does not expose is `Option::None` — never `0`.
+//! * Anything the platform does not expose is `Option::None` , never `0`.
 //!   NPU TOPS is not queried at all: Windows has no API for it, so the UI
-//!   renders `—` with a hint instead of a datasheet number pretending to be a
+//!   renders `,` with a hint instead of a datasheet number pretending to be a
 //!   reading.
 //! * `Win32_DiskDrive.InterfaceType` reports `SCSI` for every NVMe drive
 //!   (storport), so the bus comes from `MSFT_PhysicalDisk.BusType`, which is
@@ -48,7 +48,7 @@ pub struct CpuSpec {
     pub name: String,
     pub cores: u32,
     pub threads: u32,
-    /// Rated (nominal) clock from SMBIOS. Not a live frequency — see module doc.
+    /// Rated (nominal) clock from SMBIOS. Not a live frequency , see module doc.
     pub base_clock_mhz: Option<u32>,
     pub l3_cache_mb: Option<u32>,
     pub socket: Option<String>,
@@ -72,7 +72,7 @@ pub struct NpuSpec {
     pub driver_version: Option<String>,
     /// `YYYY-MM-DD`, normalised from the driver INF record.
     pub driver_date: Option<String>,
-    /// `ok` | `error` | `disabled` — from the class instance's `ConfigFlags`.
+    /// `ok` | `error` | `disabled` , from the class instance's `ConfigFlags`.
     pub status: String,
     pub device_id: Option<String>,
 }
@@ -161,7 +161,7 @@ pub fn resolve_inf_string(raw: &str) -> Option<String> {
             Some(fallback.to_string())
         };
     }
-    // No indirection — must not still be a `%token%` placeholder.
+    // No indirection , must not still be a `%token%` placeholder.
     if trimmed.starts_with('%') && trimmed.ends_with('%') {
         return None;
     }
@@ -175,7 +175,7 @@ pub fn resolve_inf_string(raw: &str) -> Option<String> {
 /// Map an SMBIOS `MemoryType` code to a label.
 ///
 /// Only the codes that can appear on a machine this app targets are mapped;
-/// anything else returns `None` so the UI says "—" instead of guessing.
+/// anything else returns `None` so the UI says "," instead of guessing.
 pub fn memory_type_label(code: u32) -> Option<&'static str> {
     Some(match code {
         20 => "DDR",
@@ -591,7 +591,7 @@ fn read_physical_disk_traits() -> Option<(Option<String>, Option<String>, Option
 /// Windows 11 exposes neural accelerators as a first-class device class; the
 /// class key holds the driver record and the instance's `DeviceDesc` holds the
 /// marketing name (indirected through the installing INF). Returns `None` when
-/// no instance exists — "no NPU", which is different from "unreadable".
+/// no instance exists , "no NPU", which is different from "unreadable".
 #[cfg(windows)]
 fn read_npu() -> Option<NpuSpec> {
     use crate::util::registry::RegKeyGuard;
@@ -675,7 +675,7 @@ fn read_npu() -> Option<NpuSpec> {
 /// `MatchingDeviceId` on the class instance is the *short* id
 /// (`PCI\VEN_8086&DEV_B03E`) while the registry key under `Enum\PCI` is the
 /// full one (`VEN_8086&DEV_B03E&SUBSYS_24241D72&REV_04`), so the match has to be
-/// by prefix of the vendor+device part — never by equality.
+/// by prefix of the vendor+device part , never by equality.
 pub fn hardware_id_matches_key(hardware_id: &str, enum_key: &str) -> bool {
     let tail = hardware_id
         .rsplit('\\')
@@ -770,7 +770,7 @@ fn system_drive_space() -> (u64, u64) {
     (0, 0)
 }
 
-/// `C:` — the volume Windows is installed on.
+/// `C:` , the volume Windows is installed on.
 fn system_drive_letter() -> String {
     std::env::var("SystemDrive").unwrap_or_else(|_| "C:".to_string())
 }
@@ -928,7 +928,7 @@ mod tests {
             ..Default::default()
         };
         let json = serde_json::to_string(&snapshot).expect("serialise");
-        // The frontend switches on `null` to render "—", so optional fields
+        // The frontend switches on `null` to render ",", so optional fields
         // must be present as null rather than omitted.
         assert!(json.contains("\"npu\":null"), "{json}");
         assert!(json.contains("\"speed_mt_s\":null"), "{json}");

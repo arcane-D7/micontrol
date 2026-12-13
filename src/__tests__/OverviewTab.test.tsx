@@ -7,10 +7,10 @@ import type { Hardware } from '../pages/tabs/shared';
 /**
  * O Overview deixou de ser "cartão de sistema + bateria + selector". Estes
  * testes fixam o contrato novo: o resumo mostra as especificações reais (CPU,
- * GPU, NPU, memória, disco), respeita a regra de honestidade (`—` quando o
+ * GPU, NPU, memória, disco), respeita a regra de honestidade (`,` quando o
  * valor não é observável) e os atalhos navegam.
  *
- * `vi.hoisted` porque a factory de `vi.mock` corre antes do corpo do módulo —
+ * `vi.hoisted` porque a factory de `vi.mock` corre antes do corpo do módulo ,
  * uma const normal ainda estaria em TDZ quando o mock é avaliado.
  */
 const { SNAPSHOT } = vi.hoisted(() => ({

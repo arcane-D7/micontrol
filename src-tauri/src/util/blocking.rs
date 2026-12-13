@@ -9,8 +9,8 @@
 //! creates fresh WMIConnections), producing Section/Event handles, and the
 //! create/exit churn retained Thread handles in the process handle table
 //! (measured: ~15-16 handles/min, 646 Thread handles for 318 TIDs with only
-//! ~82 alive). The fixed pool never exits its threads, so the churn — and
-//! the buggy Rust std Windows TLS destructor path on thread exit — never
+//! ~82 alive). The fixed pool never exits its threads, so the churn , and
+//! the buggy Rust std Windows TLS destructor path on thread exit , never
 //! runs. Same public API; all 129 call sites migrated at once.
 
 use crate::hw::errors::HardwareResult;

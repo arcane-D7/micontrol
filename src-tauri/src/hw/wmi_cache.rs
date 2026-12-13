@@ -1,11 +1,11 @@
-//! WMI Connection Cache — S4-001
+//! WMI Connection Cache , S4-001
 //!
 //! Caches WMI connections per-thread to eliminate per-query connection churn.
 //! WMI connections are COM objects (thread-affine), so we use `thread_local!`
 //! storage. All access must happen inside `spawn_blocking` (per S3-004).
 //! Two namespaces are cached:
-//! - `ROOT\CIMV2` — system info, display, discovery
-//! - `ROOT\WMI` — battery, brightness
+//! - `ROOT\CIMV2` , system info, display, discovery
+//! - `ROOT\WMI` , battery, brightness
 
 use crate::hw::errors::{HardwareError, HardwareResult};
 use std::cell::{Cell, RefCell};
@@ -92,13 +92,13 @@ fn com_alive() -> bool {
 /// `CoInitializeEx(None, COINIT_MULTITHREADED)` and turns
 /// `RPC_E_CHANGED_MODE` (0x80010106) into an error. At startup Tauri/WebView2
 /// (and the tray/WinRT code) may already have put the calling thread in a
-/// single-threaded apartment, so the first WMI query failed — 4 times in
+/// single-threaded apartment, so the first WMI query failed , 4 times in
 /// 689 ms, once per `util::retry` attempt, each logging a WARN.
 ///
 /// This module initialises COM exactly ONCE per thread and accepts either
 /// outcome:
-/// * MTA (`S_OK` / `S_FALSE`) — the model the rest of the hardware layer uses.
-/// * STA (`RPC_E_CHANGED_MODE`) — the thread was already initialised by
+/// * MTA (`S_OK` / `S_FALSE`) , the model the rest of the hardware layer uses.
+/// * STA (`RPC_E_CHANGED_MODE`) , the thread was already initialised by
 ///   another component; WMI works from an STA too, so we reuse it instead of
 ///   failing. Re-initialising is impossible by design (COM rejects changing
 ///   the apartment after it is set).
@@ -142,7 +142,7 @@ mod com_init {
     }
 
     /// Process-wide `CoInitializeSecurity` (first call wins; `RPC_E_TOO_LATE`
-    /// means another component — WebView2, the `wmi` crate — set it already).
+    /// means another component , WebView2, the `wmi` crate , set it already).
     fn init_security_once() {
         static SECURITY: OnceLock<()> = OnceLock::new();
         SECURITY.get_or_init(|| {
@@ -177,7 +177,7 @@ mod com_init {
     /// `COMLibrary` marker bound to it.
     ///
     /// The returned `COMLibrary` is a `Copy` zero-sized marker: it performs no
-    /// `CoUninitialize`, so the apartment stays valid for the thread's life —
+    /// `CoUninitialize`, so the apartment stays valid for the thread's life ,
     /// exactly what the per-thread WMI cache needs.
     pub(super) fn ensure_com() -> anyhow::Result<COMLibrary> {
         if APARTMENT.with(|state| state.get()) == Apartment::Uninitialised {
@@ -211,7 +211,7 @@ mod com_init {
         }
         // Process-wide and idempotent: the wmi crate used to do this on every
         // `COMLibrary::new()`. `RPC_E_TOO_LATE` means another component
-        // (WebView2, the wmi crate) already set it — fine.
+        // (WebView2, the wmi crate) already set it , fine.
         init_security_once();
 
         // SAFETY: `ensure_com` has just verified that COM is initialised on
@@ -287,7 +287,7 @@ impl WmiThreadCache {
                 source: Box::new(e),
             }
         })?;
-        // Defender namespace may not exist on systems without Defender — do not fail.
+        // Defender namespace may not exist on systems without Defender , do not fail.
         let defender = WMIConnection::with_namespace_path(NS_DEFENDER, com).ok();
         Ok(Self {
             cimv2: Some(cimv2),
@@ -368,7 +368,7 @@ where
 ///
 /// Same semantics as [`with_cimv2`].
 ///
-/// WORKING FORM — DO NOT MODIFY: This function uses `cell.borrow_mut()` which
+/// WORKING FORM , DO NOT MODIFY: This function uses `cell.borrow_mut()` which
 /// holds a RefCell borrow for the entire duration of the closure. If any code
 /// inside the closure calls `with_wmi()` or `with_cimv2()` again (nested call),
 /// the second `borrow_mut()` will panic with "RefCell already borrowed".
@@ -466,7 +466,7 @@ where
 
 /// `WBEM_E_ACCESS_DENIED` (0x80041003): the class exists but the caller lacks
 /// the privilege. Permanent by design for the ESIF/ACPI thermal classes when
-/// queried from the unprivileged UI process — such failures must be logged
+/// queried from the unprivileged UI process , such failures must be logged
 /// once at INFO and retried on a slow schedule, never treated as a bug/new
 /// WARN on every poll (P11).
 pub const WBEM_E_ACCESS_DENIED: u32 = 0x80041003;
@@ -511,7 +511,7 @@ pub fn grow_failure_backoff(current_secs: u64, start_secs: u64, max_secs: u64) -
 /// - `0x800706xx` RPC/DCOM family (server unavailable, etc.)
 ///
 /// ## Permanent HRESULTs (do NOT invalidate, do NOT retry)
-/// These are deterministic — retrying the identical query will always fail:
+/// These are deterministic , retrying the identical query will always fail:
 /// - `0x80041003` WBEM_E_ACCESS_DENIED
 /// - `0x8004100E` WBEM_E_INVALID_NAMESPACE
 /// - `0x80041010` WBEM_E_INVALID_CLASS
@@ -526,13 +526,13 @@ fn is_connection_error(e: &anyhow::Error) -> bool {
         return matches!(hw_err, HardwareError::WmiConnection(_));
     }
 
-    // Check for WMIError with HRESULT — classify by specific code
+    // Check for WMIError with HRESULT , classify by specific code
     if let Some(wmi_err) = e.downcast_ref::<wmi::WMIError>() {
         return match wmi_err {
             wmi::WMIError::HResultError { hres } => {
                 let hres_u32 = *hres as u32;
 
-                // Check if it's in the PERMANENT set — these should NOT
+                // Check if it's in the PERMANENT set , these should NOT
                 // invalidate the cache or trigger retries.
                 let is_permanent = matches!(
                     hres_u32,
@@ -666,7 +666,7 @@ mod tests {
     #[test]
     fn test_is_connection_error_wmi_error_access_denied_is_not_connection() {
         // WBEM_E_ACCESS_DENIED (0x80041003) is a PERMANENT error, NOT a
-        // connection error — retrying the same query will always fail.
+        // connection error , retrying the same query will always fail.
         let wmi_err = wmi::WMIError::HResultError {
             hres: 0x80041003u32 as i32, // WBEM_E_ACCESS_DENIED
         };
@@ -688,7 +688,7 @@ mod tests {
     fn test_is_connection_error_wmi_error_unknown_hresult_defaults_transient() {
         // Unknown HRESULTs should default to transient (conservative)
         let wmi_err = wmi::WMIError::HResultError {
-            hres: 0x80040154u32 as i32, // REGDB_E_CLASSNOTREG — not in permanent list
+            hres: 0x80040154u32 as i32, // REGDB_E_CLASSNOTREG , not in permanent list
         };
         let err: anyhow::Error = anyhow::Error::from(wmi_err);
         assert!(is_connection_error(&err));
@@ -1033,7 +1033,7 @@ mod tests {
 
     /// P3 end-to-end check of the fix: a thread that was already STA (the
     /// startup case) must be able to run a real WMI query through the cache.
-    /// Ignored by default (needs a live WMI service) — run explicitly with
+    /// Ignored by default (needs a live WMI service) , run explicitly with
     /// `cargo test --lib -- --ignored sta_thread_can_query_wmi`.
     #[cfg(windows)]
     #[test]

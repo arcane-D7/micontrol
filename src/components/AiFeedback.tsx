@@ -1,5 +1,5 @@
 /**
- * AiFeedback — thumbs up/down feedback buttons for AI analysis results.
+ * AiFeedback , thumbs up/down feedback buttons for AI analysis results.
  *
  * Stores feedback in localStorage under key "mipc_ai_feedback" as an array of
  * { analysisId, rating, timestamp } objects.

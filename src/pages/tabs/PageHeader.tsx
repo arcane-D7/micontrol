@@ -6,7 +6,7 @@
  * screen-reader users navigating by heading got an empty outline, and the
  * partial `<h3>`s inside cards started the outline at level 3.
  *
- * The visual styling is unchanged — `.page-title` carries it, so the heading
+ * The visual styling is unchanged , `.page-title` carries it, so the heading
  * level is pure structure.
  */
 export function PageHeader({ title, subtitle }: { title: string; subtitle?: string }) {

@@ -19,7 +19,7 @@
 //!    [`set_rules`].
 //! 2. **No elevation.** The old code called `performance::set_performance_mode`
 //!    **in the app process**. That function starts with `persist_to_registry`,
-//!    which writes `HKLM\SOFTWARE\MI\PerformanceMode` — and the ACL on that key
+//!    which writes `HKLM\SOFTWARE\MI\PerformanceMode` , and the ACL on that key
 //!    grants `BUILTIN\Users` only `ReadKey`. Every application therefore failed
 //!    with access-denied *before* touching the hardware, and nothing logged it.
 //!
@@ -27,8 +27,8 @@
 //!
 //! | half | storage | elevation |
 //! |---|---|---|
-//! | config (`RulesEnabled`, `OnAcMode`, `OnBatteryMode`, `LidAction`) | `HKCU\SOFTWARE\MiControl\IotEvents` | none — the app reads and creates it |
-//! | effect (the perf mode itself) | `HKLM\SOFTWARE\MI\PerformanceMode` + EC/WMI | required — dispatched through `elev_bridge` |
+//! | config (`RulesEnabled`, `OnAcMode`, `OnBatteryMode`, `LidAction`) | `HKCU\SOFTWARE\MiControl\IotEvents` | none , the app reads and creates it |
+//! | effect (the perf mode itself) | `HKLM\SOFTWARE\MI\PerformanceMode` + EC/WMI | required , dispatched through `elev_bridge` |
 //!
 //! `RulesEnabled` is intentionally distinct from the notification master switch
 //! `Enabled`: the two features must be switchable independently (the Power
@@ -58,7 +58,7 @@ const LID_ACTION_VALUE: &str = "LidAction";
 /// Elevated command that applies a performance mode.
 ///
 /// Must stay in sync with the `"set_performance_mode"` arm of
-/// `elevated::dispatch` — that match is the allowlist for the bridge pipe and
+/// `elevated::dispatch` , that match is the allowlist for the bridge pipe and
 /// the scheduled task. A test pins the name so a rename cannot silently
 /// resurrect the dead in-process path.
 pub const ELEVATED_SET_MODE_CMD: &str = "set_performance_mode";
@@ -111,9 +111,9 @@ impl RuleEvent {
 /// Privilege boundary a piece of the feature lives on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RuleScope {
-    /// `HKCU\SOFTWARE\MiControl\IotEvents` — readable/writable by the app.
+    /// `HKCU\SOFTWARE\MiControl\IotEvents` , readable/writable by the app.
     User,
-    /// `HKLM\SOFTWARE\MI\PerformanceMode` + EC/WMI — elevated dispatcher only.
+    /// `HKLM\SOFTWARE\MI\PerformanceMode` + EC/WMI , elevated dispatcher only.
     System,
 }
 
@@ -132,7 +132,7 @@ pub enum SkipReason {
 /// A rule application, split across the privilege boundaries.
 ///
 /// The config half was already read (user scope); this struct is the **system
-/// half** — the elevated command that must carry the HKLM/hardware write.
+/// half** , the elevated command that must carry the HKLM/hardware write.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ApplicationPlan {
     pub event: RuleEvent,
@@ -172,7 +172,7 @@ impl ScenarioRulesConfig {
     /// Derive the rule set from the shared IoT config.
     ///
     /// Pure, so the partition is testable: the **notification** master switch
-    /// (`IotEventsConfig::enabled`) must not gate the rules — only
+    /// (`IotEventsConfig::enabled`) must not gate the rules , only
     /// `rules_enabled` does. Reusing `enabled` (the old shape) meant silencing
     /// the AC/DC OSDs also disabled the auto-switch and vice versa.
     pub fn from_iot(base: &IotEventsConfig, lid_action: LidAction) -> Self {
@@ -193,7 +193,7 @@ impl ScenarioRulesConfig {
     }
 
     /// Load rules, creating the `IotEvents` key with defaults when it is
-    /// missing. User scope only — this never needs elevation.
+    /// missing. User scope only , this never needs elevation.
     pub fn load_or_create() -> Self {
         if let Err(e) = IotEventsConfig::ensure_key() {
             log::debug!("[scenario_rules] could not create IotEvents key: {e}");
@@ -249,7 +249,7 @@ pub fn plan_application(
 
 /// True when the target mode differs from the mode already persisted.
 ///
-/// `current == None` means the read failed — apply rather than assume, because a
+/// `current == None` means the read failed , apply rather than assume, because a
 /// wrong assumption here silently drops the user's rule.
 pub fn needs_application(current: Option<PerformanceMode>, target: PerformanceMode) -> bool {
     current != Some(target)
@@ -470,7 +470,7 @@ pub fn apply_event(ev: &str) {
 /// Persist the rule set (user scope: `HKCU`, no elevation).
 ///
 /// Called by the UI so the toggle and the AC/DC modes survive a restart and are
-/// visible to the backend poller — the previous UI kept them in `localStorage`
+/// visible to the backend poller , the previous UI kept them in `localStorage`
 /// only, which the Rust side could not read.
 pub fn set_rules(
     enabled: bool,
@@ -523,7 +523,7 @@ pub fn apply_lid_action() {
 mod tests {
     use super::*;
 
-    // NOTE: no test calls `apply_event` — that would dispatch a real elevated
+    // NOTE: no test calls `apply_event` , that would dispatch a real elevated
     // `set_performance_mode` and change this machine's power profile. Every test
     // below is pure (decision table, partition, no-op guard).
 

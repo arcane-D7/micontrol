@@ -13,7 +13,7 @@ const TELEMETRY_CONSENT_KEY: &str = "telemetry_consent";
 /// Maximum allowed input length (characters).
 const MAX_INPUT_LENGTH: usize = 50_000;
 
-/// Generic error returned to the frontend — never exposes API response body.
+/// Generic error returned to the frontend , never exposes API response body.
 const AI_GENERIC_ERROR: &str = "AI analysis failed. Please check your connection and try again.";
 
 /// Patterns that indicate prompt-injection attempts in AI output or input.
@@ -88,7 +88,7 @@ fn validate_base_url(base_url: &str) -> Result<(), String> {
 }
 
 /// Analyze system data using the AI provider.
-/// The API key is read from the keyring in the backend — never exposed to the frontend.
+/// The API key is read from the keyring in the backend , never exposed to the frontend.
 #[tauri::command]
 pub async fn analyze_system(
     system_context: String,
@@ -111,7 +111,7 @@ pub async fn analyze_system(
     // that cannot be bypassed by a modified client.
     crate::util::ai_usage::check_daily_limit(ai_daily_analyses)?;
 
-    // S18-13: Sanitize input — strip control chars and limit length.
+    // S18-13: Sanitize input , strip control chars and limit length.
     let sanitized = sanitize_input(&system_context);
     let sanitized = if sanitized.chars().count() > MAX_INPUT_LENGTH {
         log::warn!(
@@ -193,7 +193,7 @@ pub async fn analyze_system(
     // S28-012: Store the validated response in the cache for future lookups.
     crate::util::ai_cache::put(&sanitized, &content);
 
-    // Track usage — approximate estimation based on I/O
+    // Track usage , approximate estimation based on I/O
     let input_tokens = sanitized.len() as u64 / 4; // rough char→token estimate
     let output_tokens = content.len() as u64 / 4;
     crate::util::ai_usage::record_usage(&model, input_tokens, output_tokens);
@@ -201,7 +201,7 @@ pub async fn analyze_system(
     Ok(content)
 }
 
-/// Quick connectivity + auth test — sends a minimal prompt.
+/// Quick connectivity + auth test , sends a minimal prompt.
 #[tauri::command]
 pub async fn test_connection(
     base_url: String,

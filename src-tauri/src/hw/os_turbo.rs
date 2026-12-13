@@ -1,4 +1,4 @@
-//! OS Turbo — system-level software optimization.
+//! OS Turbo , system-level software optimization.
 //!
 //! Provides a functional equivalent to XPM's "OS Turbo" feature, which
 //! optimizes system performance through:
@@ -33,7 +33,7 @@ const WORKER_BACKOFF: std::time::Duration = std::time::Duration::from_secs(300);
 /// Background/indexing processes eligible for EcoQoS throttling.
 ///
 /// S68: the original list had only TWO entries (SearchIndexer,
-/// backgroundTaskHost) — on a typical machine ZERO of them were running, so
+/// backgroundTaskHost) , on a typical machine ZERO of them were running, so
 /// enabling OS Turbo throttled nothing (the "does absolutely nothing in
 /// practice" report). The expanded allowlist covers the common background
 /// noise on a Windows 11 laptop while staying strictly opt-in per process:
@@ -81,7 +81,7 @@ const PROTECTED_PROCESS_NAMES: &[&str] = &[
 ///
 /// S50 fix: this MUST be HKLM, not HKCU. `set_os_turbo` runs inside the
 /// elevated bridge (SYSTEM context), so an HKCU write landed in the SYSTEM
-/// account's hive while `get_os_turbo` read the logged-in user's HKCU — the
+/// account's hive while `get_os_turbo` read the logged-in user's HKCU , the
 /// flag was therefore always "disabled" after an app restart. HKLM is
 /// machine-wide and visible to both contexts (same approach as
 /// performance.rs with `HKLM\SOFTWARE\MI\PerformanceMode`).
@@ -143,7 +143,7 @@ impl ProcessPowerStateSnapshot {
 /// Since F2 the snapshot only records processes whose **original** power
 /// state was not the Windows default, so on a typical machine it is empty and
 /// cannot rot. When it does carry entries they must still be backed by the
-/// same live process, or the record no longer describes the machine — that is
+/// same live process, or the record no longer describes the machine , that is
 /// exactly the 2026-10-26 failure (PIDs 9400/20704 exited, the snapshot kept
 /// being treated as valid for 12 days).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -228,7 +228,7 @@ fn original_state_for(
         .unwrap_or(ProcessPowerStateSnapshot::DEFAULT);
     // Defensive: never restore INTO the throttled state. A legacy snapshot
     // that recorded EcoQoS as the "original" would otherwise keep the process
-    // throttled after disable — the opposite of what disable promises.
+    // throttled after disable , the opposite of what disable promises.
     if recorded == throttling_state_snapshot(true) {
         ProcessPowerStateSnapshot::DEFAULT
     } else {
@@ -249,7 +249,7 @@ fn prune_snapshot_entries(snapshot: &mut OsTurboRecoverySnapshot, live_pids: &[u
 /// `OpenProcess` reports a PID that no longer exists as
 /// `ERROR_INVALID_PARAMETER` (87), either bare or wrapped as
 /// `HRESULT_FROM_WIN32(87)`. Anything else (access denied, timeout) means the
-/// process exists but could not be opened — a real failure, not a termination.
+/// process exists but could not be opened , a real failure, not a termination.
 fn open_error_means_process_gone(code: i32) -> bool {
     const ERROR_INVALID_PARAMETER: u32 = 87;
     const HRESULT_FROM_WIN32_BASE: u32 = 0x8007_0000;
@@ -306,7 +306,7 @@ pub struct OsTurboStatus {
     /// bridge binary still deserializes.
     #[serde(default)]
     pub snapshot_stale: bool,
-    /// S39-003 measured sweep data — truthful readback counts.
+    /// S39-003 measured sweep data , truthful readback counts.
     pub measured: OsTurboMeasuredStatus,
 }
 
@@ -321,7 +321,7 @@ pub struct OsTurboMeasuredStatus {
     pub inspected: u32,
     /// Candidates verified in the throttled state (readback-verified).
     pub applied: u32,
-    /// Live candidates found in the Windows default state — discovered but
+    /// Live candidates found in the Windows default state , discovered but
     /// not throttled yet. Reset on every restart of the process; unlike
     /// `restored` this is not a regression, it is work still to do.
     #[serde(default)]
@@ -358,7 +358,7 @@ pub fn get_os_turbo() -> HardwareResult<OsTurboStatus> {
         let mut snapshot_stale = false;
 
         // S68/F1 (OS Turbo "does nothing" bug): the flag said ENABLED while the
-        // recovery snapshot was missing OR — the 2026-10-26 failure — while
+        // recovery snapshot was missing OR , the 2026-10-26 failure , while
         // every process it recorded had already exited. Both states make the
         // feature a no-op that still claims to be on. Auto-repair captures a
         // FRESH snapshot from the current process state. The original
@@ -403,7 +403,7 @@ pub fn get_os_turbo() -> HardwareResult<OsTurboStatus> {
                     }
                     Err(e) => {
                         // Cannot capture (e.g. process enumeration failed): the
-                        // honest state is DISABLED — clear the stale flag rather
+                        // honest state is DISABLED , clear the stale flag rather
                         // than keep advertising a no-op.
                         log::warn!(
                             "[os_turbo] auto-repair capture failed ({e}) — clearing stale enabled flag"
@@ -449,7 +449,7 @@ pub fn get_os_turbo() -> HardwareResult<OsTurboStatus> {
 
 /// Enable OS Turbo optimizations.
 ///
-/// F2+F4: "enable" and "already enabled, apply now" are the same operation —
+/// F2+F4: "enable" and "already enabled, apply now" are the same operation ,
 /// throttle every live allowlisted candidate, not just the PIDs that happened
 /// to exist when the snapshot was first captured.
 fn enable_os_turbo() -> HardwareResult<OsTurboStatus> {
@@ -540,7 +540,7 @@ fn enable_os_turbo() -> HardwareResult<OsTurboStatus> {
 
 /// Disable OS Turbo optimizations.
 ///
-/// F2: restore by **discovery**, not by replaying a stale PID list — every
+/// F2: restore by **discovery**, not by replaying a stale PID list , every
 /// live allowlisted candidate is checked, so processes that were throttled
 /// after the snapshot was captured are freed too (they are not in the
 /// snapshot by design).
@@ -941,7 +941,7 @@ fn discover_candidates() -> HardwareResult<Vec<(u32, String)>> {
 /// `true` when this exact process incarnation is still running.
 #[cfg(windows)]
 fn identity_is_alive(identity: &ProcessIdentitySnapshot) -> bool {
-    // leak-check: audited — the handle is closed on both exit paths (S67).
+    // leak-check: audited , the handle is closed on both exit paths (S67).
     let Ok(handle) = open_process_for_read(identity.pid) else {
         return false;
     };
@@ -958,7 +958,7 @@ fn identity_is_alive(identity: &ProcessIdentitySnapshot) -> bool {
 ///
 /// F2: only the **power plan** and processes whose original state is not the
 /// Windows default are recorded. A process sitting in the default state needs
-/// no record — restoring it means writing the default back, which is always
+/// no record , restoring it means writing the default back, which is always
 /// valid. This is what makes "PIDs in the snapshot are dead" structurally
 /// impossible: there are usually no per-process entries at all.
 ///
@@ -1286,7 +1286,7 @@ enum ReadbackOutcome {
     Restored,
     /// Valid identity but in a state Turbo does not own (foreign mask).
     Other,
-    /// Exited or PID reused — cannot be attributed (counted as terminated,
+    /// Exited or PID reused , cannot be attributed (counted as terminated,
     /// never as a failure).
     Skipped,
     /// Open/read/set error on a process that still exists.
@@ -1318,7 +1318,7 @@ impl SweepCounts {
     }
 
     /// F3: drift is "there is work to do", and a live process that could not
-    /// be opened or read is work to do as well — the bridge runs as SYSTEM and
+    /// be opened or read is work to do as well , the bridge runs as SYSTEM and
     /// may well succeed where the unprivileged sweep failed. A process that no
     /// longer exists is `Skipped`, so it never reaches this branch.
     fn drift_detected(&self) -> bool {
@@ -1665,7 +1665,7 @@ async fn run_sweep() {
         // cancelled, already busy (single-flight), or in backoff.
         return;
     }
-    // Atomic claim after the cheap gate — guarantees no overlapping sweeps.
+    // Atomic claim after the cheap gate , guarantees no overlapping sweeps.
     if !state.try_begin_sweep() {
         return;
     }
@@ -1680,7 +1680,7 @@ async fn run_sweep() {
                 sweep.restored,
                 sweep.failures
             );
-            // Privileged writes go through the authenticated bridge ONLY —
+            // Privileged writes go through the authenticated bridge ONLY ,
             // never UAC, never a scheduled-task fallback.
             let refreshed = crate::elev_bridge::run_elevated_bridge_only(
                 "refresh_os_turbo",
@@ -1720,7 +1720,7 @@ async fn run_sweep() {
     state.record(&sweep, true);
 }
 
-/// Measure allowlisted candidates strictly by readback. Read-only — never
+/// Measure allowlisted candidates strictly by readback. Read-only , never
 /// writes, never dispatches; bounded by batch and sweep duration.
 ///
 /// F2: candidates come from live process enumeration, not from the recovery
@@ -1754,10 +1754,10 @@ fn measure_sweep() -> SweepCounts {
 }
 
 /// Open a process with read-only rights (`PROCESS_QUERY_LIMITED_INFORMATION`).
-/// The worker never requests write/set access — measurement only.
+/// The worker never requests write/set access , measurement only.
 #[cfg(windows)]
 fn open_process_for_read(pid: u32) -> Result<windows::Win32::Foundation::HANDLE, i32> {
-    // leak-check: audited — every exit path closes the handle explicitly (S67).
+    // leak-check: audited , every exit path closes the handle explicitly (S67).
     use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
 
     unsafe {
@@ -1849,7 +1849,7 @@ fn measure_candidate(
 /// Re-apply throttling to every live allowlisted candidate. Runs only inside
 /// the authenticated bridge (no UAC, no scheduled-task fallback). Bounded by
 /// the batch cap and the per-sweep duration budget. Only touches allowlisted,
-/// identity-verified processes — never protected, security or update
+/// identity-verified processes , never protected, security or update
 /// processes, and never EC/fan/power-limit registers.
 ///
 /// F1/F2/F4: repairs a missing or stale recovery snapshot (preserving its
@@ -2256,7 +2256,7 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn public_api_updates_a_disposable_child_state() {
-        // leak-check: audited — every exit path closes the handle explicitly (S67).
+        // leak-check: audited , every exit path closes the handle explicitly (S67).
         use std::os::windows::process::CommandExt;
         use std::process::Stdio;
         use windows::Win32::Foundation::CloseHandle;
@@ -2414,7 +2414,7 @@ mod tests {
     }
 
     /// F3: failures are drift (work the SYSTEM bridge may still complete), but
-    /// a process that simply exited is not — it is `Skipped`.
+    /// a process that simply exited is not , it is `Skipped`.
     #[test]
     fn drift_counts_pending_and_live_failures_but_not_terminations() {
         use super::SweepCounts;

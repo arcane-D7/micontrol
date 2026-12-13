@@ -2,7 +2,7 @@
 //!
 //! Prevention layer 3: a lightweight background sampler that watches the
 //! process's kernel handle count and private (commit) bytes. It converts a
-//! slow leak — which previously went unnoticed for **218 hours** — into a
+//! slow leak , which previously went unnoticed for **218 hours** , into a
 //! loud, timestamped WARN within minutes, plus a structured report the UI can
 //! surface.
 //!
@@ -23,12 +23,12 @@
 //! * The original `MIN_SAMPLES = 3` evaluated the very first sample pair, i.e.
 //!   **2 minutes** after process start, and fired twice on startup ramps:
 //!   925 handles (+3.5/min) and 643 handles (+5.0/min). Eleven hours later the
-//!   counts were 640/647 — flat. The real historical leak was 188,715 handles
+//!   counts were 640/647 , flat. The real historical leak was 188,715 handles
 //!   (~11/min sustained for 218 h) and `RADAR_PRE_LEAK_64` is a separate,
 //!   OS-side signal to be watched, not a reason to lower these thresholds.
 //! * A rate is now only actionable after [`MIN_SAMPLES`] samples **and**
 //!   [`MIN_SPAN`] of wall-clock history, and a handle alarm additionally
-//!   requires [`ABSOLUTE_HANDLE_FLOOR`] handles — a process that ramps from
+//!   requires [`ABSOLUTE_HANDLE_FLOOR`] handles , a process that ramps from
 //!   300 to 900 handles is not the failure mode we care about.
 //! * The first [`WARMUP`] of process life uses doubled thresholds
 //!   ([`WARMUP_FACTOR`]): WebView2/COM warm-up naturally grows handles and
@@ -95,7 +95,7 @@ pub const WARMUP_FACTOR: f64 = 2.0;
 /// Log cooldown after a leak alert (prevents log flooding during a leak).
 const LOG_COOLDOWN: Duration = Duration::from_secs(30 * 60);
 
-/// Ring buffer capacity — 15 min window at 60 s = 15 samples; keep 32.
+/// Ring buffer capacity , 15 min window at 60 s = 15 samples; keep 32.
 const RING: usize = 32;
 
 /// One measurement.
@@ -150,7 +150,7 @@ impl Ring {
     }
 }
 
-/// Result of one evaluation pass — also the shape returned to the UI.
+/// Result of one evaluation pass , also the shape returned to the UI.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct LeakReport {
     pub handles: u32,
@@ -172,7 +172,7 @@ static LEAKING: AtomicBool = AtomicBool::new(false);
 static ALERTS: AtomicU64 = AtomicU64::new(0);
 
 /// Start the monitor once (idempotent). The task lives for the process
-/// lifetime — it is a detector, not a workload, so there is nothing to cancel.
+/// lifetime , it is a detector, not a workload, so there is nothing to cancel.
 pub fn start() {
     if STARTED.swap(true, Ordering::SeqCst) {
         return;
@@ -183,7 +183,7 @@ pub fn start() {
             let mut ring = Ring::new();
             let mut last_log: Option<Instant> = None;
             // Warm-up is measured from the sampler start, which is right after
-            // the app's setup — close enough to process start for a 30 min gate.
+            // the app's setup , close enough to process start for a 30 min gate.
             let started_at = Instant::now();
 
             loop {
@@ -232,7 +232,7 @@ pub fn start() {
         .ok();
 }
 
-/// Latest report for the UI/commands (no sampling — reads cached statics).
+/// Latest report for the UI/commands (no sampling , reads cached statics).
 pub fn latest() -> LeakReport {
     let handles = LAST_HANDLES.load(Ordering::Relaxed);
     let commit_bytes = LAST_COMMIT_MB.load(Ordering::Relaxed) * 1024 * 1024;
@@ -267,7 +267,7 @@ fn sample_and_evaluate(ring: &mut Ring, warmup: bool) -> Option<LeakReport> {
     Some(evaluate(ring, now, handles, commit_bytes, warmup))
 }
 
-/// Pure rate evaluation — no syscalls, no statics, so the whole decision can
+/// Pure rate evaluation , no syscalls, no statics, so the whole decision can
 /// be exercised with a synthetic series.
 ///
 /// A rate is reported as soon as there are two samples (useful for
@@ -378,7 +378,7 @@ mod tests {
         }
     }
 
-    /// Ring built from `(seconds from now, handles, commit)` — production
+    /// Ring built from `(seconds from now, handles, commit)` , production
     /// cadence is one sample per 60 s.
     fn series(points: &[(i64, u32, u64)], now: Instant) -> Ring {
         let mut ring = Ring::new();
@@ -542,7 +542,7 @@ mod tests {
         );
     }
 
-    /// Sample count alone is not enough — the span gate must also pass.
+    /// Sample count alone is not enough , the span gate must also pass.
     #[test]
     fn insufficient_span_never_flags() {
         let now = test_now();

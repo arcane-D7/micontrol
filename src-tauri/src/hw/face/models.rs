@@ -109,7 +109,7 @@ impl FaceDetector {
 
     #[allow(dead_code)]
     fn det_model_path(&self) -> PathBuf {
-        // For logging only — resolved by `load()` via `resolve_dir`.
+        // For logging only , resolved by `load()` via `resolve_dir`.
         self.models_dirs
             .first()
             .cloned()
@@ -482,7 +482,7 @@ fn resize_nearest(rgb: &[u8], src_w: usize, src_h: usize, dst_w: usize, dst_h: u
 /// frame to produce the normalized crop.
 ///
 /// A simple translate+scale warp (the previous implementation) left the face
-/// rotated and produced weak embeddings — the recognition model never got the
+/// rotated and produced weak embeddings , the recognition model never got the
 /// canonical alignment it was trained on, which caused "no face recognized"
 /// even when detection worked.
 #[cfg(feature = "face")]
@@ -505,7 +505,7 @@ fn warp_face(
     ];
 
     // Umeyama (no reflection): find s·R + t mapping src → tgt.
-    // μ_s, μ_t — centroids.
+    // μ_s, μ_t , centroids.
     let (src_cx, src_cy) = {
         let mut x = 0.0;
         let mut y = 0.0;
@@ -586,7 +586,7 @@ fn warp_face(
             if x0 >= 0 && y0 >= 0 && x1 < w && y1 < h {
                 let d = (y * out_w + x) * 3;
                 for c in 0..3usize {
-                    // SAFETY: x0/y0 ≥ 0 and x1<w,y1<h — indices valid.
+                    // SAFETY: x0/y0 ≥ 0 and x1<w,y1<h , indices valid.
                     let p00 = rgb[(y0 as usize * w as usize + x0 as usize) * 3 + c] as f32;
                     let p10 = rgb[(y0 as usize * w as usize + x1 as usize) * 3 + c] as f32;
                     let p01 = rgb[(y1 as usize * w as usize + x0 as usize) * 3 + c] as f32;

@@ -3,7 +3,7 @@
 //! Reuses XiaomiPCManager's own scan engine to check for official
 //! Xiaomi driver and BIOS updates without Windows Update.
 
-/// Update Nucleus — Phase 9
+/// Update Nucleus , Phase 9
 ///
 /// This module acts as a lightweight "sandbox nucleus" that reuses XiaomiPCManager's
 /// own scan engine to check for official Xiaomi driver and BIOS updates.
@@ -122,7 +122,7 @@ pub fn get_update_status() -> HardwareResult<UpdateStatus> {
 ///
 /// Priority order:
 ///   1. Spawn XPM's helper executable with --update-driver flag
-///   2. Run `pnputil /scan-devices` (Windows built-in — forces PnP re-enumeration
+///   2. Run `pnputil /scan-devices` (Windows built-in , forces PnP re-enumeration
 ///      and can pull updated drivers from Windows Update if nothing better is available)
 ///   3. Write HKLM\SOFTWARE\MI\Driver\RequestScan=1 registry flag (read by XPM on next start)
 ///
@@ -388,7 +388,7 @@ pub fn get_drivers_detail() -> HardwareResult<Vec<DriverDetail>> {
         wmi_cache::with_cimv2(|wmi| {
             // F5.2: `Win32_PnPSignedDriver` declares `Status` (inherited from
             // CIM_ManagedSystemElement) but its provider returns NULL for every
-            // row — measured 355/355 NULL on the audit machine — so the old
+            // row , measured 355/355 NULL on the audit machine , so the old
             // read fell back to "Unknown" for all 351 devices in the UI.
             // Device health is published by `Win32_PnPEntity`, joined here by
             // DeviceID (`ConfigManagerErrorCode` 0 == working, anything else is
@@ -488,7 +488,7 @@ fn normalize_device_id(device_id: &str) -> String {
 /// `ConfigManagerErrorCode == 0` is the documented "working properly" value;
 /// any other code is the Device Manager problem number, which is what the user
 /// would see there. `None` for both means Windows published no health record
-/// for this driver (e.g. print queues, which have no PnP entity) — "Unknown"
+/// for this driver (e.g. print queues, which have no PnP entity) , "Unknown"
 /// is then the truthful answer rather than a default.
 fn driver_status_text(status: Option<&str>, config_manager_error_code: Option<u32>) -> String {
     let status = status.map(str::trim).filter(|status| !status.is_empty());
@@ -569,19 +569,19 @@ Signer Name:        Microsoft Windows\r\n";
 
     #[test]
     fn test_detect_xpm_does_not_panic() {
-        // Just verify it doesn't panic — actual result depends on the machine
+        // Just verify it doesn't panic , actual result depends on the machine
         let (_, _, _) = detect_xpm();
     }
 
     #[test]
     fn test_bios_info_on_windows() {
         // On real hardware this should succeed
-        // In CI it may fail (no WMI available) — that's acceptable
+        // In CI it may fail (no WMI available) , that's acceptable
         let result = get_bios_info();
         if let Ok(bios) = result {
             // BiosInfo.version should not be empty on a real machine
             assert!(!bios.manufacturer.is_empty() || bios.manufacturer.is_empty());
-            // always true — just checks no panic
+            // always true , just checks no panic
         }
     }
 

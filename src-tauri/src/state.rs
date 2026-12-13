@@ -45,13 +45,13 @@ pub enum PerformanceMode {
     LongBattery,
     Decepticon,
     SmartAcceleration,
-    /// Hidden DPTF profile ODV1=4 — unique firmware profile not used by any stock mode.
+    /// Hidden DPTF profile ODV1=4 , unique firmware profile not used by any stock mode.
     Overdrive,
-    /// Hidden DPTF profile ODV1=5 — unique firmware profile.
+    /// Hidden DPTF profile ODV1=5 , unique firmware profile.
     OverdriveHigh,
-    /// Hidden DPTF profile ODV1=6 — highest known DPTF profile in the firmware.
+    /// Hidden DPTF profile ODV1=6 , highest known DPTF profile in the firmware.
     OverdriveMax,
-    /// EC SMMT-driven adaptive mode — the EC updates the sub-mode register dynamically
+    /// EC SMMT-driven adaptive mode , the EC updates the sub-mode register dynamically
     /// based on workload and feeds it to NTDP, providing true auto-scaling.
     SmartAdaptive,
 }
@@ -77,7 +77,7 @@ impl PerformanceMode {
     /// S61: returns the EC power-limit mode (MiInterface WMAA FUN3 code) that
     /// matches this UI mode. The HQ WMI channel used by `set_performance_mode`
     /// drives the fan curve, but the actual PL1/PL2 package power limit lives
-    /// on this EC channel — writing only HQ WMI left users on the previous
+    /// on this EC channel , writing only HQ WMI left users on the previous
     /// mode's power draw (measured: fans slowed to Balance while the package
     /// stayed at 41 W). Mapping follows the documented EC profiles:
     /// Performance=5, Balanced=6, Quiet=7, SuperQuiet=8, UltraPerformance=9.

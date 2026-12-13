@@ -1,11 +1,11 @@
 /**
- * AiAnalysis — dedicated AI Analysis tab component.
+ * AiAnalysis , dedicated AI Analysis tab component.
  *
  * Four cards:
- *  1. Settings — enable toggle, polling interval, daily analyses
- *  2. Live Charts — inline SVG showing last N log entries
- *  3. AI Analysis — trigger + latest result rendered as markdown
- *  4. Log Table — collapsible raw log viewer
+ *  1. Settings , enable toggle, polling interval, daily analyses
+ *  2. Live Charts , inline SVG showing last N log entries
+ *  3. AI Analysis , trigger + latest result rendered as markdown
+ *  4. Log Table , collapsible raw log viewer
  */
 
 import { useState, useEffect, useCallback } from 'react';

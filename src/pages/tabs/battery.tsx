@@ -1,5 +1,5 @@
 /**
- * Tab Bateria — POC hairline (spec §5.2/§5.3, 9 blocos).
+ * Tab Bateria , POC hairline (spec §5.2/§5.3, 9 blocos).
  *
  * 1. Título + subtítulo            → PageHeader
  * 2-5. Herói, barra + marca do limite, fase de carga, fonte/potência/tempo
@@ -44,7 +44,7 @@ function useBatteryFreshness(hasBattery: boolean, ageMs?: number) {
     );
   }, [hasBattery, ageMs]);
 
-  // Um tick por segundo, e só para o contador — não re-renderiza dados.
+  // Um tick por segundo, e só para o contador , não re-renderiza dados.
   useEffect(() => {
     const id = setInterval(() => {
       if (lastReadRef.current == null) return;
@@ -91,14 +91,14 @@ function BatteryTab({ hw }: Props) {
     [setCare, setChargingThreshold, reloadCare],
   );
 
-  /** Desligar a proteção implica "sem limite" (100) — é o que o EC faz. */
+  /** Desligar a proteção implica "sem limite" (100) , é o que o EC faz. */
   const disableCare = useCallback(async () => {
     await setCare(false);
     await setChargingThreshold(100);
     await reloadCare();
   }, [setCare, setChargingThreshold, reloadCare]);
 
-  /** Aplicar um nível com a proteção já ligada — relê a verdade do firmware. */
+  /** Aplicar um nível com a proteção já ligada , relê a verdade do firmware. */
   const applyThreshold = useCallback(
     async (limit: number) => {
       await setChargingThreshold(limit);

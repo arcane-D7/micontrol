@@ -2,7 +2,7 @@
 //!
 //! The app log (`tauri-app.log` / `tauri-dev-trace.log`), the elevated helper
 //! log (`tauri-app-helper.log`), the bridge service log (`bridge.log`) and the
-//! watchdog log are all append-only files. Left alone they grow without bound —
+//! watchdog log are all append-only files. Left alone they grow without bound ,
 //! `tauri-app.log` reached 77 MB and `bridge.log` 18 MB in a single release
 //! cycle, which makes them expensive to ship with a bug report and slow to open.
 //!
@@ -16,7 +16,7 @@
 //!
 //! Each process family owns its own file (see `debug_log`): the app writes
 //! `tauri-app.log`, the elevated helper writes `tauri-app-helper.log`. That is
-//! the fix for the 2026-11-07 **P5** finding — 15 physically corrupted lines
+//! the fix for the 2026-11-07 **P5** finding , 15 physically corrupted lines
 //! caused by the app and 3 728 short-lived helper processes appending to the
 //! same file at the same time. Rotation state is per-process (`radix`), so
 //! sharing a file between processes also races the rename; never do it.
@@ -24,7 +24,7 @@
 //! ## Whole-line writes
 //!
 //! Every record is handed to the OS in a **single** `write_all` call on a
-//! handle opened with `append(true)` — on Windows that is `FILE_APPEND_DATA`,
+//! handle opened with `append(true)` , on Windows that is `FILE_APPEND_DATA`,
 //! which makes the kernel place the whole buffer at the end of the file. Do not
 //! build the line with several `write!` calls: each one is a separate syscall
 //! and a second writer can land between them (that is exactly how
@@ -56,7 +56,7 @@ fn rotation_lock() -> &'static Mutex<()> {
 ///
 /// `panic::lock_or_recover` logs on poison, and that log record re-enters this
 /// module (formatter → rotating file → rotate) while the poisoned guard is
-/// still alive inside the `PoisonError` — a self-deadlock. Rotation must stay
+/// still alive inside the `PoisonError` , a self-deadlock. Rotation must stay
 /// silent on recovery.
 fn rotation_guard() -> std::sync::MutexGuard<'static, ()> {
     match rotation_lock().lock() {
@@ -271,7 +271,7 @@ mod tests {
         assert!(!path.exists());
 
         // A record larger than the cap is rotated ONCE and then written; the
-        // next write rotates it away again — never an infinite rotate loop.
+        // next write rotates it away again , never an infinite rotate loop.
         fs::write(&path, vec![b'b'; cap as usize * 4]).unwrap();
         let mut sink = RotatingFile::new(path.clone(), cap, 7);
         sink.write_all(b"huge\n").unwrap();
@@ -326,7 +326,7 @@ mod tests {
             "the first crossing write does not rotate; it fills the file"
         );
         // The next write sees a file at the cap, rotates it away, and reopens
-        // a fresh live file — the mechanism that bounds growth.
+        // a fresh live file , the mechanism that bounds growth.
         sink.write_all(b"after").unwrap();
         sink.flush().unwrap();
         assert!(rotated_path(&path, 1).exists(), "oversized file rotated");
@@ -377,7 +377,7 @@ mod tests {
         }
         let text = fs::read_to_string(&path).unwrap();
         assert_eq!(text.lines().count(), 50);
-        // Every physical line is exactly "<timestamp> line N" — no fragment
+        // Every physical line is exactly "<timestamp> line N" , no fragment
         // from a neighbouring write can appear in the middle.
         for (i, line) in text.lines().enumerate() {
             assert!(
@@ -391,7 +391,7 @@ mod tests {
 
     /// P5 regression: N threads, each with its **own** append handle (the same
     /// situation as several processes / helper invocations), write records to
-    /// one file. Every physical line must be complete — no line may contain two
+    /// one file. Every physical line must be complete , no line may contain two
     /// records and no record may be lost.
     #[test]
     fn concurrent_writers_never_tear_a_line() {

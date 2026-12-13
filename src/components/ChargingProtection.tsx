@@ -1,15 +1,15 @@
 /**
- * Proteção da bateria — blocos 6, 7 e 8 da spec §5.3.
+ * Proteção da bateria , blocos 6, 7 e 8 da spec §5.3.
  *
  * Resolve o RED UX-01 (clique morto): com a proteção desligada, clicar num
  * nível **liga a proteção e aplica o nível** num só gesto. Não há
- * `pointer-events:none` nem `opacity:.4` mudo — há uma razão escrita e um
+ * `pointer-events:none` nem `opacity:.4` mudo , há uma razão escrita e um
  * caminho para agir.
  *
  * Resolve o RED UX-09 (feedback sem delta): o segmento marca em ≤100 ms
  * (optimistic), a linha diz "A aplicar 80%…", a confirmação nomeia valor +
  * hora, e o toast nomeia valor + consequência. Se a escrita no EC falhar, o
- * segmento **reverte** e aparece um erro inline com "Tentar de novo" — nunca um
+ * segmento **reverte** e aparece um erro inline com "Tentar de novo" , nunca um
  * toast que não diz o que mudou.
  *
  * Merge f4/battery-poc × f4/tabs-cognitive: o dono do estado `care` passou a
@@ -31,13 +31,13 @@ import { Segmented, type SegmentedOption } from './ui/segmented';
 import { Switch } from './ui/switch';
 
 // `t` from useI18n types keys as a literal union; error.ts' TranslateFn takes
-// any string — wrap it (matches the pattern used across the codebase).
+// any string , wrap it (matches the pattern used across the codebase).
 const translate: TranslateFn = (key) => t(key as never);
 
 const LEVELS = [40, 50, 60, 70, 80, 100] as const;
 const RECOMMENDED = 80;
 
-/** Local wall-clock HH:MM — a confirmação diz *quando*, não só *o quê*. */
+/** Local wall-clock HH:MM , a confirmação diz *quando*, não só *o quê*. */
 function clockTime(): string {
   const d = new Date();
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
@@ -46,7 +46,7 @@ function clockTime(): string {
 export interface ChargingProtectionProps {
   /** Limite configurado; 100 = sem limite. */
   threshold: number;
-  /** Nível atual da bateria — alternativa a `battery.level` (compat). */
+  /** Nível atual da bateria , alternativa a `battery.level` (compat). */
   level?: number;
   /** null = a ler `get_battery_care`. */
   care?: boolean | null;
@@ -76,7 +76,7 @@ export interface ChargingProtectionProps {
    *
    * Vem do backend, que a calcula a partir do último read-back do firmware e
    * do snapshot da bateria. Quando presente é ela que governa a linha de
-   * estado: "a segurar nos 80%", "acima do limite — este firmware não
+   * estado: "a segurar nos 80%", "acima do limite , este firmware não
    * descarrega", "a carregar até aos 80%".
    */
   holdState?: ChargeHoldState | null;
@@ -174,7 +174,7 @@ export default function ChargingProtection({
   };
 
   // Estado real do firmware. `applied` só é true quando o read-back do WMAA
-  // devolveu o mesmo nível que o registry pede — sem isso não há prova de que
+  // devolveu o mesmo nível que o registry pede , sem isso não há prova de que
   // o EC recebeu o limite, e o cartão não pode dizer "pausa".
   const applied = limitState ? limitState.applied : null;
   const hardwareKnown = limitState?.hardware_threshold != null;

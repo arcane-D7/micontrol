@@ -3,11 +3,11 @@
  *
  * Two behaviours live here so they can be unit-tested without a DOM:
  *
- * 1. `resolveVolumeIntent` — Windows' own flyout unmutes the endpoint when the
+ * 1. `resolveVolumeIntent` , Windows' own flyout unmutes the endpoint when the
  *    slider moves while muted. MiControl used to keep the endpoint muted *and*
  *    force the thumb to 0 (`value={muted ? 0 : volume}`), so dragging produced
  *    silence and the thumb snapped back on the next poll (audit P2-C).
- * 2. `debounceCommit` — the slider used to invoke `set_audio_volume` once per
+ * 2. `debounceCommit` , the slider used to invoke `set_audio_volume` once per
  *    pixel (audit P3). A short trailing debounce plus a flush on release keeps
  *    the same perceived latency with one IPC call per gesture.
  */

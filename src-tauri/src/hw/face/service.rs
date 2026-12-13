@@ -1,4 +1,4 @@
-//! Face auth pipeline — the state machine behind a lock-screen unlock.
+//! Face auth pipeline , the state machine behind a lock-screen unlock.
 //!
 //! Port of the reference `face_hello/auth.py`:
 //!   liveness (active challenge) → anti-spoof (passive, optional)
@@ -155,7 +155,7 @@ impl AuthSession {
                 }
                 // If liveness just passed on this frame, process recognition
                 // with the same frame's embedding. Otherwise wait for the next
-                // frame — never recurse while still in the liveness phase.
+                // frame , never recurse while still in the liveness phase.
                 if moved_to_recognize {
                     self.feed(avg_ear, yaw, embedding);
                 }
@@ -247,7 +247,7 @@ mod tests {
         vec![v; 512]
     }
 
-    /// An embedding that differs strongly in *direction* from `emb(v)` —
+    /// An embedding that differs strongly in *direction* from `emb(v)` ,
     /// half with inverted sign → cosine ≈ 0 (orthogonal-ish).
     fn emb_diff(v: f32) -> Vec<f32> {
         let mut out = vec![v; 512];
@@ -388,7 +388,7 @@ mod tests {
         store.settings.liveness_enabled = false;
         store.settings.match_threshold = 0.0; // accept any similarity
         store.settings.match_margin = 0.2; // require clear winner
-                                           // alice emb 0.5; bob emb 0.45 — cosine ≈ 0.999, margin ≈ 0.0007 < 0.2.
+                                           // alice emb 0.5; bob emb 0.45 , cosine ≈ 0.999, margin ≈ 0.0007 < 0.2.
         store.add_template("alice", emb(0.5), "front").unwrap();
         store.add_template("bob", emb(0.45), "front").unwrap();
 

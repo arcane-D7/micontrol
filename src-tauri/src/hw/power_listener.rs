@@ -16,7 +16,7 @@
 //!
 //! > **Why user32 and not powrprof (P1-1, recheck 2026-11-11).** The app used
 //! > to call `powrprof!PowerSettingRegisterNotification`, which returns
-//! > `ERROR_INVALID_PARAMETER` (87) on this host no matter the window kind —
+//! > `ERROR_INVALID_PARAMETER` (87) on this host no matter the window kind ,
 //! > proven by an isolated probe from a clean process with a valid, message-only
 //! > *and* top-level window. `user32!RegisterPowerSettingNotification` returns a
 //! > valid `HPOWERNOTIFY` for the same window and the same GUID. The powrprof
@@ -29,13 +29,13 @@
 //! - WMAA has LOTS (`0x0C00/0x02`), a *configuration* value (lid open type),
 //!   not a live switch state,
 //! - `Kernel-Power` logs event 107 only when the lid action *acts* (sleep or
-//!   shutdown). With "lid close = do nothing" — the owner's setting — the
+//!   shutdown). With "lid close = do nothing" , the owner's setting , the
 //!   System log contains **no** lid records at all, which is why a
 //!   "fan ramps with the lid closed" complaint could not be correlated after
 //!   the fact.
 //!
 //! Every transition is logged at INFO with a thermal snapshot (temps, package
-//! power, EC mode) taken on a separate thread — the message loop must never
+//! power, EC mode) taken on a separate thread , the message loop must never
 //! block on WMI. The state is exposed through [`lid_state`] so other modules
 //! (e.g. `hw::fan`) can report it instead of guessing.
 
@@ -61,7 +61,7 @@ const PBT_APMRESUMESUSPEND: u32 = 7;
 const PBT_APMRESUMEAUTOMATIC: u32 = 18;
 const PBT_APMSUSPEND: u32 = 4;
 
-/// `GUID_LIDSWITCH_STATE_CHANGE` — `{BA3E0F4D-B817-4094-A2D1-D56379E6A0F3}`.
+/// `GUID_LIDSWITCH_STATE_CHANGE` , `{BA3E0F4D-B817-4094-A2D1-D56379E6A0F3}`.
 ///
 /// Not exported by the `windows` crate; spelled out here so the value is
 /// reviewable. Data byte: non-zero = lid open, zero = lid closed.
@@ -150,7 +150,7 @@ impl LidRegistration {
 ///
 /// This is the startup self-test: a dead subscription is a **missing feature**
 /// and must be loud. The 2026-11-11 recheck found `Win32 error 87` at WARN once
-/// at boot and then 19 h 30 m of silence — including a real S3 cycle — while
+/// at boot and then 19 h 30 m of silence , including a real S3 cycle , while
 /// `lid_open` stayed `null`. An operator reading the log could not tell that
 /// from "the lid never moved".
 pub fn registration_log_level(outcome: LidRegistration) -> log::Level {
@@ -180,8 +180,8 @@ type RegisterAttempt = Result<isize, u32>;
 
 /// Try user32 first, powrprof second, and report what happened.
 ///
-/// The two attempts are injected so the failure path — the one that was
-/// silently swallowed in production — is unit-testable without a window, a
+/// The two attempts are injected so the failure path , the one that was
+/// silently swallowed in production , is unit-testable without a window, a
 /// message loop, or a real failure of either DLL.
 fn register_lid_notifications_with<U, P>(user32: U, powrprof: P) -> LidRegistrationOutcome
 where
@@ -294,7 +294,7 @@ pub fn start_power_listener() {
             // state immediately, so `lid_state()` is populated from boot.
             //
             // P1-1: user32 first (powrprof returns 87 on this host), with the
-            // powrprof call kept as a fallback. Both failures are an ERROR —
+            // powrprof call kept as a fallback. Both failures are an ERROR ,
             // the outcome is logged, not swallowed.
             let hwnd = hwnd.unwrap();
             let outcome = register_lid_notifications_with(
@@ -346,7 +346,7 @@ pub fn start_power_listener() {
     });
 }
 
-/// Window procedure — handles WM_POWERBROADCAST messages.
+/// Window procedure , handles WM_POWERBROADCAST messages.
 extern "system" fn window_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if msg == WM_POWERBROADCAST {
         let event_type = wparam.0 as u32;
@@ -439,7 +439,7 @@ fn reapply_saved_performance() {
 /// The snapshot is the evidence the historical investigation lacked: it records
 /// what the machine was doing at the exact moment the lid moved, so a later
 /// "the fan ramped" report can be checked against temps/power/EC mode instead
-/// of being reconstructed from unrelated timestamps. Runs on its own thread —
+/// of being reconstructed from unrelated timestamps. Runs on its own thread ,
 /// the WMI/pipe reads must not block the window message loop.
 fn log_lid_snapshot(open: bool) {
     std::thread::spawn(move || match crate::hw::fan::get_fan_info() {
@@ -477,7 +477,7 @@ fn on_resume() {
     crate::hw::wmi_cache::invalidate();
 
     // P1-2 (recheck 2026-11-11): the EC forgets the charging limit across an
-    // S3 cycle — the 02:23 → 10:55 resume left the hardware at 100 % while
+    // S3 cycle , the 02:23 → 10:55 resume left the hardware at 100 % while
     // the user had asked for 80 %. This is a power event, not a poll, so it
     // takes the forced path (30 s floor instead of the 5 min window); the
     // failure backoff still applies. Fire-and-forget: this runs on the window

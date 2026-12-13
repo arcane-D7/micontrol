@@ -10,8 +10,8 @@
 //!   - `Enabled`        DWORD (default 0)
 //!   - `PhoneMac`       SZ    (e.g. "AA:BB:CC:DD:EE:FF", uppercase, optional)
 //!   - `PhoneName`      SZ    (e.g. "Xiaomi 14T", optional)
-//!   - `RssiLockDbm`    DWORD (default -70) — presence lost below this
-//!   - `LockEnabled`    DWORD (default 0)  — auto LockWorkStation on loss
+//!   - `RssiLockDbm`    DWORD (default -70) , presence lost below this
+//!   - `LockEnabled`    DWORD (default 0)  , auto LockWorkStation on loss
 //!
 //! Isolation: standalone. It does not touch other hardware modules; the scan
 //! runs on a dedicated OS thread (btleplug requires WinRT, which must be used
@@ -601,11 +601,11 @@ fn request_lock(cfg: &PresenceConfig, rssi: Option<i32>, far_seconds: u64) {
 /// no separators.
 ///
 /// Three formats are in play and they must all compare equal:
-///   - `AA:BB:CC:DD:EE:FF` — what `btleplug` prints for `BDAddr` on Windows
+///   - `AA:BB:CC:DD:EE:FF` , what `btleplug` prints for `BDAddr` on Windows
 ///     (`Display` impl in `bdaddr.rs`), i.e. every address the scan sees;
-///   - `AA-BB-CC-DD-EE-FF` — what this module used to store and what the BLE
+///   - `AA-BB-CC-DD-EE-FF` , what this module used to store and what the BLE
 ///     picker (`ble_scan::extract_address_from_id`) writes to the registry;
-///   - `AABBCCDDEEFF` — no separators.
+///   - `AABBCCDDEEFF` , no separators.
 ///
 /// Returns `None` for anything that is not 12 hex digits (e.g. a synthetic
 /// `"Bluetooth device"` placeholder), so callers can tell "unparseable" from
@@ -623,7 +623,7 @@ enum MatchKind {
 }
 
 /// What the scan is looking for: the configured MAC (canonical) and/or name
-/// (trimmed, lower-case). Both are held at once on purpose — the MAC is the
+/// (trimmed, lower-case). Both are held at once on purpose , the MAC is the
 /// precise key, the name is the fallback for phones that advertise a
 /// randomised BLE address (see H2 in the audit), and a phone may be
 /// identified by either.
@@ -649,7 +649,7 @@ impl MatchTarget {
     }
 
     /// Match a device identity. `address` is whatever the backend prints
-    /// (dashes or colons — both are canonicalised); `local_name` is the
+    /// (dashes or colons , both are canonicalised); `local_name` is the
     /// advertisement's local name, when present.
     ///
     /// **Exact MAC wins.** When a parseable MAC is configured it is the only
@@ -675,7 +675,7 @@ impl MatchTarget {
     }
 
     /// True when the advertisement carries the configured name but the address
-    /// is not the bound one — i.e. a possible BLE address rotation.
+    /// is not the bound one , i.e. a possible BLE address rotation.
     fn name_only_hit(&self, local_name: Option<&str>) -> bool {
         match (self.name.as_deref(), local_name) {
             (Some(want), Some(got)) => want == normalize_name(got),
@@ -734,7 +734,7 @@ async fn scan_for_device(target: &MatchTarget) -> Result<Option<FoundDevice>, St
         return Err("no BLE adapter found".to_string());
     }
 
-    // Try every adapter — a phone may be bound to the second radio.
+    // Try every adapter , a phone may be bound to the second radio.
     let mut last_err: Option<String> = None;
     let mut name_only: Vec<String> = Vec::new();
     for central in adapters {
@@ -795,7 +795,7 @@ mod tests {
     /// Uses RAII via a `Drop` impl: hide in `new()`, restore in `drop()`.
     struct HiddenBlePresenceKey {
         /// Original values read before deletion. `None` entries mark values
-        /// that did not exist — restoring means simply not writing them back.
+        /// that did not exist , restoring means simply not writing them back.
         enabled: Option<u32>,
         phone_mac: Option<String>,
         phone_name: Option<String>,
@@ -855,7 +855,7 @@ mod tests {
         /// Best-effort restore of the developer's real configuration.
         fn drop(&mut self) {
             if !self.had_real_key {
-                return; // Nothing to restore — the key was already absent.
+                return; // Nothing to restore , the key was already absent.
             }
 
             use crate::util::registry::RegKeyGuard;
@@ -969,7 +969,7 @@ mod tests {
     fn target_does_not_match_other_devices() {
         let t = target(Some("FC-43-45-81-4B-9A"), Some("Xiaomi 14T")).unwrap();
         assert_eq!(t.matches("FC:43:45:81:4B:9B", Some("TV Box")), None);
-        // Same name, different case-insensitive compare still works — but an
+        // Same name, different case-insensitive compare still works , but an
         // unrelated name must not match.
         assert_eq!(t.matches("FC:43:45:81:4B:9B", Some("Xiaomi 14")), None);
     }
@@ -1020,7 +1020,7 @@ mod tests {
     // Reproduces the 2026-11-08 incident: the bound device (Amazfit Balance 2,
     // D8:80:3C:D0:1C:A4) read -52 dBm, one advertisement was missed, and the
     // workstation locked twice in 60 s. None of these tests touch the radio or
-    // `LockWorkStation` — the gate is pure.
+    // `LockWorkStation` , the gate is pure.
 
     fn lock_cfg() -> PresenceConfig {
         PresenceConfig {
@@ -1128,7 +1128,7 @@ mod tests {
         gate.observe(Sample::Seen(Some(-50)), &cfg, t0);
         // Misses at 30/60 s are advertising gaps (grace is 75 s). The first
         // counting miss is at 90 s (streak 1), then 120 s (2) and 150 s (3,
-        // far for 135 s) — so a lock by absence alone needs 2.5 min, never a
+        // far for 135 s) , so a lock by absence alone needs 2.5 min, never a
         // single dropped advertisement.
         let mut locked = None;
         for i in 1..=6u32 {
@@ -1258,7 +1258,7 @@ mod tests {
         out
     }
 
-    /// **Radio test — needs the phone next to the PC.** Not part of the normal
+    /// **Radio test , needs the phone next to the PC.** Not part of the normal
     /// suite:
     ///
     /// ```text
@@ -1266,7 +1266,7 @@ mod tests {
     /// ```
     ///
     /// It does ONE scan pass and asserts that the configured phone is matched
-    /// by canonical MAC — the exact comparison the audit found broken
+    /// by canonical MAC , the exact comparison the audit found broken
     /// (`FC-43-45-81-4B-9A` stored vs `FC:43:45:81:4B:9A` reported). The
     /// address comes from `MICONTROL_BLE_TEST_MAC`, falling back to the
     /// registry `PhoneMac`, so the saved configuration is not modified.
@@ -1324,8 +1324,8 @@ mod tests {
         println!("[ble_presence.test] matched {} ({:?})", hit.0, hit.1);
     }
 
-    /// Recheck 2026-11-14: the sampler wrote one INFO per 30 s scan — 6 410
-    /// lines in 53 h, 66 % of the app log — carrying nothing but counters. A
+    /// Recheck 2026-11-14: the sampler wrote one INFO per 30 s scan , 6 410
+    /// lines in 53 h, 66 % of the app log , carrying nothing but counters. A
     /// transition is still news, and a 5-minute heartbeat keeps the line
     /// available to the field-test procedure documented in the skill.
     #[test]

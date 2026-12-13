@@ -1,11 +1,11 @@
 /**
- * usePowerProfiles — app-level lifecycle for the "Power Profiles" toggle.
+ * usePowerProfiles , app-level lifecycle for the "Power Profiles" toggle.
  *
  * ## Why this hook exists (audit 2026-11-07, P2-6)
  *
  * The AC/DC auto-switch used to be a `useEffect` **inside** `PerformanceTab`.
- * `MainWindow` renders tabs with `key={activeTab}`, so the effect — and the
- * toggle's only consumer — died every time the user left the Performance tab,
+ * `MainWindow` renders tabs with `key={activeTab}`, so the effect , and the
+ * toggle's only consumer , died every time the user left the Performance tab,
  * and the hardware poll that fed it stops while the window is hidden. The
  * toggle was therefore decorative: it only worked while the user was staring at
  * the tab.
@@ -30,7 +30,7 @@ import { invoke } from '@tauri-apps/api/core';
 import type { AppSettings } from '../types/settings';
 import type { PerformanceMode } from '../types/hardware';
 
-/** Backend view — mirrors `ScenarioRulesView` in `commands/hardware.rs`. */
+/** Backend view , mirrors `ScenarioRulesView` in `commands/hardware.rs`. */
 export interface ScenarioRulesView {
   enabled: boolean;
   on_ac_mode: PerformanceMode | null;

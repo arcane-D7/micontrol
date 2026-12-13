@@ -1,16 +1,16 @@
 @import './primitives.css';
 
 /* ─────────────────────────────────────────────────────────────────────────────
-   MiControl · Hairline — fundação de tema
+   MiControl · Hairline , fundação de tema
    1 px hairline · zero sombra · um accent de interacção · números tabulares
    Fonte: audit-20261107/ui-audit/theme-migration.md §3.3–§3.7
    ──────────────────────────────────────────────────────────────────────────── */
 
-/* ── Tokens — claro (default). 20 tokens de cor, um par por token. ────────── */
+/* ── Tokens , claro (default). 20 tokens de cor, um par por token. ────────── */
 :root {
   color-scheme: light;
 
-  /* planos — surface está sempre +2,6 L acima do bg; surface-2 −2,6 L */
+  /* planos , surface está sempre +2,6 L acima do bg; surface-2 −2,6 L */
   --bg: oklch(96.8% 0.003 250);
   --surface: oklch(99.4% 0.002 250);
   --surface-2: oklch(94.2% 0.003 250);
@@ -24,14 +24,14 @@
   --ink-muted: oklch(38% 0.005 250);
   --ink-dim: oklch(50% 0.005 250);
 
-  /* accent — só pinta estado: track, fill, anel de foco, item activo */
+  /* accent , só pinta estado: track, fill, anel de foco, item activo */
   --accent: oklch(62% 0.13 268);
   --accent-ink: oklch(46% 0.15 268);
   --accent-soft: oklch(92% 0.035 268);
   --accent-on: oklch(22% 0.006 250);
   --ring: var(--accent);
 
-  /* funcionais — --x é tinta legível, --x-soft é superfície pastel */
+  /* funcionais , --x é tinta legível, --x-soft é superfície pastel */
   --success: oklch(44% 0.115 152);
   --success-soft: oklch(92% 0.05 152);
   --warning: oklch(46% 0.105 75);
@@ -48,7 +48,7 @@
   --hair: 1px;
   --radius: var(--r-card);
 
-  /* espaço — 4 / 8 / 12 / 16 / 24 / 32 / 48 */
+  /* espaço , 4 / 8 / 12 / 16 / 24 / 32 / 48 */
   --s-1: 4px;
   --s-2: 8px;
   --s-3: 12px;
@@ -58,7 +58,7 @@
   --s-7: 48px;
   --rail: 24px;
 
-  /* tipo — 7 tamanhos, 3 pesos */
+  /* tipo , 7 tamanhos, 3 pesos */
   --t-label: 11px;
   --t-meta: 12px;
   --t-body: 13px;
@@ -122,7 +122,7 @@
   --font-sans: var(--font);
   --font-mono: ui-monospace, 'Cascadia Code', 'Consolas', monospace;
 
-  /* aliases --color-* — morrem na vaga 4 (codemod), hoje só apontam */
+  /* aliases --color-* , morrem na vaga 4 (codemod), hoje só apontam */
   --color-bg: var(--bg);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
@@ -144,9 +144,9 @@
   --color-info: var(--info);
 }
 
-/* ── Tokens — escuro explícito ────────────────────────────────────────────────
+/* ── Tokens , escuro explícito ────────────────────────────────────────────────
    Espelho de amplitude: surface +2,6 L, surface-2 −2,6 L, ink a 74,8 L do
-   plano. A hairline desvia de propósito (12,8 L em vez de 6,8 L) — a 6,8 L
+   plano. A hairline desvia de propósito (12,8 L em vez de 6,8 L) , a 6,8 L
    media 1,11:1 e desaparecia. Ver theme-migration.md §3.2.
    Mantém-se em sincronia com o bloco @media abaixo (themeTokens.test.ts). */
 [data-theme='dark'] {
@@ -179,7 +179,7 @@
   --info-soft: oklch(30% 0.048 245);
 }
 
-/* ── Tokens — escuro automático ──────────────────────────────────────────────
+/* ── Tokens , escuro automático ──────────────────────────────────────────────
    App.tsx escreve data-theme="auto"; o script inline de index.html resolve o
    modo antes da primeira pintura. Este bloco é a rede para o atributo "auto"
    ou ausente. themeTokens.test.ts falha se divergir do bloco explícito. */
@@ -266,7 +266,7 @@ body,
   }
 }
 
-/* Tray popup window — webview background must be transparent */
+/* Tray popup window , webview background must be transparent */
 /* S63: the selector is deliberately over-qualified so it outranks BOTH theme
    blocks: [data-theme='dark'] (0,1,0) and the prefers-color-scheme rule
    ':root:not([data-theme=light])' (0,2,0). Specificity math:
@@ -276,7 +276,7 @@ body,
    A bare `.tray-window` (0,1,0) LOSES to that media-query rule even though it
    comes later in the file, because specificity beats source order. Losing
    meant translucent surfaces (--surface-2 alpha 0.52) composited over the
-   transparent window — the popup rendered "ghosted"/broken. */
+   transparent window , the popup rendered "ghosted"/broken. */
 html:root.tray-window:not([data-theme='light']),
 html:root.tray-window:not([data-theme='light']) body,
 html:root.tray-window:not([data-theme='light']) #root {
@@ -290,7 +290,7 @@ html:root.tray-window:not([data-theme='light']) #root {
   --blur-sm: none;
   /* NOTE: do NOT re-alias --surface here. The theme bridge defines
      `--surface-solid: var(--surface)`; aliasing back (`--surface: var(--surface-solid)`)
-     builds a reference CYCLE — both tokens become invalid at computed-value time,
+     builds a reference CYCLE , both tokens become invalid at computed-value time,
      `.tray-popup { background: var(--surface-solid) }` falls back to transparent and
      the popup renders see-through over whatever is behind it (regression seen live).
      The hairline tokens are fully opaque anyway, so the base values are exactly
@@ -449,13 +449,13 @@ body {
   color: var(--text-muted);
   pointer-events: none;
 }
-/* Hide the native search affordance — the field is already 192px wide. */
+/* Hide the native search affordance , the field is already 192px wide. */
 .sidebar-search input::-webkit-search-cancel-button {
   -webkit-appearance: none;
 }
 
-/* ── Sidebar (tabs) scrollbar — matches app glassmorphism design ──────── */
-/* WORKING FORM — DO NOT MODIFY: Sidebar scrollbar uses accent-glow color  */
+/* ── Sidebar (tabs) scrollbar , matches app glassmorphism design ──────── */
+/* WORKING FORM , DO NOT MODIFY: Sidebar scrollbar uses accent-glow color  */
 /* to match the app's glassmorphism design. Width is 3px (thin, elegant).  */
 /* Track is transparent with 8px vertical margin for breathing room.        */
 /* Thumb uses --accent-glow, hover transitions to --accent.                 */
@@ -579,7 +579,7 @@ body {
   color: var(--text-muted);
 }
 
-/* Rodapé da sidebar — só existe quando há um erro vivo (botão "System log"
+/* Rodapé da sidebar , só existe quando há um erro vivo (botão "System log"
    à direita) ou em DEV (pré-visualização do tray). Sem erro, em produção,
    o rodapé não chega a renderizar: não reserva linha. O erro vive no painel,
    nunca aqui. */
@@ -628,7 +628,7 @@ body {
 /* ── Tab transition ──────────────────────────────────────────────────────── */
 /* IMPORTANT: opacity-only on purpose. A `transform` (even translateY(0) at
    the end) kept by `animation-fill-mode: both` makes `.tab-content` a
-   containing block for `position: fixed` descendants — every modal (BLE
+   containing block for `position: fixed` descendants , every modal (BLE
    picker, Info, Process, onboarding…) would anchor to the scrollable content
    area instead of the viewport. Fade-only keeps the transition and fixes
    fixed-positioning globally. */
@@ -693,7 +693,7 @@ body {
   color: var(--text-muted);
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  /* Rendered as <h2> since the audit heading fix — reset the UA heading
+  /* Rendered as <h2> since the audit heading fix , reset the UA heading
      margins so the visual rhythm is identical to the old <div>. */
   margin: 0 0 16px;
 }
@@ -724,7 +724,7 @@ body {
   letter-spacing: -0.4px;
   color: var(--text);
   line-height: 1.2;
-  /* Real <h1> now — drop the UA margins so nothing shifts. */
+  /* Real <h1> now , drop the UA margins so nothing shifts. */
   margin: 0;
 }
 
@@ -815,7 +815,7 @@ body {
 }
 
 /* Responsivo: uma coluna abaixo de 600px. Fica DEPOIS das regras base de
-   propósito — a cópia que vivia no topo do ficheiro perdia para `.grid-2`
+   propósito , a cópia que vivia no topo do ficheiro perdia para `.grid-2`
    definido mais abaixo (mesma especificidade, ordem de origem posterior), por
    isso o resumo continuava a duas colunas numa janela estreita. */
 @media (max-width: 600px) {
@@ -826,7 +826,7 @@ body {
 }
 
 /* ── Performance mode buttons ────────────────────────────────────────────── */
-/* S60: category grouping — Economy, Performance, Overpower (experimental) */
+/* S60: category grouping , Economy, Performance, Overpower (experimental) */
 .mode-group-header {
   font-size: 0.6875rem;
   font-weight: 700;
@@ -935,7 +935,7 @@ div > .mode-grid:first-child {
   min-width: 0;
 }
 .mode-btn-spec-label {
-  /* 9px at --text-dim was 3.2:1 in light mode — below AA and below the audit's
+  /* 9px at --text-dim was 3.2:1 in light mode , below AA and below the audit's
      own legibility floor (theme-migration §4.3 #9). */
   font-size: 0.625rem;
   font-weight: 600;
@@ -1803,7 +1803,7 @@ input[type='range']:focus-visible::-webkit-slider-thumb {
   box-shadow: none !important;
 }
 
-/* WCAG 2.4.7: Focus Visible — visible focus indicators for keyboard users */
+/* WCAG 2.4.7: Focus Visible , visible focus indicators for keyboard users */
 *:focus-visible {
   outline: 2px solid var(--color-accent, #6c8cff);
   outline-offset: 2px;

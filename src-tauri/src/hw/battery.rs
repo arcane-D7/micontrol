@@ -225,7 +225,7 @@ const BATTERY_SLOW_QUERY_LOG_MS: u64 = 2_500;
 
 /// Format the timeout warning with the MEASURED wait instead of the constant
 /// threshold. Pure so the format is unit-tested (the old code printed
-/// `BATTERY_QUERY_TIMEOUT` — always 5000 ms — for every timeout).
+/// `BATTERY_QUERY_TIMEOUT` , always 5000 ms , for every timeout).
 #[cfg(windows)]
 fn battery_timeout_message(
     waited: Duration,
@@ -249,7 +249,7 @@ fn battery_timeout_message(
 /// the IoT event listener and every 15 s by the frontend. Each call spawns a
 /// thread that runs a WMI query; when the battery driver is slow (observed
 /// 4669 "exceeded 5000 ms" warnings in one log) those threads stay stuck in COM
-/// and pile up — the process reached 134 threads / 291 617 handles after two
+/// and pile up , the process reached 134 threads / 291 617 handles after two
 /// days. Inside this window we serve the cached snapshot immediately and never
 /// spawn a query thread, so the effective query rate is bounded regardless of
 /// how many callers poll.
@@ -270,7 +270,7 @@ const BREAKER_TRIP_AFTER: u32 = 3;
 const BREAKER_BASE_BACKOFF: Duration = Duration::from_secs(30);
 
 /// Cap: even a degraded battery must be re-probed at least every 5 minutes so
-/// a real recovery is noticed and the UI leaves the "—" state.
+/// a real recovery is noticed and the UI leaves the "," state.
 #[cfg(windows)]
 const BREAKER_MAX_BACKOFF: Duration = Duration::from_secs(300);
 
@@ -280,11 +280,11 @@ const BREAKER_MAX_BACKOFF: Duration = Duration::from_secs(300);
 enum QueryGate {
     /// Run the WMI query.
     Query,
-    /// The 15 s throttle is active — serve the cached snapshot if there is one.
+    /// The 15 s throttle is active , serve the cached snapshot if there is one.
     Throttled,
-    /// The circuit is open after consecutive timeouts — no probe is allowed
+    /// The circuit is open after consecutive timeouts , no probe is allowed
     /// until `retry_in` elapses. Serve the cached snapshot (honesty rule: the
-    /// caller shows a real value or, with no snapshot, an error → "—").
+    /// caller shows a real value or, with no snapshot, an error → ",").
     CircuitOpen {
         retry_in: Duration,
         consecutive_timeouts: u32,
@@ -342,21 +342,21 @@ impl BatteryGate {
     }
 
     /// Record a caller-observed timeout. Returns `(streak, backoff)` when the
-    /// breaker trips or re-opens — the caller logs that as a STATE CHANGE.
+    /// breaker trips or re-opens , the caller logs that as a STATE CHANGE.
     fn record_timeout(&mut self, now: Instant) -> Option<(u32, Duration)> {
         self.consecutive_timeouts = self.consecutive_timeouts.saturating_add(1);
         if self.consecutive_timeouts < BREAKER_TRIP_AFTER {
             return None;
         }
         self.open_level = self.open_level.saturating_add(1);
-        // 1, 2, 4, 8, 16 — capped by BREAKER_MAX_BACKOFF below.
+        // 1, 2, 4, 8, 16 , capped by BREAKER_MAX_BACKOFF below.
         let factor = 1u32 << (self.open_level - 1).min(4);
         let backoff = (BREAKER_BASE_BACKOFF * factor).min(BREAKER_MAX_BACKOFF);
         self.open_until = Some(now + backoff);
         Some((self.consecutive_timeouts, backoff))
     }
 
-    /// Record a reply (success or a hard query error — either way the worker
+    /// Record a reply (success or a hard query error , either way the worker
     /// is answering). Returns the streak it ended, when there was one.
     fn record_success(&mut self) -> Option<u32> {
         let streak = self.consecutive_timeouts;
@@ -367,7 +367,7 @@ impl BatteryGate {
         was_degraded.then_some(streak)
     }
 
-    /// True while the provider is timing out or the circuit is open — used to
+    /// True while the provider is timing out or the circuit is open , used to
     /// demote the per-query slow lines from INFO to DEBUG.
     fn is_degraded(&self) -> bool {
         self.consecutive_timeouts > 0 || self.open_until.is_some()
@@ -417,7 +417,7 @@ pub fn get_battery_info() -> HardwareResult<BatteryInfo> {
             if let Some(info) = cached_battery_info() {
                 return Ok(info);
             }
-            // No snapshot yet (first call of the session) — fall through and query.
+            // No snapshot yet (first call of the session) , fall through and query.
         }
         QueryGate::CircuitOpen {
             retry_in,
@@ -426,7 +426,7 @@ pub fn get_battery_info() -> HardwareResult<BatteryInfo> {
             // P2-e: after three consecutive timeouts we stop hammering the
             // wedged provider. The cached snapshot is a REAL past reading; if
             // there is none the caller gets a timeout error and the UI shows
-            // "—" (honesty rule — never a fabricated value).
+            // "," (honesty rule , never a fabricated value).
             log::debug!(
                 target: "hw::battery",
                 "battery WMI query skipped: circuit open after {consecutive_timeouts} consecutive \
@@ -468,7 +468,7 @@ pub fn get_battery_info() -> HardwareResult<BatteryInfo> {
     let timeout = battery_query_timeout();
     match result_rx.recv_timeout(timeout) {
         Ok(result) => {
-            // A reply — even a hard query error — means the provider answered.
+            // A reply , even a hard query error , means the provider answered.
             if let Some(streak) = battery_gate().record_success() {
                 if streak > 0 {
                     log::info!(
@@ -568,11 +568,11 @@ fn battery_worker_loop(rx: std::sync::mpsc::Receiver<BatteryRequest>) {
         if elapsed_ms >= BATTERY_SLOW_QUERY_LOG_MS {
             // P2-4 (recheck 2026-11-11): 1 438 lines in 19 h 30 m = 33 % of the
             // app log. The per-query duration of a chronically slow provider is
-            // diagnostic detail, not a status event — the breaker already logs
+            // diagnostic detail, not a status event , the breaker already logs
             // the state changes (timeout / circuit open / recovery) at
             // INFO/WARN. One INFO per 10 min keeps a regression visible; the
             // rest is DEBUG. (Recheck 2026-11-14: the "one per episode" latch
-            // did not work — alternating fast/slow queries reset it 811 times.)
+            // did not work , alternating fast/slow queries reset it 811 times.)
             let now_ms = now_epoch_ms();
             let due = should_log_slow_info(
                 now_ms,
@@ -668,7 +668,7 @@ fn get_battery_info_inner() -> HardwareResult<BatteryInfo> {
     });
 
     // ═══════════════════════════════════════════════════════════════════════
-    // WORKING FORM — DO NOT MODIFY
+    // WORKING FORM , DO NOT MODIFY
     //
     // The BatterySnapshot pattern is CRITICAL to avoid RefCell panics.
     // wmi_cache::with_wmi() uses RefCell::borrow_mut() internally. If any
@@ -679,7 +679,7 @@ fn get_battery_info_inner() -> HardwareResult<BatteryInfo> {
     //   1. Collect ALL WMI data inside a single with_wmi closure into a
     //      BatterySnapshot struct (no nested with_wmi calls allowed).
     //   2. Exit the closure.
-    //   3. Call probe_ac_input_power_throttled() OUTSIDE the closure — it
+    //   3. Call probe_ac_input_power_throttled() OUTSIDE the closure , it
     //      internally calls wmi_ec::read_adapter_power() which calls
     //      wmi_read() which calls with_wmi() again.
     //
@@ -833,9 +833,9 @@ fn get_battery_info_inner() -> HardwareResult<BatteryInfo> {
         })
     })?;
 
-    // WORKING FORM — DO NOT MODIFY: AC adapter power read MUST be outside
+    // WORKING FORM , DO NOT MODIFY: AC adapter power read MUST be outside
     // the with_wmi closure. probe_ac_input_power_throttled() → read_adapter_power()
-    // → wmi_read() → wmi_cache::with_wmi() — nested borrow_mut() would panic.
+    // → wmi_read() → wmi_cache::with_wmi() , nested borrow_mut() would panic.
     //
     // The probe is also the single most expensive part of this call: on this
     // platform the WMAA adapter-power class does not exist (0x80041002) or is
@@ -843,7 +843,7 @@ fn get_battery_info_inner() -> HardwareResult<BatteryInfo> {
     // ~2.2 s (median 2222 ms, max 4927 ms in the 2026-11-07 audit). The answer
     // can never change within a process, so both the shared capability circuit
     // and the local "this process is denied" latch must be checked BEFORE the
-    // query — after the first failure every poll is free again.
+    // query , after the first failure every poll is free again.
     let ac_input_power_mw = if !snapshot.is_plugged {
         log::debug!(target: "hw::battery", "charger is unplugged; skipping AC power read");
         clear_ac_power_probe_cache();
@@ -901,11 +901,11 @@ struct AcPowerProbeCache {
 /// Epoch-ms before which the in-process WMAA adapter-power probe is skipped.
 ///
 /// The app process is unprivileged, so `MICommonInterface` answers
-/// `0x80041003` (access denied) — a fact that cannot change while this process
+/// `0x80041003` (access denied) , a fact that cannot change while this process
 /// lives. That used to be recorded as a *permanent* `AtomicBool` latch, and the
 /// 0x80041002 provider hiccup was wrongly folded into the same latch, so a
 /// single bad sample at startup hid the reading for the rest of the session.
-/// A deadline is used instead: after it expires the probe runs again (cheap —
+/// A deadline is used instead: after it expires the probe runs again (cheap ,
 /// an access-denied WMI call returns in microseconds).
 #[cfg(windows)]
 static LOCAL_AC_PROBE_RETRY_AT_MS: std::sync::atomic::AtomicU64 =
@@ -935,8 +935,8 @@ fn local_ac_probe_is_useless() -> bool {
 ///
 /// Recheck 2026-11-14: the probe is denied on this host by design and the
 /// deferral is renewed every 5 min, which produced 487 identical INFO lines in
-/// 53 h (5 % of the log). The first line per reason stays at INFO — it is what
-/// explains why the local path is idle — and a *different* reason is news
+/// 53 h (5 % of the log). The first line per reason stays at INFO , it is what
+/// explains why the local path is idle , and a *different* reason is news
 /// again, so a new failure mode is never hidden.
 #[cfg(windows)]
 static LOCAL_AC_PROBE_LOGGED_REASON: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
@@ -1166,7 +1166,7 @@ mod tests {
             "DeviceIoControl ECRAM_READ: Access is denied. (0x80070005)"
         ));
         // Retryable: the 0x80041002 degraded-provider hiccup recovered on the
-        // next poll 18 451 times in production — it must never latch.
+        // next poll 18 451 times in production , it must never latch.
         assert!(!local_probe_failure_is_permanent(
             "Hardware error: 0x80041002"
         ));
@@ -1396,7 +1396,7 @@ mod tests {
         assert_eq!(streak, 3);
         assert_eq!(backoff, BREAKER_BASE_BACKOFF);
 
-        // While open, callers are told to wait — no probe is issued.
+        // While open, callers are told to wait , no probe is issued.
         match gate.acquire(t0 + Duration::from_secs(50)) {
             QueryGate::CircuitOpen {
                 retry_in,

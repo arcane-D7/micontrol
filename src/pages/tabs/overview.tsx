@@ -1,17 +1,17 @@
 /**
- * Tab Overview — "um resumo de toda a aplicação".
+ * Tab Overview , "um resumo de toda a aplicação".
  *
  * Antes: cartão de sistema + cartão de bateria + selector de desempenho. Ficava
  * de fora tudo o que identifica a máquina (modelo, CPU, GPU, NPU, RAM, disco,
  * ecrã) e o estado que as outras 20 tabs conhecem.
  *
  * Agora: cinco blocos de leitura + atalhos.
- *   1. Hardware     — identidade, CPU, GPU, NPU (com o TOPS honestamente em `—`)
- *   2. Temperatura  — CPU/GPU/SSD/ambiente, com a fonte à vista
- *   3. Memória e armazenamento — módulos, velocidade, NVMe, espaço, saúde
- *   4. Bateria      — nível, fase, saúde, desgaste, ciclos, adaptador, tensão
- *   5. Estado do sistema + Agora — Windows/uptime/perfil/OS Turbo, ecrã/rede/IoT
- *   + "Ir para…" — cada bloco abre a tab onde se altera
+ *   1. Hardware     , identidade, CPU, GPU, NPU (com o TOPS honestamente em `,`)
+ *   2. Temperatura  , CPU/GPU/SSD/ambiente, com a fonte à vista
+ *   3. Memória e armazenamento , módulos, velocidade, NVMe, espaço, saúde
+ *   4. Bateria      , nível, fase, saúde, desgaste, ciclos, adaptador, tensão
+ *   5. Estado do sistema + Agora , Windows/uptime/perfil/OS Turbo, ecrã/rede/IoT
+ *   + "Ir para…" , cada bloco abre a tab onde se altera
  *
  * Dados: `useHardware` (vivo, polling existente) + `useOverview` (especificações
  * estáticas, lidas uma vez). Nada aqui abre polling novo pesado.
@@ -67,7 +67,7 @@ function OverviewTab({ hw, ai, onOpenSettings, onNavigate }: Props) {
       <PageHeader title={t('overview.title')} subtitle={t('overview.subtitle')} />
 
       <div className="mc-hairline mc-overview">
-        {/* Consumo vivo — o primeiro bloco (CPU/GPU/RAM/temperaturas/bateria). */}
+        {/* Consumo vivo , o primeiro bloco (CPU/GPU/RAM/temperaturas/bateria). */}
         <OverviewLive
           systemInfo={hw.systemInfo}
           fan={hw.fan}

@@ -50,7 +50,7 @@ export default function FanControl({ fan, onModeChange }: Props) {
         type: result?.warning ? 'info' : 'success',
       });
     } catch (e) {
-      // Nothing was applied — don't leave the button highlighted as if it were.
+      // Nothing was applied , don't leave the button highlighted as if it were.
       setMode(previous);
       addToast({
         message: `${t('fan.error')}: ${String(e)}`,
@@ -69,7 +69,7 @@ export default function FanControl({ fan, onModeChange }: Props) {
     );
   }
 
-  // `speed_rpm === null` means the platform exposes no tachometer — not that
+  // `speed_rpm === null` means the platform exposes no tachometer , not that
   // the fan has stopped. Nothing measured is shown as a number.
   const hasRpmReading = fan.speed_rpm != null;
 

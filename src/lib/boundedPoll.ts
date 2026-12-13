@@ -1,5 +1,5 @@
 /**
- * runBounded — run N async legs with a concurrency cap, jitter and
+ * runBounded , run N async legs with a concurrency cap, jitter and
  * cancellation.
  *
  * Why: the hardware slow poll used to fire five Tauri invokes at the same

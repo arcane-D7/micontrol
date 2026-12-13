@@ -9,22 +9,22 @@ interface ConsentDialogProps {
 }
 
 /**
- * S49 — Crash-report consent modal (full refactor).
+ * S49 , Crash-report consent modal (full refactor).
  *
  * Goals vs the old dialog:
  * - Clear binary choice with EQUAL visual weight (the old version had
- *   "Allow" as the only primary button — a subtle dark pattern).
+ *   "Allow" as the only primary button , a subtle dark pattern).
  * - Benefits stated explicitly (better debugging across many machines,
  *   faster fixes) instead of legal boilerplate.
  * - Scope of data stated in plain words + link to the full policy.
- * - Neutral choice persisted: "Not now" behaves exactly like "No" — the
+ * - Neutral choice persisted: "Not now" behaves exactly like "No" , the
  *   user is never nagged; the choice lives in Settings.
  */
 export function ConsentDialog({ onAllow, onDeny, onOpenPrivacy }: ConsentDialogProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const [leaving, setLeaving] = useState(false);
 
-  // Focus the dialog container on mount (neutral element — never auto-focus
+  // Focus the dialog container on mount (neutral element , never auto-focus
   // either choice button; that would bias the decision).
   useEffect(() => {
     dialogRef.current?.focus();
@@ -171,7 +171,7 @@ export function ConsentDialog({ onAllow, onDeny, onOpenPrivacy }: ConsentDialogP
           {t('consent.dialog.intro')}
         </p>
 
-        {/* Benefits — the "why should I?" answered up front */}
+        {/* Benefits , the "why should I?" answered up front */}
         <div
           role="list"
           aria-label={t('consent.dialog.benefitsLabel')}
@@ -193,7 +193,7 @@ export function ConsentDialog({ onAllow, onDeny, onOpenPrivacy }: ConsentDialogP
           ))}
         </div>
 
-        {/* What is sent — plain scope box */}
+        {/* What is sent , plain scope box */}
         <div
           style={{
             fontSize: 12.5,
@@ -237,7 +237,7 @@ export function ConsentDialog({ onAllow, onDeny, onOpenPrivacy }: ConsentDialogP
           {t('consent.dialog.changeLater')}
         </p>
 
-        {/* Choices — equal weight, clearly labeled */}
+        {/* Choices , equal weight, clearly labeled */}
         <div style={{ display: 'flex', gap: 12, flexDirection: 'column' }}>
           <button
             type="button"

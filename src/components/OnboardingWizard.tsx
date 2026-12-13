@@ -12,7 +12,7 @@ export default function OnboardingWizard({ onFinish }: Props) {
   const total = STEPS.length;
   const current = STEPS[step];
 
-  // S24-010: Focus trap — refs and handlers (same pattern as ConsentDialog)
+  // S24-010: Focus trap , refs and handlers (same pattern as ConsentDialog)
   const overlayRef = useRef<HTMLDivElement>(null);
   const modalRef = useRef<HTMLDivElement>(null);
   const previouslyFocused = useRef<HTMLElement | null>(null);

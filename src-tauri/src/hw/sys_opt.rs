@@ -1,15 +1,15 @@
-//! System Optimization — Windows debloat & telemetry reduction (S53).
+//! System Optimization , Windows debloat & telemetry reduction (S53).
 //!
 //! Implements a curated, SAFE, fully-reversible subset of the well-known
 //! Windows debloat practices (cross-checked against WinUtil's tweaks.json and
 //! O&O ShutUp10's philosophy). Every toggle stores the previous value so it
-//! can be restored exactly; scheduled tasks are DISABLED (never deleted —
+//! can be restored exactly; scheduled tasks are DISABLED (never deleted ,
 //! feature updates would re-create them anyway) and services are set to
 //! Disabled (never uninstalled).
 //!
 //! Safety rules enforced here:
 //! - NEVER touches Windows Update services/tasks (wuauserv, UsoSvc, BITS,
-//!   DoSvc, WaaSMedic, \Microsoft\Windows\WindowsUpdate\*) — breaking WU is
+//!   DoSvc, WaaSMedic, \Microsoft\Windows\WindowsUpdate\*) , breaking WU is
 //!   the classic debloat footgun.
 //! - NEVER touches Defender, BitLocker, Store licensing.
 //! - `AllowTelemetry=0` is coerced to `1` by Windows on Home/Pro (only
@@ -158,7 +158,7 @@ pub const TWEAKS: &[SysOptTweak] = &[
         desc: "servicesUnusedDesc",
         impact: 3,
     },
-    // ── S55: RED tier — aggressive, potentially destabilizing (Sophia/Win11Debloat
+    // ── S55: RED tier , aggressive, potentially destabilizing (Sophia/Win11Debloat
     // aggressive lists). Each still has a documented restore path. The UI gates
     // these behind an explicit damage-acknowledgement consent.
     SysOptTweak {
@@ -187,7 +187,7 @@ pub const TWEAKS: &[SysOptTweak] = &[
     },
 ];
 
-/// S55: risk tier per tweak id — drives the debloater modal accordion group.
+/// S55: risk tier per tweak id , drives the debloater modal accordion group.
 /// green: safe/reversible (open + enabled). yellow: may break non-essential
 /// functionality (consent gate). red: may destabilize Windows (explicit
 /// damage-acknowledgement gate).
@@ -199,7 +199,7 @@ pub fn risk_tier(id: &str) -> &'static str {
     }
 }
 
-/// S54: Appx packages that must NEVER be removed — removing any of these
+/// S54: Appx packages that must NEVER be removed , removing any of these
 /// breaks the Store, the Settings app, the app framework dependencies or
 /// (critically) our own WebView2-based app. This is the tiny11 "do not
 /// cross" list, enforced before any Remove-Appx call.
@@ -219,7 +219,7 @@ const PROTECTED_APPX: &[&str] = &[
     "Microsoft.WindowsTerminal",
     "Microsoft.DesktopAppInstaller",
     "Microsoft.WindowsSecurityHealth",
-    "Microsoft.XboxGamingOverlay", // Game Bar — Win+G/Game DVR break
+    "Microsoft.XboxGamingOverlay", // Game Bar , Win+G/Game DVR break
     "Microsoft.Windows.ShellExperienceHost",
     "Microsoft.Windows.StartMenuExperienceHost",
     "MicrosoftWindows.Client",
@@ -374,7 +374,7 @@ const DC_POLICIES_MIRROR: &str =
     r"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\DataCollection";
 
 fn apply_telemetry_level(minimal: bool) -> HardwareResult<()> {
-    // 1 = Required (Basic) — the minimum that keeps Windows Update
+    // 1 = Required (Basic) , the minimum that keeps Windows Update
     // diagnostics sane on Home/Pro. 0 is Enterprise-only (coerced to 1).
     let v: u32 = if minimal { 1 } else { 3 };
     let prev_dc = read_hklm_dword(DC_POLICIES, "AllowTelemetry");
@@ -403,7 +403,7 @@ fn restore_telemetry_level() -> HardwareResult<()> {
             write_hklm_dword(DC_POLICIES_MIRROR, "AllowTelemetry", v)?;
         }
         None => {
-            // Never set before — remove the policy keys' value by writing 1
+            // Never set before , remove the policy keys' value by writing 1
             // (Windows default) rather than deleting, to keep it simple.
             write_hklm_dword(DC_POLICIES, "AllowTelemetry", 1)?;
             write_hklm_dword(DC_POLICIES_MIRROR, "AllowTelemetry", 1)?;
@@ -414,7 +414,7 @@ fn restore_telemetry_level() -> HardwareResult<()> {
 
 /// DiagTrack (Connected User Experiences and Telemetry) service → Disabled.
 /// S55 FIX: the service's security descriptor grants ChangeConfig (DC) only
-/// to BUILTIN\Administrators — SYSTEM (our bridge) only gets start/stop, so
+/// to BUILTIN\Administrators , SYSTEM (our bridge) only gets start/stop, so
 /// `sc config` fails with Access Denied. The registry Start value under
 /// HKLM\SYSTEM\CurrentControlSet\Services IS writable by SYSTEM, so set it
 /// there directly (equivalent and persistent) and stop/start via `sc`.
@@ -553,7 +553,7 @@ pub fn set_tweak(id: &str, enabled: bool) -> HardwareResult<()> {
                 // The Compatibility Appraiser is inside CEIP tasks; standalone
                 // control via its own task, through the single `util::schtasks`
                 // port (timeout, CREATE_NO_WINDOW, catalogued errors).
-                // S55 FIX: on several 24H2 builds this task no longer exists —
+                // S55 FIX: on several 24H2 builds this task no longer exists ,
                 // "task not found" is a successful no-op, not an error.
                 const APPRAISER_TASK: &str =
                     r"\Microsoft\Windows\Application Experience\Microsoft Compatibility Appraiser";
@@ -765,7 +765,7 @@ fn is_protected_appx(full_name: &str) -> bool {
 /// Remove (or re-register) a group of Appx packages for the current user AND
 /// the provisioned set (so new users don't get them either).
 ///
-/// Reversibility: every package in these groups is a Store app — reinstall is
+/// Reversibility: every package in these groups is a Store app , reinstall is
 /// one click in the Store or `winget install`. The per-user removal is the
 /// documented supported path; nothing outside the group list and outside the
 /// PROTECTED_APPX guard is ever touched.
@@ -794,7 +794,7 @@ fn apply_appx_group(group_id: &str, remove: bool) -> HardwareResult<()> {
             match run_ps(&script) {
                 Ok(_) => removed.push(*pkg),
                 Err(e) => {
-                    // "Not installed" is fine — treat as missing, not failure.
+                    // "Not installed" is fine , treat as missing, not failure.
                     let msg = e.to_string();
                     if msg.to_lowercase().contains("not") && msg.to_lowercase().contains("found") {
                         missing.push(*pkg);
@@ -804,7 +804,7 @@ fn apply_appx_group(group_id: &str, remove: bool) -> HardwareResult<()> {
                     }
                 }
             }
-            // Provisioned removal (future users) — best effort, may not exist.
+            // Provisioned removal (future users) , best effort, may not exist.
             let prov = format!(
                 "Get-AppxProvisionedPackage -Online | Where-Object DisplayName -eq '{}' | ForEach-Object {{ Remove-AppxProvisionedPackage -Online -PackageName $_.PackageName }}",
                 pkg.replace('\'', "''")
@@ -947,7 +947,7 @@ fn apply_copilot(disable: bool) -> HardwareResult<()> {
 }
 
 /// S55 (RED): block Edge pre-launch/background and its preload of startup
-/// processes. Does NOT uninstall Edge (unsupported and unsafe on Win11 —
+/// processes. Does NOT uninstall Edge (unsupported and unsafe on Win11 ,
 /// Sophia Script's approach is exactly this policy set). Restore re-enables.
 #[cfg(windows)]
 fn apply_edge_preinstall(disable: bool) -> HardwareResult<()> {
@@ -981,7 +981,7 @@ fn apply_edge_preinstall(disable: bool) -> HardwareResult<()> {
 
 /// S55 (RED): disable/restore the Widgets (News & Interests) feed.
 ///
-/// FIX 6 (final): registry paths are a dead end on this machine —
+/// FIX 6 (final): registry paths are a dead end on this machine ,
 /// `HKCU\...\Advanced\TaskbarDa` is blocked by Microsoft's UCPD.sys
 /// (User Choice Protection Driver, blocks SetValue for that value name from
 /// any process outside Explorer/Settings) and `HKLM\...\Dsh` denies service
@@ -1175,7 +1175,7 @@ fn apply_unused_services(disable: bool) -> HardwareResult<()> {
 pub struct SysOptStatus {
     pub id: String,
     pub applied: bool,
-    /// S55: "green" | "yellow" | "red" — debloater modal accordion group.
+    /// S55: "green" | "yellow" | "red" , debloater modal accordion group.
     pub tier: String,
 }
 

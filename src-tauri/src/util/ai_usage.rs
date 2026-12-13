@@ -1,4 +1,4 @@
-//! AI usage tracking — local-only tracking of AI requests and token usage.
+//! AI usage tracking , local-only tracking of AI requests and token usage.
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -19,12 +19,12 @@ pub struct AiUsageStats {
     pub last_reset_day: u64,
     /// Per-model request count (model name → number of requests).
     /// `#[serde(default)]` ensures backward compatibility with old JSON files
-    /// that don't have this field — they default to an empty HashMap.
+    /// that don't have this field , they default to an empty HashMap.
     #[serde(default)]
     pub model_usage: HashMap<String, u64>,
 }
 
-/// Cost per 1M tokens (example rates — adjust based on actual provider).
+/// Cost per 1M tokens (example rates , adjust based on actual provider).
 const COST_PER_1M_INPUT_TOKENS: f64 = 0.10;
 const COST_PER_1M_OUTPUT_TOKENS: f64 = 0.30;
 
@@ -72,7 +72,7 @@ impl AiUsageStats {
                 if let Err(e) = std::fs::write(&path, json) {
                     log::warn!("Failed to write AI usage file: {e}");
                 } else {
-                    // S26-002: Restrict ACL on ai_usage.json — contains usage/cost data.
+                    // S26-002: Restrict ACL on ai_usage.json , contains usage/cost data.
                     if let Err(e) = crate::util::auth::restrict_file_acl(&path) {
                         log::warn!("Failed to restrict ACL on ai_usage.json: {e}");
                     }

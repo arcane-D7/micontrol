@@ -135,7 +135,7 @@ pub async fn localsend_respond_consent(
 ) -> Result<(), String> {
     if remember.unwrap_or(false) && accept {
         // Only a device that just asked can be remembered, and only after the
-        // user said yes — the fingerprint comes from the pending prompt, not
+        // user said yes , the fingerprint comes from the pending prompt, not
         // from the caller, so the UI cannot whitelist an arbitrary id.
         if let Some(pending) = crate::hw::localsend::pending_device(&session_id) {
             let mut cfg = LocalSendConfig::load();
@@ -207,7 +207,7 @@ pub async fn scrcpy_stop() -> Result<(), String> {
 /// Install scrcpy via winget (background task; may take a minute).
 #[tauri::command]
 pub async fn scrcpy_install() -> Result<(), String> {
-    // S69: FIXED pool with a long budget — winget installs take minutes.
+    // S69: FIXED pool with a long budget , winget installs take minutes.
     crate::util::fixed_pool::run_blocking_timeout(
         std::time::Duration::from_secs(600),
         crate::hw::scrcpy_bridge::install_scrcpy,
@@ -231,7 +231,7 @@ pub async fn transcription_download_model() -> Result<String, String> {
 }
 
 /// Install the sherpa-onnx CLI (downloads the official Windows build into
-/// app-data — not on winget). Runs on the fixed pool (S69) with a long budget.
+/// app-data , not on winget). Runs on the fixed pool (S69) with a long budget.
 #[tauri::command]
 pub async fn transcription_install_binary() -> Result<String, String> {
     let dir = crate::util::fixed_pool::run_blocking_timeout(

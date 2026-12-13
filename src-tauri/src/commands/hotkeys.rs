@@ -23,7 +23,7 @@ pub async fn get_hotkey_config() -> Result<HotkeyMap, String> {
 /// reboot hint is warranted.
 #[tauri::command]
 pub async fn set_hotkey_config(config: HotkeyMap) -> Result<HotkeyApplyResult, String> {
-    // S27-005: Wrap in run_blocking — save_config() does sync filesystem I/O.
+    // S27-005: Wrap in run_blocking , save_config() does sync filesystem I/O.
     let config_for_save = config.clone();
     crate::util::blocking::run_blocking(move || save_config(&config_for_save))
         .await

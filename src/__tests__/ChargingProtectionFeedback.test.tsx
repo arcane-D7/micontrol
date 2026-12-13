@@ -6,7 +6,7 @@ import ChargingProtection from '../components/ChargingProtection';
 import { t } from '../hooks/useI18n';
 
 /**
- * Regressões do audit 2026-11-07 §4.3 #1, #2 e #5 — agora sobre o DOM do POC
+ * Regressões do audit 2026-11-07 §4.3 #1, #2 e #5 , agora sobre o DOM do POC
  * (Card + Switch + Segmented), que substituiu os botões e o checkbox antigos:
  *  - um clique com a proteção desligada liga-a e aplica o nível (nunca morto);
  *  - o cartão nomeia o estado do hardware (96% com limite de 80% = pausa) e
@@ -87,7 +87,7 @@ describe('ChargingProtection feedback', () => {
     });
 
     // O bug do dono: 94% com limite de 80% mostrava "Paused at 94%". A carga
-    // nunca foi travada — o EC nunca recebeu os 80%.
+    // nunca foi travada , o EC nunca recebeu os 80%.
     expect(
       screen.queryByText(t('charging.state.paused', { level: 94, limit: 80 })),
     ).not.toBeInTheDocument();

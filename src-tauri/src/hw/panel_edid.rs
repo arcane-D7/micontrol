@@ -4,10 +4,10 @@
 //! `ManufacturerName` (3-letter PNP id), `ProductCodeID` (4 hex digits as
 //! ASCII, e.g. `4503`), `SerialNumberID` and `UserFriendlyName`. Together with
 //! the CCD monitor device path (`\\?\DISPLAY#EDO4503#4&…`) this identifies the
-//! *panel*, not the adapter — the colour tab used to know only `\\.\DISPLAY1`.
+//! *panel*, not the adapter , the colour tab used to know only `\\.\DISPLAY1`.
 //!
 //! Everything here is read-only and unprivileged. When the query or the join
-//! fails we return `None` and the UI shows “—”: a wrong panel id would be worse
+//! fails we return `None` and the UI shows “,”: a wrong panel id would be worse
 //! than an honest blank, because the catalogue matches profiles against it.
 
 use serde::{Deserialize, Serialize};
@@ -36,7 +36,7 @@ impl MonitorIdentity {
         format!("{} 0x{}", self.manufacturer, self.product_code)
     }
 
-    /// `EDO4503` — the token Panelook and NotebookCheck indexes use.
+    /// `EDO4503` , the token Panelook and NotebookCheck indexes use.
     pub fn model_token(&self) -> String {
         format!("{}{}", self.manufacturer, self.product_code)
     }
@@ -187,7 +187,7 @@ pub fn monitors_from_rows(rows: &[HashMap<String, wmi::Variant>]) -> Vec<Monitor
 }
 
 /// Read every panel Windows knows about. Never fails: an unavailable WMI
-/// provider yields an empty list and the UI degrades to “—”.
+/// provider yields an empty list and the UI degrades to “,”.
 pub fn read_monitors() -> Vec<MonitorIdentity> {
     #[cfg(windows)]
     {
@@ -218,7 +218,7 @@ pub fn read_monitors() -> Vec<MonitorIdentity> {
 /// Pick the monitor that belongs to a GDI display.
 ///
 /// `monitor_path` is the CCD `monitorDevicePath` of that display. When it is
-/// missing or does not match, a single-monitor machine still resolves — but a
+/// missing or does not match, a single-monitor machine still resolves , but a
 /// multi-monitor machine deliberately returns `None` rather than guessing.
 pub fn monitor_for_display<'a>(
     monitor_path: Option<&str>,
@@ -368,7 +368,7 @@ mod tests {
 
     /// Live join check: every CCD monitor path must normalise to a WMI instance
     /// on this machine. If Windows ever changes either format, this test is the
-    /// one that says so before the UI silently degrades to "—".
+    /// one that says so before the UI silently degrades to ",".
     #[cfg(windows)]
     #[test]
     fn live_ccd_monitor_paths_join_to_edid_instances() {

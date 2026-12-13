@@ -6,7 +6,7 @@
 //! their internals. It synthesizes events from two sources:
 //!
 //!   1. **AC/DC + battery deltas** (via `hw::battery::get_battery_info`, which
-//!      already has its own WMI cache and timeouts — we never block long).
+//!      already has its own WMI cache and timeouts , we never block long).
 //!   2. **Sleep/resume** (via a hook into `hw::power_listener`).
 //!
 //! Event → OSD mapping:
@@ -18,20 +18,20 @@
 //!
 //! Configuration (per-user, no elevation):
 //! `HKCU\SOFTWARE\MiControl\IotEvents`:
-//!   - `Enabled`         DWORD (default 1) — master switch for the OSD notifications
-//!   - `RulesEnabled`    DWORD (default 1) — master switch for the auto perf-mode
+//!   - `Enabled`         DWORD (default 1) , master switch for the OSD notifications
+//!   - `RulesEnabled`    DWORD (default 1) , master switch for the auto perf-mode
 //!     rules (`scenario_rules`); independent of `Enabled` so silencing the OSDs
 //!     does not disable the rules and vice versa
-//!   - `NotifyAcDc`      DWORD (default 1) — OSD on AC/DC change
-//!   - `NotifyCharging`  DWORD (default 0) — OSD when charging state changes
-//!   - `NotifyLowBattery`DWORD (default 1) — OSD at low battery threshold
+//!   - `NotifyAcDc`      DWORD (default 1) , OSD on AC/DC change
+//!   - `NotifyCharging`  DWORD (default 0) , OSD when charging state changes
+//!   - `NotifyLowBattery`DWORD (default 1) , OSD at low battery threshold
 //!   - `LowBatteryPct`   DWORD (default 20)
-//!   - `OnAcMode`        SZ  (optional) — perf mode applied when AC plugs in
+//!   - `OnAcMode`        SZ  (optional) , perf mode applied when AC plugs in
 //!     (empty = do not change)
-//!   - `OnBatteryMode`   SZ  (optional) — perf mode applied on battery
+//!   - `OnBatteryMode`   SZ  (optional) , perf mode applied on battery
 //!
 //! All registry reads use the shared `util::registry` helpers; all OSD calls
-//! are thread-safe. No hardware state is written by this module — applying a
+//! are thread-safe. No hardware state is written by this module , applying a
 //! perf-mode on AC/DC is delegated to `hw::scenario_rules` (MIOT-02), which
 //! this module invokes via a trait-like callback when configured.
 
@@ -262,7 +262,7 @@ pub fn scan_now() {
 const BATTERY_POLL_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// A slow/failed poll is worth a WARN, but a chronic WMI stall would flood the
-/// log (3 808 lines in 34.7 h in STAB-ROUND-1) — one WARN per 5 min, DEBUG
+/// log (3 808 lines in 34.7 h in STAB-ROUND-1) , one WARN per 5 min, DEBUG
 /// otherwise. State transitions still log at INFO.
 const POLL_WARN_MIN_INTERVAL: Duration = Duration::from_secs(300);
 
@@ -284,7 +284,7 @@ fn log_poll_problem(msg: &str) {
 /// Read the battery and apply the transition rules.
 ///
 /// P1-b (STAB-ROUND-1): `tick()` used to call `hw::battery::get_battery_info()`
-/// — a blocking WMI call that can take 40+ s — directly inside the Tokio task,
+/// , a blocking WMI call that can take 40+ s , directly inside the Tokio task,
 /// holding a runtime worker. It now runs on the dedicated fixed pool (which is
 /// itself waited on asynchronously), so a stalled query cannot starve the
 /// runtime. Transitions are applied only when a reading actually arrives; a
@@ -323,7 +323,7 @@ fn apply_battery_snapshot(cfg: &IotEventsConfig, info: &crate::hw::battery::Batt
     let charging_now = info.is_charging;
     let level_now = info.level;
 
-    // — AC/DC transition ────────────────────────────────────────────────────
+    // , AC/DC transition ────────────────────────────────────────────────────
     {
         let mut last_ac = state().last_ac.write().unwrap();
         if let Some(prev) = *last_ac {
@@ -352,7 +352,7 @@ fn apply_battery_snapshot(cfg: &IotEventsConfig, info: &crate::hw::battery::Batt
         *last_ac = Some(ac_now);
     }
 
-    // — Charging transition ─────────────────────────────────────────────────
+    // , Charging transition ─────────────────────────────────────────────────
     {
         let mut last_charging = state().last_charging.write().unwrap();
         if let Some(prev) = *last_charging {
@@ -370,7 +370,7 @@ fn apply_battery_snapshot(cfg: &IotEventsConfig, info: &crate::hw::battery::Batt
         *last_charging = Some(charging_now);
     }
 
-    // — Low battery warning ─────────────────────────────────────────────────
+    // , Low battery warning ─────────────────────────────────────────────────
     {
         let mut last_level = state().last_level.write().unwrap();
         if let Some(level) = *last_level {
@@ -387,7 +387,7 @@ fn apply_battery_snapshot(cfg: &IotEventsConfig, info: &crate::hw::battery::Batt
         *last_level = Some(level_now);
     }
 
-    // — Slow charger detection (S48-002) ─────────────────────────────────────
+    // , Slow charger detection (S48-002) ─────────────────────────────────────
     // While ACTIVELY charging (not merely plugged at 100%), if the adapter
     // input is below SLOW_CHARGER_MW the battery takes many hours to fill.
     // Notify once per plug-in cycle; reset when unplugged or charging ends.
@@ -400,7 +400,7 @@ fn apply_battery_snapshot(cfg: &IotEventsConfig, info: &crate::hw::battery::Batt
         let mut last_adapter = state().last_adapter_mw.write().unwrap();
 
         if !ac_now {
-            // Unplugged — reset detection window.
+            // Unplugged , reset detection window.
             SLOW_TICKS.store(0, std::sync::atomic::Ordering::Relaxed);
             *last_adapter = None;
         } else {
@@ -420,11 +420,11 @@ fn apply_battery_snapshot(cfg: &IotEventsConfig, info: &crate::hw::battery::Batt
                         fire_hook("slow_charger");
                     }
                 } else {
-                    // Healthy charge or full battery — reset the window.
+                    // Healthy charge or full battery , reset the window.
                     SLOW_TICKS.store(0, std::sync::atomic::Ordering::Relaxed);
                 }
             } else {
-                // No adapter-power reading this tick — keep previous state.
+                // No adapter-power reading this tick , keep previous state.
                 SLOW_TICKS.store(0, std::sync::atomic::Ordering::Relaxed);
             }
             *last_adapter = adapter_mw;
@@ -445,7 +445,7 @@ fn fire_hook(ev: &str) {
 /// Show a native notification via the OSD subsystem (thread-safe).
 ///
 /// We route through `osd::show_generic_notification`, a dedicated public
-/// wrapper added for MIOT notifications — we never reach into OSD internals.
+/// wrapper added for MIOT notifications , we never reach into OSD internals.
 fn show_power_notification(kind: &str) {
     use crate::hw::osd::show_generic_notification;
     match kind {

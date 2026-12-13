@@ -9,7 +9,7 @@ import { Icon } from '../../components/ui/icons';
 interface SysOptStatus {
   id: string;
   applied: boolean;
-  /** "green" | "yellow" | "red" — debloater accordion group (S55). */
+  /** "green" | "yellow" | "red" , debloater accordion group (S55). */
   tier: string;
 }
 
@@ -35,12 +35,12 @@ interface OsTurboStatus {
 }
 
 /**
- * S53/S55 — System Optimization tab.
+ * S53/S55 , System Optimization tab.
  *
  * Hosts OS Turbo plus the Windows Debloater: a modal catalog of debloat
  * actions (inspired by tiny11builder, Raphire/Win11Debloat and
  * farag2/Sophia-Script-for-Windows) organized in three risk-tier accordions.
- * Every option is a real uninstall/reinstall (or apply/restore) button —
+ * Every option is a real uninstall/reinstall (or apply/restore) button ,
  * never a blind toggle:
  * - GREEN: zero-risk, reversible Store-app removals and privacy policies;
  *   accordion open, buttons enabled.
@@ -166,7 +166,7 @@ function SystemOptimizationTab() {
           </p>
         </details>
 
-        {/* S39-008: measured status — every number comes from a real
+        {/* S39-008: measured status , every number comes from a real
             GetProcessInformation readback, never a guess. Shared with the
             Performance tab so both views can never disagree. */}
         {osTurbo?.snapshot_stale && (
@@ -209,7 +209,7 @@ function SystemOptimizationTab() {
             try {
               await invoke('set_sys_opt_tweak', { id, enabled: next });
               // S55 FIX 7b: re-read the REAL applied state from the backend
-              // instead of optimistically flipping the local flag — the
+              // instead of optimistically flipping the local flag , the
               // operation may have partially succeeded (e.g. appx group with
               // some packages missing), and a stale optimistic state made
               // the buttons look like a toggle ("clico num e o outro some").
@@ -513,7 +513,7 @@ function DebloaterItem({
           style={{ fontWeight: 600, fontSize: 13, display: 'flex', alignItems: 'center', gap: 8 }}
         >
           {t(`${key}.title` as Parameters<typeof t>[0])}
-          {/* S55 FIX 11: explicit applied/removed badge — users misread the
+          {/* S55 FIX 11: explicit applied/removed badge , users misread the
               button states ("everything looks enabled again") when the only
               signal was which button was disabled. */}
           {st.applied ? (

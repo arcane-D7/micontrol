@@ -215,7 +215,7 @@ const BATTERY_INFO: BatteryInfo = {
 };
 
 /**
- * Overview snapshot — mirrors the real `get_overview_snapshot` shape so
+ * Overview snapshot , mirrors the real `get_overview_snapshot` shape so
  * `pnpm dev:mock` exercises the summary the same way production does.
  */
 const OVERVIEW_SNAPSHOT: OverviewSnapshot = {
@@ -728,7 +728,7 @@ export async function invoke<T>(command: string, args?: InvokeArgs): Promise<T> 
     case 'get_ecram_map':
       // Mirrors the real machine: the IoT driver refuses ERAM/SMA2 by address
       // (0x80070005) even for SYSTEM, so the map is honestly unavailable and
-      // classified as the EXPECTED driver block (calm "—", no error banner).
+      // classified as the EXPECTED driver block (calm ",", no error banner).
       return {
         misc0: 0,
         misc1: 0,
@@ -1050,7 +1050,7 @@ export const PluginListener = class {};
 export const addPluginListener = async () => ({ unregister: async () => {} });
 export const checkPermissions = async () => ({});
 export const requestPermissions = async () => ({});
-// Minimal Resource base class — plugins (e.g. updater) subclass it and
+// Minimal Resource base class , plugins (e.g. updater) subclass it and
 // consume the resource id via super(rid) + .rid.
 export class Resource {
   rid: number;

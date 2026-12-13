@@ -171,7 +171,7 @@ export default function PerformanceMonitor({ fan, systemInfo, currentMode, lastR
           }
         />
 
-        {/* Fan — `null` RPM means "no sensor", which is not the same as 0 */}
+        {/* Fan , `null` RPM means "no sensor", which is not the same as 0 */}
         <Metric
           label={t('performance.monitor.fan')}
           value={

@@ -5,11 +5,11 @@ import { OverviewLive } from '../components/overview/OverviewLive';
 import type { BatteryInfo, FanInfo, SystemInfo } from '../types/hardware';
 
 /**
- * O bloco "Consumo vivo" — primeiro bloco do Overview. Contrato fixado:
+ * O bloco "Consumo vivo" , primeiro bloco do Overview. Contrato fixado:
  *  - valores presentes → número + unidade (en: '23 %', '64.8 °C', '12.5 / 32 GB');
- *  - valores ausentes → '—' (nunca zero inventado);
+ *  - valores ausentes → ',' (nunca zero inventado);
  *  - o refresco corre numa cadeia de setTimeout com perna runBounded (2 s),
- *    colapsando na perna de sistema do hook — e morre SEM fugas no unmount.
+ *    colapsando na perna de sistema do hook , e morre SEM fugas no unmount.
  */
 
 const INFO: SystemInfo = {
