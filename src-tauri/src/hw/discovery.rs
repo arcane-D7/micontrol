@@ -131,10 +131,10 @@ pub struct HardwareProfile {
     pub iot_pipe_path: Option<String>,
     /// Windows service name for IoTService ("IoTSvc" or similar)
     pub iot_service_name: Option<String>,
-    /// Startup readiness of the IoT backend: starting, available or unavailable.
+    /// Startup readiness of the IoT backend: available, degraded or unavailable.
     #[serde(default)]
     pub iot_status: String,
-    /// Reason for a starting or unavailable IoT backend.
+    /// Reason for a degraded or unavailable IoT backend.
     #[serde(default)]
     pub iot_status_reason: Option<String>,
     /// Absolute path to Intel ControlLib.dll
@@ -806,7 +806,7 @@ fn probe_iot_backend_with(
     IotReadiness {
         service_name,
         pipe_path: None,
-        status: "unavailable".into(),
+        status: "degraded".into(),
         reason: Some(reason),
     }
 }
@@ -820,6 +820,9 @@ fn probe_iot_backend() -> IotReadiness {
                 .map(str::to_string)
         },
         || {
+            if crate::hw::ecram::is_pipe_broker_available() {
+                return Some(crate::hw::ecram::ECRAM_PIPE_NAME.to_string());
+            }
             [
                 r"\\.\pipe\LOCAL\IoTService_IPC_Broker",
                 r"\\.\pipe\IoTService",
@@ -1199,7 +1202,7 @@ mod tests {
     }
 
     #[test]
-    fn iot_pipe_probe_reports_unavailable_reason_after_startup_budget() {
+    fn iot_pipe_probe_reports_degraded_reason_after_startup_budget() {
         let mut attempts = 0;
         let mut delays = Vec::new();
         let readiness = probe_iot_backend_with(
@@ -1210,7 +1213,7 @@ mod tests {
             },
             |delay| delays.push(delay),
         );
-        assert_eq!(readiness.status, "unavailable");
+        assert_eq!(readiness.status, "degraded");
         assert!(readiness
             .reason
             .as_deref()

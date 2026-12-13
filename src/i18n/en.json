@@ -2243,7 +2243,15 @@
       "colId": "ID",
       "colCommand": "Command",
       "colDescription": "Description",
-      "protocolNote": "Commands are sent via a 4-phase state machine over EC RAM (status register 0xFE0B0F00, command register 0xFE0B0F01, sensor data buffer 0xFE0B0F08). See docs/EC_COMMAND_PROTOCOL_RE.md for full protocol details."
+      "protocolNote": "Commands are sent via a 4-phase state machine over EC RAM (status register 0xFE0B0F00, command register 0xFE0B0F01, sensor data buffer 0xFE0B0F08). See docs/EC_COMMAND_PROTOCOL_RE.md for full protocol details.",
+      "state": "IoT state",
+      "stateAvailable": "Available",
+      "stateDegraded": "Degraded",
+      "stateUnavailable": "Unavailable",
+      "source": "Source",
+      "reason": "Reason",
+      "stale": "Stale data",
+      "timestamp": "Timestamp"
     },
     "module": {
       "title": "IoT Module",
