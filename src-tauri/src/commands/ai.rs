@@ -3,6 +3,7 @@
 //! Keeps the AI provider API key in the backend keyring; never exposes
 //! it to the frontend.
 
+use crate::hw::errors::{HardwareError, HardwareResult};
 use keyring::Entry;
 use std::time::Duration;
 
@@ -49,12 +50,14 @@ fn check_suspicious_input(input: &str) {
 
 /// Validate AI output for prompt-injection patterns (S18-13).
 /// Returns the output if safe, or an error if injection is detected.
-fn validate_output(output: &str) -> Result<String, String> {
+fn validate_output(output: &str) -> HardwareResult<String> {
     let lower = output.to_lowercase();
     for pattern in INJECTION_PATTERNS {
         if lower.contains(pattern) {
             log::warn!("Potential prompt injection detected in AI output: pattern='{pattern}'");
-            return Err("AI response contained potentially unsafe content.".to_string());
+            return Err(HardwareError::Other(
+                "AI response contained potentially unsafe content.".to_string(),
+            ));
         }
     }
     Ok(output.to_string())
@@ -64,9 +67,10 @@ fn validate_output(output: &str) -> Result<String, String> {
 ///
 /// Allows HTTPS for any host, or HTTP only for localhost / 127.0.0.1
 /// (e.g. local Ollama instances).  Any other scheme is rejected.
-fn validate_base_url(base_url: &str) -> Result<(), String> {
-    let parsed =
-        url::Url::parse(base_url).map_err(|e| format!("Invalid base URL '{base_url}': {e}"))?;
+fn validate_base_url(base_url: &str) -> HardwareResult<()> {
+    let parsed = url::Url::parse(base_url).map_err(|e| {
+        HardwareError::Other(format!("Invalid base URL '{base_url}': {e}"))
+    })?;
 
     match parsed.scheme() {
         "https" => Ok(()),
@@ -75,15 +79,15 @@ fn validate_base_url(base_url: &str) -> Result<(), String> {
             if host == "localhost" || host == "127.0.0.1" {
                 Ok(())
             } else {
-                Err(format!(
+                Err(HardwareError::Other(format!(
                     "HTTP is only allowed for localhost or 127.0.0.1 (got '{host}'). \
                      Use HTTPS for remote endpoints."
-                ))
+                )))
             }
         }
-        scheme => Err(format!(
+        scheme => Err(HardwareError::Other(format!(
             "Invalid URL scheme '{scheme}'. Only HTTPS (or HTTP for localhost) is allowed."
-        )),
+        ))),
     }
 }
 
@@ -95,11 +99,12 @@ pub async fn analyze_system(
     base_url: String,
     model: String,
     ai_daily_analyses: u64,
-) -> Result<String, String> {
+) -> HardwareResult<String> {
     // Check telemetry consent before proceeding
-    let consent = get_telemetry_consent().map_err(|e| e.to_string())?;
+    let consent = get_telemetry_consent()
+        .map_err(|e| HardwareError::Other(e.to_string()))?;
     if consent != "granted" {
-        return Err("consent_denied".to_string());
+        return Err(HardwareError::Other("consent_denied".to_string()));
     }
 
     // S24-015: Validate base URL before sending any data.
@@ -109,7 +114,7 @@ pub async fn analyze_system(
     // AI-L02: Backend rate limiting is enforced here via check_daily_limit().
     // The frontend also tracks usage, but this is the authoritative check
     // that cannot be bypassed by a modified client.
-    crate::util::ai_usage::check_daily_limit(ai_daily_analyses)?;
+    crate::util::ai_usage::check_daily_limit(ai_daily_analyses).map_err(HardwareError::Other)?;
 
     // S18-13: Sanitize input , strip control chars and limit length.
     let sanitized = sanitize_input(&system_context);
@@ -136,16 +141,17 @@ pub async fn analyze_system(
 
     // Read API key from keyring
     let entry =
-        Entry::new(KEYRING_SERVICE, KEYRING_USER).map_err(|e| format!("Keyring error: {e}"))?;
+        Entry::new(KEYRING_SERVICE, KEYRING_USER)
+            .map_err(|e| HardwareError::Other(format!("Keyring error: {e}")))?;
     let api_key = entry
         .get_password()
-        .map_err(|e| format!("Failed to read API key: {e}"))?;
+        .map_err(|e| HardwareError::Other(format!("Failed to read API key: {e}")))?;
 
     // Build the request
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(30))
         .build()
-        .map_err(|e| format!("Failed to create HTTP client: {e}"))?;
+        .map_err(|e| HardwareError::Other(format!("Failed to create HTTP client: {e}")))?;
     let url = format!("{}/v1/chat/completions", base_url.trim_end_matches('/'));
 
     let body = serde_json::json!({
@@ -166,25 +172,25 @@ pub async fn analyze_system(
         .await
         .map_err(|e| {
             log::debug!("AI HTTP request failed: {e}");
-            AI_GENERIC_ERROR.to_string()
+            HardwareError::Other(AI_GENERIC_ERROR.to_string())
         })?;
 
     if !response.status().is_success() {
         let status = response.status();
         let text = response.text().await.unwrap_or_default();
         log::debug!("AI API error (status={status}): {text}");
-        return Err(AI_GENERIC_ERROR.to_string());
+        return Err(HardwareError::Other(AI_GENERIC_ERROR.to_string()));
     }
 
     let result: serde_json::Value = response.json().await.map_err(|e| {
         log::debug!("AI response parse failed: {e}");
-        AI_GENERIC_ERROR.to_string()
+        HardwareError::Other(AI_GENERIC_ERROR.to_string())
     })?;
 
     // Extract the assistant's message
     let content = result["choices"][0]["message"]["content"]
         .as_str()
-        .ok_or("No content in response")?
+        .ok_or_else(|| HardwareError::Other("No content in response".to_string()))?
         .to_string();
 
     // S18-13: Validate output for prompt-injection patterns.
@@ -207,29 +213,31 @@ pub async fn test_connection(
     base_url: String,
     model: String,
     ai_daily_analyses: u64,
-) -> Result<String, String> {
+) -> HardwareResult<String> {
     // S23-005: Check telemetry consent before sending API key to external server.
-    let consent = get_telemetry_consent().map_err(|e| e.to_string())?;
+    let consent = get_telemetry_consent()
+        .map_err(|e| HardwareError::Other(e.to_string()))?;
     if consent != "granted" {
-        return Err("consent_denied".to_string());
+        return Err(HardwareError::Other("consent_denied".to_string()));
     }
 
     // S24-015: Validate base URL before sending any data.
     validate_base_url(&base_url)?;
 
     // S26-001: Rate limit test_connection to prevent API cost abuse.
-    crate::util::ai_usage::check_daily_limit(ai_daily_analyses)?;
+    crate::util::ai_usage::check_daily_limit(ai_daily_analyses).map_err(HardwareError::Other)?;
 
     let entry =
-        Entry::new(KEYRING_SERVICE, KEYRING_USER).map_err(|e| format!("Keyring error: {e}"))?;
+        Entry::new(KEYRING_SERVICE, KEYRING_USER)
+            .map_err(|e| HardwareError::Other(format!("Keyring error: {e}")))?;
     let api_key = entry
         .get_password()
-        .map_err(|e| format!("Failed to read API key: {e}"))?;
+        .map_err(|e| HardwareError::Other(format!("Failed to read API key: {e}")))?;
 
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(30))
         .build()
-        .map_err(|e| format!("Failed to create HTTP client: {e}"))?;
+        .map_err(|e| HardwareError::Other(format!("Failed to create HTTP client: {e}")))?;
     let url = format!("{}/v1/chat/completions", base_url.trim_end_matches('/'));
 
     let body = serde_json::json!({
@@ -247,14 +255,14 @@ pub async fn test_connection(
         .await
         .map_err(|e| {
             log::debug!("AI connection test HTTP request failed: {e}");
-            AI_GENERIC_ERROR.to_string()
+            HardwareError::Other(AI_GENERIC_ERROR.to_string())
         })?;
 
     if !response.status().is_success() {
         let status = response.status();
         let text = response.text().await.unwrap_or_default();
         log::debug!("AI connection test API error (status={status}): {text}");
-        return Err(AI_GENERIC_ERROR.to_string());
+        return Err(HardwareError::Other(AI_GENERIC_ERROR.to_string()));
     }
 
     Ok("ok".to_string())
