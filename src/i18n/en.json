@@ -2417,5 +2417,22 @@
     "copy": "Copy",
     "copied": "Copied",
     "now": "Now"
+  },
+  "ish": {
+    "title": "ISH sensor diagnostics",
+    "description": "Read-only snapshot of Windows sensor values available through WinRT.",
+    "privacy": "Nothing is transmitted or logged. Readings are requested only while this consent is enabled.",
+    "consent": "Allow reading these sensors on this device",
+    "status": {
+      "available": "available",
+      "unavailable": "unavailable",
+      "unknown": "unknown"
+    },
+    "sensor": {
+      "Accelerometer": "Accelerometer",
+      "Gyrometer": "Gyrometer",
+      "AmbientLightSensor": "Ambient light sensor",
+      "Pedometer": "Pedometer"
+    }
   }
 }

@@ -41,6 +41,19 @@ use crate::state::PerformanceMode;
 use crate::util::blocking::run_blocking;
 
 #[tauri::command]
+pub async fn set_ish_sensor_consent(
+    enabled: bool,
+) -> Result<crate::hw::ish_sensors::IshDiagnostics, ErrorResponse> {
+    crate::hw::ish_sensors::set_consent(enabled).map_err(ErrorResponse::from)
+}
+
+#[tauri::command]
+pub async fn get_ish_sensor_diagnostics(
+) -> Result<crate::hw::ish_sensors::IshDiagnostics, ErrorResponse> {
+    crate::hw::ish_sensors::read_diagnostics().map_err(ErrorResponse::from)
+}
+
+#[tauri::command]
 pub async fn get_battery_info() -> Result<BatteryInfo, ErrorResponse> {
     let started = std::time::Instant::now();
     log::debug!(target: "cmd::system", "get_battery_info: start");

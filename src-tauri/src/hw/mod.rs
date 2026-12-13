@@ -35,6 +35,7 @@ pub mod icc_catalog;
 pub mod iot_events;
 pub mod iot_watchdog;
 pub mod iotservice;
+pub mod ish_sensors;
 pub mod kde_connect;
 pub mod localsend;
 pub mod me_health;

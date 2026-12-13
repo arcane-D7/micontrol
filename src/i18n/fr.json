@@ -2417,5 +2417,22 @@
     "copy": "Copier",
     "copied": "Copié",
     "now": "Maintenant"
+  },
+  "ish": {
+    "title": "Diagnostic des capteurs ISH",
+    "description": "Instantané en lecture seule des capteurs Windows disponibles via WinRT.",
+    "privacy": "Aucune donnée n’est transmise ni journalisée. Les lectures sont demandées uniquement lorsque ce consentement est activé.",
+    "consent": "Autoriser la lecture de ces capteurs sur cet appareil",
+    "status": {
+      "available": "disponible",
+      "unavailable": "indisponible",
+      "unknown": "inconnu"
+    },
+    "sensor": {
+      "Accelerometer": "Accéléromètre",
+      "Gyrometer": "Gyroscope",
+      "AmbientLightSensor": "Capteur de luminosité ambiante",
+      "Pedometer": "Podomètre"
+    }
   }
 }
