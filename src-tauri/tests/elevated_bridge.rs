@@ -138,7 +138,7 @@ fn test_payload_missing_hmac_rejected() {
     assert!(result.is_err(), "Missing hmac should be rejected");
     let err = result.unwrap_err();
     assert!(
-        err.to_lowercase().contains("hmac"),
+        err.to_string().to_lowercase().contains("hmac"),
         "Error message should mention HMAC"
     );
 }
@@ -199,7 +199,7 @@ fn test_payload_with_stale_timestamp_rejected() {
     );
     let err = result.unwrap_err();
     assert!(
-        err.to_lowercase().contains("stale") || err.to_lowercase().contains("timestamp"),
+        err.to_string().to_lowercase().contains("stale") || err.to_string().to_lowercase().contains("timestamp"),
         "Error should mention stale or timestamp"
     );
 }
