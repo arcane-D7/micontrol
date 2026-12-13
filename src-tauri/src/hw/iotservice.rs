@@ -988,7 +988,7 @@ fn ec_pipe_active() -> bool {
 /// Get the device model string (e.g., "Mi NoteBook Pro X 15").
 pub fn get_model() -> HardwareResult<String> {
     if ec_pipe_active() {
-        return query_ec_string("model").map_err(HardwareError::from);
+        return query_ec_string("model");
     }
     let info: ModelInfo = send_query(DST_IOT_DRIVER, msg_type::GET_MODEL)?;
     Ok(info.model)
@@ -997,7 +997,7 @@ pub fn get_model() -> HardwareResult<String> {
 /// Get the firmware version string.
 pub fn get_fw_version() -> HardwareResult<String> {
     if ec_pipe_active() {
-        return query_ec_string("fw_version").map_err(HardwareError::from);
+        return query_ec_string("fw_version");
     }
     let info: FwVersionInfo = send_query(DST_IOT_DRIVER, msg_type::GET_FW_VERSION)?;
     Ok(info.fw_version)
@@ -1006,7 +1006,7 @@ pub fn get_fw_version() -> HardwareResult<String> {
 /// Get the IoT device bind status (whether a Xiaomi account is linked).
 pub fn get_bind_status() -> HardwareResult<BindStatusInfo> {
     if ec_pipe_active() {
-        return query_ec_bind_status().map_err(HardwareError::from);
+        return query_ec_bind_status();
     }
     send_query::<BindStatusInfo>(DST_IOT_DRIVER, msg_type::GET_BIND_STATUS)
         .map_err(HardwareError::from)
@@ -1015,7 +1015,7 @@ pub fn get_bind_status() -> HardwareResult<BindStatusInfo> {
 /// Get the IoT device ID.
 pub fn get_device_id() -> HardwareResult<i64> {
     if ec_pipe_active() {
-        return query_ec_device_id().map_err(HardwareError::from);
+        return query_ec_device_id();
     }
     let info: DeviceIdInfo = send_query(DST_IOT_DRIVER, msg_type::GET_DEVICE_ID)?;
     Ok(info.device_id)
@@ -1275,7 +1275,7 @@ pub fn get_wifi_by_index(index: u32) -> HardwareResult<WiFiItemInfo> {
 /// Get the number of provisioned WiFi networks.
 pub fn read_wifi_count() -> HardwareResult<u32> {
     if ec_pipe_active() {
-        return query_ec_wifi_count().map_err(HardwareError::from);
+        return query_ec_wifi_count();
     }
     let info: WiFiCountInfo = send_query(DST_IOT_DRIVER, msg_type::READ_WIFI_COUNT)?;
     Ok(info.count)
@@ -1284,7 +1284,7 @@ pub fn read_wifi_count() -> HardwareResult<u32> {
 /// Get the current WiFi connection status.
 pub fn read_wifi_status() -> HardwareResult<WiFiStatusInfo> {
     if ec_pipe_active() {
-        return query_ec_wifi_status().map_err(HardwareError::from);
+        return query_ec_wifi_status();
     }
     send_query::<WiFiStatusInfo>(DST_IOT_DRIVER, msg_type::READ_WIFI_STATUS)
         .map_err(HardwareError::from)
