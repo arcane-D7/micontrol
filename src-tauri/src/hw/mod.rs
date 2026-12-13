@@ -35,6 +35,7 @@ pub mod kde_connect;
 pub mod localsend;
 pub mod mic;
 pub mod nfc_pairing;
+pub mod npu_util;
 pub mod os_turbo;
 pub mod os_turbo_log;
 pub mod os_turbo_policy;

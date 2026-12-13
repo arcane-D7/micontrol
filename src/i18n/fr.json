@@ -304,6 +304,12 @@
   "performance": {
     "title": "Mode de performance",
     "subtitle": "Choisissez comment le portable équilibre énergie et performance",
+    "npu": {
+      "title": "Utilisation du NPU",
+      "source": "Source",
+      "unknown": "Inconnue",
+      "stale": "Lecture périmée"
+    },
     "groups": {
       "economy": "Économie d'énergie",
       "performance": "Modes de performance",

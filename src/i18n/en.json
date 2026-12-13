@@ -304,6 +304,12 @@
   "performance": {
     "title": "Performance Mode",
     "subtitle": "Choose how the laptop balances power and performance",
+    "npu": {
+      "title": "NPU utilization",
+      "source": "Source",
+      "unknown": "Unknown",
+      "stale": "Stale reading"
+    },
     "groups": {
       "economy": "Energy Saving",
       "performance": "Performance Modes",

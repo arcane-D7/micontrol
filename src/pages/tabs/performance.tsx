@@ -75,6 +75,34 @@ function PerformanceTab({ hw, ai, pp, onOpenSettings }: Props) {
   );
   const [loadingLogs, setLoadingLogs] = useState(false);
 
+  const [npuReading, setNpuReading] = useState<{
+    status: 'available' | 'unknown';
+    utilization_percent: number | null;
+    source: string;
+    timestamp: number | null;
+    stale: boolean;
+    entity: string | null;
+    pid: number | null;
+  } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const pollNpu = async () => {
+      try {
+        const reading = await invoke<NonNullable<typeof npuReading>>('get_npu_utilization');
+        if (active) setNpuReading(reading);
+      } catch {
+        if (active) setNpuReading(null);
+      }
+    };
+    void pollNpu();
+    const timer = window.setInterval(pollNpu, 2500);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, []);
+
   // ── Perf channel debug ─────────────────────────────────────────────────────
   const [debugInfo, setDebugInfo] = useState<PerfDebugInfo | null>(null);
   const [loadingDebug, setLoadingDebug] = useState(false);
@@ -140,6 +168,32 @@ function PerformanceTab({ hw, ai, pp, onOpenSettings }: Props) {
         currentMode={hw.performanceMode}
         lastResult={hw.lastPerfResult}
       />
+      <section className="card" aria-label={t('performance.npu.title')}>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            gap: 12,
+            paddingBottom: 8,
+            borderBottom: '1px solid var(--border-subtle)',
+          }}
+        >
+          <span style={{ fontSize: 13 }}>{t('performance.npu.title')}</span>
+          <strong style={{ fontSize: 13, fontVariantNumeric: 'tabular-nums' }}>
+            {npuReading?.status === 'available' &&
+            !npuReading.stale &&
+            npuReading.utilization_percent != null
+              ? `${npuReading.utilization_percent.toFixed(1)}%`
+              : t('performance.npu.unknown')}
+          </strong>
+        </div>
+        <div style={{ marginTop: 8, fontSize: 12, color: 'var(--text-muted)' }}>
+          {t('performance.npu.source')}: {npuReading?.source ?? t('performance.npu.unknown')}
+          {npuReading?.entity ? ` · ${npuReading.entity}` : ''}
+          {npuReading?.pid != null ? ` · PID ${npuReading.pid}` : ''}
+          {npuReading?.stale ? ` · ${t('performance.npu.stale')}` : ''}
+        </div>
+      </section>
       <div className="card">
         {/* The selector below is the STORED preference. This line is the
             machine: the EC's own mode register, read back from the firmware.

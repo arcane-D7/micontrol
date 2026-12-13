@@ -304,6 +304,12 @@
   "performance": {
     "title": "Modo de Desempenho",
     "subtitle": "Escolha como o laptop equilibra energia e desempenho",
+    "npu": {
+      "title": "Utilização da NPU",
+      "source": "Fonte",
+      "unknown": "Desconhecido",
+      "stale": "Leitura desatualizada"
+    },
     "groups": {
       "economy": "Economia de energia",
       "performance": "Modos de desempenho",

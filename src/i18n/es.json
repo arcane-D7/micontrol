@@ -304,6 +304,12 @@
   "performance": {
     "title": "Modo de Rendimiento",
     "subtitle": "Elige cómo el portátil equilibra energía y rendimiento",
+    "npu": {
+      "title": "Uso de NPU",
+      "source": "Fuente",
+      "unknown": "Desconocido",
+      "stale": "Lectura obsoleta"
+    },
     "groups": {
       "economy": "Ahorro de energía",
       "performance": "Modos de rendimiento",
