@@ -18,6 +18,7 @@
 //! explicit steps, and the display is only touched by the caller
 //! (`color_calibration::load_icc_profile`).
 
+use crate::hw::errors::{HardwareError, HardwareResult};
 use crate::hw::panel_edid::MonitorIdentity;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -114,23 +115,23 @@ pub struct IccCatalog {
 
 /// The bundled catalogue. Parsing is done once; a malformed bundled file is a
 /// build defect, so callers get a plain error instead of an empty list.
-pub fn catalog() -> Result<&'static IccCatalog, String> {
-    static CACHE: OnceLock<Result<IccCatalog, String>> = OnceLock::new();
+pub fn catalog() -> HardwareResult<&'static IccCatalog> {
+    static CACHE: OnceLock<HardwareResult<IccCatalog>> = OnceLock::new();
     CACHE
         .get_or_init(|| {
             serde_json::from_str::<IccCatalog>(CATALOG_JSON)
-                .map_err(|e| format!("bundled ICC catalogue is invalid: {e}"))
+                .map_err(|e| HardwareError::Other(format!("bundled ICC catalogue is invalid: {e}")))
         })
         .as_ref()
-        .map_err(|e| e.clone())
+        .map_err(|e| HardwareError::Other(e.to_string()))
 }
 
-pub fn find_entry(id: &str) -> Result<&'static IccCatalogEntry, String> {
+pub fn find_entry(id: &str) -> HardwareResult<&'static IccCatalogEntry> {
     catalog()?
         .entries
         .iter()
         .find(|e| e.id == id)
-        .ok_or_else(|| format!("unknown ICC catalogue entry: {id}"))
+        .ok_or_else(|| HardwareError::Other(format!("unknown ICC catalogue entry: {id}")))
 }
 
 // ── ICC validation ───────────────────────────────────────────────────────────
@@ -285,30 +286,38 @@ pub fn downloads_dir() -> PathBuf {
 /// Validate a file name that will cross the privilege boundary.
 ///
 /// `[A-Za-z0-9._-]{1,64}`, no leading dot, no `..`, extension `.icc`/`.icm`.
-pub fn sanitize_profile_file_name(name: &str) -> Result<String, String> {
+pub fn sanitize_profile_file_name(name: &str) -> HardwareResult<String> {
     if name.is_empty() || name.len() > 64 {
-        return Err("profile file name must be 1-64 characters".to_string());
+        return Err(HardwareError::Other(
+            "profile file name must be 1-64 characters".to_string(),
+        ));
     }
     if name.starts_with('.') {
-        return Err("profile file name must not start with a dot".to_string());
+        return Err(HardwareError::Other(
+            "profile file name must not start with a dot".to_string(),
+        ));
     }
     if name.contains("..") {
-        return Err("profile file name must not contain '..'".to_string());
+        return Err(HardwareError::Other(
+            "profile file name must not contain '..'".to_string(),
+        ));
     }
     if !name
         .chars()
         .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
     {
-        return Err(format!(
+        return Err(HardwareError::Other(format!(
             "profile file name contains unsupported characters: {name}"
-        ));
+        )));
     }
     let extension = Path::new(name)
         .extension()
         .and_then(|e| e.to_str())
         .map(|e| e.to_ascii_lowercase());
     if !matches!(extension.as_deref(), Some("icc") | Some("icm")) {
-        return Err("profile file name must end in .icc or .icm".to_string());
+        return Err(HardwareError::Other(
+            "profile file name must end in .icc or .icm".to_string(),
+        ));
     }
     Ok(name.to_string())
 }
@@ -459,7 +468,7 @@ pub struct DownloadResult {
     pub color_space: String,
 }
 
-fn http_client() -> Result<reqwest::Client, String> {
+fn http_client() -> HardwareResult<reqwest::Client> {
     reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(120))
         .connect_timeout(std::time::Duration::from_secs(20))
@@ -469,18 +478,18 @@ fn http_client() -> Result<reqwest::Client, String> {
             " (+https://github.com/arcane-D7/micontrol; ICC catalogue)"
         ))
         .build()
-        .map_err(|e| format!("failed to build HTTP client: {e}"))
+        .map_err(|e| HardwareError::Other(format!("failed to build HTTP client: {e}")))
 }
 
 /// Download a catalogue entry, validate it against the pinned sha256/bytes and
 /// stage it. The display is not touched here.
-pub async fn download_entry(entry_id: &str) -> Result<DownloadResult, String> {
+pub async fn download_entry(entry_id: &str) -> HardwareResult<DownloadResult> {
     let entry = find_entry(entry_id)?;
     if entry.kind != IccKind::Download {
-        return Err(format!(
+        return Err(HardwareError::Other(format!(
             "'{}' is a local profile entry — apply it instead of downloading",
             entry.display_name
-        ));
+        )));
     }
     let expected_sha = entry
         .sha256
@@ -488,26 +497,28 @@ pub async fn download_entry(entry_id: &str) -> Result<DownloadResult, String> {
         .ok_or_else(|| format!("catalogue entry '{}' has no pinned sha256", entry.id))?
         .to_ascii_lowercase();
     if expected_sha.len() != 64 || !expected_sha.chars().all(|c| c.is_ascii_hexdigit()) {
-        return Err(format!(
+        return Err(HardwareError::Other(format!(
             "catalogue entry '{}' has an invalid sha256 pin",
             entry.id
-        ));
+        )));
     }
     let expected_bytes = entry
         .bytes
         .ok_or_else(|| format!("catalogue entry '{}' has no pinned size", entry.id))?;
     if expected_bytes == 0 || expected_bytes > MAX_ICC_BYTES {
-        return Err(format!(
+        return Err(HardwareError::Other(format!(
             "catalogue entry '{}' pins an unusable size ({expected_bytes} bytes)",
             entry.id
-        ));
+        )));
     }
     let url = entry
         .source_url
         .as_deref()
         .ok_or_else(|| format!("catalogue entry '{}' has no download URL", entry.id))?;
     if !url.starts_with("https://") {
-        return Err("profile downloads must use https".to_string());
+        return Err(HardwareError::Other(
+            "profile downloads must use https".to_string(),
+        ));
     }
 
     let file_name = sanitize_profile_file_name(entry.file_name())?;
@@ -523,13 +534,13 @@ pub async fn download_entry(entry_id: &str) -> Result<DownloadResult, String> {
         .map_err(|e| format!("GET {url}: {e}"))?;
     let status = response.status();
     if !status.is_success() {
-        return Err(format!("GET {url}: HTTP {status}"));
+        return Err(HardwareError::Other(format!("GET {url}: HTTP {status}")));
     }
     if let Some(len) = response.content_length() {
         if len > MAX_ICC_BYTES {
-            return Err(format!(
+            return Err(HardwareError::Other(format!(
                 "GET {url}: server announces {len} bytes, above the 32 MiB limit"
-            ));
+            )));
         }
     }
 
@@ -539,25 +550,31 @@ pub async fn download_entry(entry_id: &str) -> Result<DownloadResult, String> {
     while let Some(chunk) = stream.next().await {
         let chunk = chunk.map_err(|e| format!("reading {url}: {e}"))?;
         if body.len() as u64 + chunk.len() as u64 > MAX_ICC_BYTES {
-            return Err(format!("GET {url}: response exceeded the 32 MiB limit"));
+            return Err(HardwareError::Other(format!(
+                "GET {url}: response exceeded the 32 MiB limit"
+            )));
         }
         body.extend_from_slice(&chunk);
     }
 
     if body.len() as u64 != expected_bytes {
-        return Err(IccError::SizePinMismatch {
-            expected: expected_bytes,
-            actual: body.len() as u64,
-        }
-        .to_string());
+        return Err(HardwareError::Other(
+            IccError::SizePinMismatch {
+                expected: expected_bytes,
+                actual: body.len() as u64,
+            }
+            .to_string(),
+        ));
     }
     let info = validate_icc(&body).map_err(|e| e.to_string())?;
     if info.sha256 != expected_sha {
-        return Err(IccError::HashMismatch {
-            expected: expected_sha,
-            actual: info.sha256,
-        }
-        .to_string());
+        return Err(HardwareError::Other(
+            IccError::HashMismatch {
+                expected: expected_sha,
+                actual: info.sha256,
+            }
+            .to_string(),
+        ));
     }
 
     let dir = downloads_dir();
@@ -604,17 +621,19 @@ pub struct InstallResult {
 }
 
 /// Read a local profile from the system directory and validate its header.
-pub fn validate_local_profile(path: &Path) -> Result<IccFileInfo, String> {
+pub fn validate_local_profile(path: &Path) -> HardwareResult<IccFileInfo> {
     let metadata =
         std::fs::metadata(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
     if metadata.len() > MAX_ICC_BYTES {
-        return Err(IccError::TooLarge {
-            actual: metadata.len(),
-        }
-        .to_string());
+        return Err(HardwareError::Other(
+            IccError::TooLarge {
+                actual: metadata.len(),
+            }
+            .to_string(),
+        ));
     }
     let bytes = std::fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
-    validate_icc(&bytes).map_err(|e| e.to_string())
+    validate_icc(&bytes).map_err(|e| HardwareError::Other(e.to_string()))
 }
 
 /// Copy a staged, catalogued profile into the system colour directory.
@@ -623,7 +642,7 @@ pub fn validate_local_profile(path: &Path) -> Result<IccFileInfo, String> {
 /// `download` entry in the bundled catalogue; the bytes are re-validated and the
 /// pinned hash re-checked here, so a compromised caller cannot install an
 /// arbitrary profile by swapping the staging file.
-pub fn install_staged_profile(file_name: &str) -> Result<InstallResult, String> {
+pub fn install_staged_profile(file_name: &str) -> HardwareResult<InstallResult> {
     let file_name = sanitize_profile_file_name(file_name)?;
     let catalog = catalog()?;
     let entry = catalog
@@ -653,44 +672,50 @@ pub fn install_staged_profile(file_name: &str) -> Result<InstallResult, String> 
         )
     })?;
     if canonical_staging.parent() != Some(canonical_dir.as_path()) {
-        return Err(format!(
+        return Err(HardwareError::Other(format!(
             "refusing to install {}: not directly inside the staging directory",
             canonical_staging.display()
-        ));
+        )));
     }
 
     let metadata = std::fs::metadata(&canonical_staging)
         .map_err(|e| format!("cannot stat {}: {e}", canonical_staging.display()))?;
     if metadata.len() > MAX_ICC_BYTES {
-        return Err(IccError::TooLarge {
-            actual: metadata.len(),
-        }
-        .to_string());
+        return Err(HardwareError::Other(
+            IccError::TooLarge {
+                actual: metadata.len(),
+            }
+            .to_string(),
+        ));
     }
     if metadata.len() != expected_bytes {
-        return Err(IccError::SizePinMismatch {
-            expected: expected_bytes,
-            actual: metadata.len(),
-        }
-        .to_string());
+        return Err(HardwareError::Other(
+            IccError::SizePinMismatch {
+                expected: expected_bytes,
+                actual: metadata.len(),
+            }
+            .to_string(),
+        ));
     }
     let bytes = std::fs::read(&canonical_staging)
         .map_err(|e| format!("cannot read {}: {e}", canonical_staging.display()))?;
     let info = validate_icc(&bytes).map_err(|e| e.to_string())?;
     if info.sha256 != expected_sha {
-        return Err(IccError::HashMismatch {
-            expected: expected_sha,
-            actual: info.sha256,
-        }
-        .to_string());
+        return Err(HardwareError::Other(
+            IccError::HashMismatch {
+                expected: expected_sha,
+                actual: info.sha256,
+            }
+            .to_string(),
+        ));
     }
 
     let target_dir = system_profiles_dir();
     if !target_dir.is_dir() {
-        return Err(format!(
+        return Err(HardwareError::Other(format!(
             "system colour directory not found: {}",
             target_dir.display()
-        ));
+        )));
     }
     let target = target_dir.join(&file_name);
     let replaced = target.exists();
@@ -731,10 +756,10 @@ pub fn install_staged_profile(file_name: &str) -> Result<InstallResult, String> 
         };
         if let Err(e) = moved {
             let _ = std::fs::remove_file(&temp);
-            return Err(format!(
+            return Err(HardwareError::Other(format!(
                 "cannot install {}: {e} (close Colour Management and revert the display to sRGB, then retry)",
                 target.display()
-            ));
+            )));
         }
     }
     #[cfg(not(windows))]
@@ -749,12 +774,12 @@ pub fn install_staged_profile(file_name: &str) -> Result<InstallResult, String> 
         std::fs::read(&target).map_err(|e| format!("cannot verify {}: {e}", target.display()))?;
     let installed_info = validate_icc(&installed).map_err(|e| e.to_string())?;
     if installed_info.sha256 != expected_sha {
-        return Err(format!(
+        return Err(HardwareError::Other(format!(
             "post-install verification failed: {} has sha256 {}, expected {}",
             target.display(),
             installed_info.sha256,
             expected_sha
-        ));
+        )));
     }
 
     log::info!(
@@ -803,16 +828,20 @@ pub fn installed_profile_matches(entry: &IccCatalogEntry, system_dir: &Path) -> 
 
 /// Build the URL for a panel-research search. `kind` is `notebookcheck` or
 /// `panelook`.
-pub fn profile_search_url(kind: &str, query: &str) -> Result<String, String> {
+pub fn profile_search_url(kind: &str, query: &str) -> HardwareResult<String> {
     let query = query.trim();
     if query.is_empty() || query.len() > 80 {
-        return Err("search query must be 1-80 characters".to_string());
+        return Err(HardwareError::Other(
+            "search query must be 1-80 characters".to_string(),
+        ));
     }
     if !query
         .chars()
         .all(|c| c.is_ascii_alphanumeric() || matches!(c, ' ' | '.' | '_' | '-'))
     {
-        return Err("search query contains unsupported characters".to_string());
+        return Err(HardwareError::Other(
+            "search query contains unsupported characters".to_string(),
+        ));
     }
     let encoded = query.replace(' ', "%20");
     match kind {
@@ -825,16 +854,18 @@ pub fn profile_search_url(kind: &str, query: &str) -> Result<String, String> {
         "panelook" => Ok(format!(
             "https://www.panelook.com/modelsearch.php?keyword={encoded}"
         )),
-        other => Err(format!("unknown search provider: {other}")),
+        other => Err(HardwareError::Other(format!(
+            "unknown search provider: {other}"
+        ))),
     }
 }
 
 /// Open a research search in the default browser through `ShellExecuteW`:
 /// the shell resolves the browser and no console window is ever created
 /// (owner rule B7); the URL is passed as one argument, never to a shell.
-pub fn open_profile_search(kind: &str, query: &str) -> Result<(), String> {
+pub fn open_profile_search(kind: &str, query: &str) -> HardwareResult<()> {
     let url = profile_search_url(kind, query)?;
-    crate::util::shell_open::open_url(&url).map_err(|e| e.to_string())
+    crate::util::shell_open::open_url(&url).map_err(|e| HardwareError::Other(e.to_string()))
 }
 
 #[cfg(test)]
@@ -1050,7 +1081,10 @@ mod tests {
     #[test]
     fn accepts_plain_profile_names() {
         for name in ["a.icc", "MiControl-sRGB2014.icc", "sRGB2014.icm"] {
-            assert_eq!(sanitize_profile_file_name(name).as_deref(), Ok(name));
+            assert_eq!(
+                sanitize_profile_file_name(name).expect("valid profile name"),
+                name
+            );
         }
     }
 
@@ -1078,7 +1112,10 @@ mod tests {
     fn refuses_to_install_a_file_that_is_not_in_the_catalogue() {
         // Runs before any filesystem access, so no staging dir is needed.
         let err = install_staged_profile("not-in-catalog.icc").unwrap_err();
-        assert!(err.contains("not an installable profile"), "{err}");
+        assert!(
+            err.to_string().contains("not an installable profile"),
+            "{err}"
+        );
     }
 
     #[test]

@@ -1089,12 +1089,9 @@ pub async fn apply_color_profile(
 /// fixed template (the query is validated, never interpolated into a shell).
 #[tauri::command]
 pub async fn open_color_profile_search(kind: String, query: String) -> Result<(), ErrorResponse> {
-    run_blocking(move || {
-        crate::hw::icc_catalog::open_profile_search(&kind, &query)
-            .map_err(crate::hw::errors::HardwareError::Other)
-    })
-    .await
-    .map_err(ErrorResponse::from)
+    run_blocking(move || crate::hw::icc_catalog::open_profile_search(&kind, &query))
+        .await
+        .map_err(ErrorResponse::from)
 }
 
 // ── AI Noise Cancellation ────────────────────────────────────────────────────
