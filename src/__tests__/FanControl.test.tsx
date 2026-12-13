@@ -26,7 +26,7 @@ function makeFan(overrides: Partial<FanInfo> = {}): FanInfo {
   };
 }
 
-describe('FanControl — no RPM sensor', () => {
+describe('FanControl: no RPM sensor', () => {
   it('shows an unknown label instead of a fake zero RPM, and draws no gauge', () => {
     const { container } = render(<FanControl fan={makeFan()} onModeChange={vi.fn()} />);
 
@@ -51,7 +51,7 @@ describe('FanControl — no RPM sensor', () => {
   });
 });
 
-describe('FanControl — real sensor', () => {
+describe('FanControl: real sensor', () => {
   it('shows the measured RPM and derives the gauge from it', () => {
     const { container } = render(
       <FanControl fan={makeFan({ speed_rpm: 3000, speed_percent: 60 })} onModeChange={vi.fn()} />,
@@ -62,7 +62,7 @@ describe('FanControl — real sensor', () => {
   });
 });
 
-describe('FanControl — set_fan_mode result', () => {
+describe('FanControl: set_fan_mode result', () => {
   it('shows the honest caveat when Fixed Speed cannot pin RPM', async () => {
     const result: FanModeResult = {
       applied: true,

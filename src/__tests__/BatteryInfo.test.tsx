@@ -33,7 +33,7 @@ const battery: BatteryData = {
   ac_input_power_mw: 65000,
 };
 
-describe('BatteryInfo — estados de leitura', () => {
+describe('BatteryInfo: estados de leitura', () => {
   it('estado 1: sem dados desenha o skeleton com a forma (não um rectângulo de 120 px)', () => {
     render(<BatteryInfo battery={null} />);
     const status = screen.getByRole('status');

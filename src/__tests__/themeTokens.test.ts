@@ -219,7 +219,7 @@ describe('contraste AA', () => {
     expect(contrast(dark, fg, bg)).toBeGreaterThanOrEqual(3);
   });
 
-  it('as hairlines medem 1,25–1,75:1 — visíveis, nunca a fingir de texto', () => {
+  it('as hairlines medem 1,25–1,75:1: visíveis, nunca a fingir de texto', () => {
     for (const [theme, label] of [
       [light, 'claro'],
       [dark, 'escuro'],

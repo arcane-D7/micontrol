@@ -141,7 +141,7 @@ function PerformanceTab({ hw, ai, pp, onOpenSettings }: Props) {
   // The backend reports the mode as its serialized id (`long_battery`, …);
   // the status line must show the same label as the selects above it.
   const modeLabel = (mode: string | null | undefined): string => {
-    if (!mode) return '—';
+    if (!mode) return 'N/A';
     const keys: Record<string, string> = {
       silence: 'performance.modes.silence',
       long_battery: 'performance.modes.longBattery',
@@ -486,7 +486,7 @@ function PerformanceTab({ hw, ai, pp, onOpenSettings }: Props) {
                             fontFamily: 'var(--font-mono)',
                           }}
                         >
-                          {e.tdp_watts != null ? e.tdp_watts.toFixed(1) : '—'}
+                          {e.tdp_watts != null ? e.tdp_watts.toFixed(1) : 'N/A'}
                         </td>
                         <td
                           style={{
@@ -644,7 +644,7 @@ function PerformanceTab({ hw, ai, pp, onOpenSettings }: Props) {
                       <Icon name="check" size={16} /> {t('performance.channels.found')}
                     </>
                   ) : (
-                    `— ${t('performance.channels.notFound')}`
+                    `N/A ${t('performance.channels.notFound')}`
                   )}
                 </span>
               </div>

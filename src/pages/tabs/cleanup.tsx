@@ -142,7 +142,7 @@ export default function CleanupTab() {
           style={{ marginBottom: 16 }}
         >
           <Icon name="check-circle" size={16} /> {t('cleanup.complete')}
-          {results.some((r) => r.errors.length > 0) && ` — ${t('cleanup.partial')}`}
+          {results.some((r) => r.errors.length > 0) && ` N/A ${t('cleanup.partial')}`}
           <ul style={{ marginTop: 8, fontSize: 12 }}>
             {results.map((r) => (
               <li key={r.category}>

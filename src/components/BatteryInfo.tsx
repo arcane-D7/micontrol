@@ -296,7 +296,7 @@ export default function BatteryInfo({
         battery.ac_input_power_mw != null &&
         battery.ac_input_power_mw < 45_000 && (
           <div className="mc-note mc-note--warning" title={t('battery.slowChargerHint')}>
-            {t('battery.slowCharger')} — {formatWatts(battery.ac_input_power_mw)}
+            {t('battery.slowCharger')} N/A {formatWatts(battery.ac_input_power_mw)}
           </div>
         )}
 

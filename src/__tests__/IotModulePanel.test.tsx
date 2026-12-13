@@ -69,7 +69,7 @@ const DRIVER_BLOCK = JSON.stringify({
 const SERVICE_DOWN = JSON.stringify({
   code: 'ecram_service_unavailable',
   message:
-    'ecram_service is not answering — Open pipe: The system cannot find the file specified. (0x80070002)',
+    'ecram_service is not answering: Open pipe: The system cannot find the file specified. (0x80070002)',
 });
 
 function makeHw(overrides: Partial<Record<string, unknown>>): IotModulePanelHw {
@@ -82,8 +82,8 @@ function makeHw(overrides: Partial<Record<string, unknown>>): IotModulePanelHw {
   } as unknown as IotModulePanelHw;
 }
 
-describe('IotModulePanel — EC RAM honesty/UX', () => {
-  it('regiões bloqueadas pelo driver: estado calmo (— e hint), sem banner de erro', async () => {
+describe('IotModulePanel: EC RAM honesty/UX', () => {
+  it('regiões bloqueadas pelo driver: estado calmo (: e hint), sem banner de erro', async () => {
     const hw = makeHw({
       getIotRegionHex: vi.fn(async (region: string) => {
         if (region === 'ERAM' || region === 'SMA2') throw DRIVER_BLOCK;
@@ -97,7 +97,7 @@ describe('IotModulePanel — EC RAM honesty/UX', () => {
     // The expected driver block must NOT raise the alert banner.
     expect(screen.queryByRole('alert')).toBeNull();
     // EC-derived values are not fabricated: they render as "—".
-    expect(screen.getAllByText('—').length).toBeGreaterThan(5);
+    expect(screen.getAllByText('N/A').length).toBeGreaterThan(5);
     // The ranges the driver does expose keep their real bytes.
     expect(await screen.findByText('00 08 01 02 00 00 00 00')).toBeInTheDocument();
     // Technical detail stays available, collapsed.

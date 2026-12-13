@@ -100,7 +100,7 @@ export default function AppUpdateBanner({
         >
           <div style={{ flex: 1, minWidth: 0 }}>
             <h2 className="card-title" style={{ margin: 0, marginBottom: 6 }}>
-              <Icon name="sparkles" size={16} /> {t('updates.newVersionAvailable')} — v
+              <Icon name="sparkles" size={16} /> {t('updates.newVersionAvailable')} v
               {updateInfo?.version}
             </h2>
             {updateInfo?.body && (

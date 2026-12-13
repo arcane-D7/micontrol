@@ -456,7 +456,7 @@ export default function StartupManager() {
         <div className="alert alert-warning" role="status" style={{ marginBottom: 12 }}>
           <Icon name="alert-triangle" size={16} />{' '}
           {t('startup.tasksUnavailable', {
-            error: snapshot.task_scan_error ?? '—',
+            error: snapshot.task_scan_error ?? 'N/A',
           })}
         </div>
       )}

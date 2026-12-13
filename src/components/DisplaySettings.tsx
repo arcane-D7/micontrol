@@ -461,7 +461,7 @@ export default function DisplaySettings({
                   className={`chip-btn${isActive ? ' active' : ''}`}
                   title={
                     isMax && hz >= 90
-                      ? `${hz} Hz — Windows 11 Dynamic Refresh Rate activates automatically at max Hz (switches 60\u2194${hz} Hz based on content)`
+                      ? `${hz} Hz: Windows 11 Dynamic Refresh Rate activates automatically at max Hz (switches 60\u2194${hz} Hz based on content)`
                       : `${hz} Hz`
                   }
                   onClick={() => {

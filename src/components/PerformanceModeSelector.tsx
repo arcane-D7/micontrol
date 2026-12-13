@@ -164,7 +164,7 @@ const MODE_SPECS: Record<
   },
   smart: {
     tdp: '~62 W burst (~5 s) / ~15 W sust. (AI)',
-    fan: 'Variable — follows load',
+    fan: 'Variable: follows load',
     windowsOverlay: 'Balanced',
     accentColor: 'var(--accent)',
     peakW: '~62 W',
@@ -188,7 +188,7 @@ const MODE_SPECS: Record<
   },
   smart_acceleration: {
     tdp: '~65 W burst (~12 s) / ~38 W sust. (AI)',
-    fan: 'Reactive — spikes on demand',
+    fan: 'Reactive: spikes on demand',
     windowsOverlay: 'Balanced',
     accentColor: 'var(--accent)',
     peakW: '~65 W',
@@ -220,7 +220,7 @@ const MODE_SPECS: Record<
   },
   smart_adaptive: {
     tdp: '~65-73 W burst (~13 s) / ~35 W sust.',
-    fan: 'Variable — EC-controlled',
+    fan: 'Variable: EC-controlled',
     windowsOverlay: 'Balanced',
     accentColor: '#00b4d8',
     peakW: '~73 W',
@@ -482,7 +482,7 @@ export default function PerformanceModeSelector({
                 }}
               >
                 <span style={{ fontWeight: 600, color: 'var(--accent)' }}>
-                  Smart vs Smart Acceleration —{' '}
+                  Smart vs Smart Acceleration{' '}
                 </span>
                 {t('performance.techDetails.smartDiff')}
               </div>

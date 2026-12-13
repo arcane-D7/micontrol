@@ -4,7 +4,7 @@ import type { EramMap } from '../types/hardware';
  * Placeholder rendered instead of a number that is not a measurement.
  * U+2014 EM DASH, the same glyph the rest of the UI already uses for "no data".
  */
-export const ECRAM_NO_DATA = '—';
+export const ECRAM_NO_DATA = 'N/A';
 
 /**
  * Whether the EC RAM snapshot behind an `EramMap` holds real measurements.

@@ -11,7 +11,7 @@ import {
 const NBSP = '\u00a0';
 
 describe('formatação pt-PT (spec §5.7)', () => {
-  it('usa vírgula decimal — nunca 17.28 V', () => {
+  it('usa vírgula decimal: nunca 17.28 V', () => {
     expect(formatVoltage(17280)).toBe(`17,28${NBSP}V`);
     expect(formatVoltage(17662)).toBe(`17,66${NBSP}V`);
     expect(formatVoltage(17280)).not.toContain('.');
@@ -23,11 +23,11 @@ describe('formatação pt-PT (spec §5.7)', () => {
     expect(v).not.toContain(' V');
   });
 
-  it('sem leitura (0 / null) devolve — e não um zero falso', () => {
-    expect(formatVoltage(0)).toBe('—');
-    expect(formatVoltage(null)).toBe('—');
-    expect(formatWatts(0)).toBe('—');
-    expect(formatWh(null)).toBe('—');
+  it('sem leitura (0 / null) devolve: e não um zero falso', () => {
+    expect(formatVoltage(0)).toBe('N/A');
+    expect(formatVoltage(null)).toBe('N/A');
+    expect(formatWatts(0)).toBe('N/A');
+    expect(formatWh(null)).toBe('N/A');
   });
 
   it('watts inteiros e Wh com uma casa', () => {

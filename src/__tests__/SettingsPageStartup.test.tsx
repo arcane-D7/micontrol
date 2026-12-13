@@ -54,7 +54,7 @@ beforeEach(() => {
   });
 });
 
-describe('SettingsPage — MiControl autostart', () => {
+describe('SettingsPage: MiControl autostart', () => {
   it('lê o estado real e alterna via set_autostart', async () => {
     renderSettings();
 

@@ -111,7 +111,7 @@ function SystemOptimizationTab() {
     <>
       <PageHeader
         title={t('sysOpt.title')}
-        subtitle={`${t('sysOpt.subtitle')} — ${appliedCount}/${statuses.length} ${t(
+        subtitle={`${t('sysOpt.subtitle')} N/A ${appliedCount}/${statuses.length} ${t(
           'sysOpt.activeCount',
         )}`}
       />
@@ -130,7 +130,7 @@ function SystemOptimizationTab() {
             <span className="toggle-desc">
               {osTurbo
                 ? osTurbo.enabled
-                  ? `${t('sysOpt.osTurboPlan')}: ${osTurbo.power_plan} — ${
+                  ? `${t('sysOpt.osTurboPlan')}: ${osTurbo.power_plan} N/A ${
                       turboCounts.inspected > 0
                         ? t('sysOpt.osTurboOnSummary', turboCounts)
                         : t('sysOpt.osTurboOnIdle')

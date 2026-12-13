@@ -138,7 +138,7 @@ function entryCard(name: string): HTMLElement {
   return card as HTMLElement;
 }
 
-describe('ColorTab — monitor profile catalogue', () => {
+describe('ColorTab: monitor profile catalogue', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
@@ -157,14 +157,14 @@ describe('ColorTab — monitor profile catalogue', () => {
 
   it('degrades to an em dash when Windows reports no EDID identity', async () => {
     await renderTab(statusWith({ panel: null, catalog: [SRGB_ENTRY] }));
-    expect(screen.getByText('—')).toBeInTheDocument();
+    expect(screen.getByText('N/A')).toBeInTheDocument();
     expect(screen.getByText(/Windows did not report an EDID identity/)).toBeInTheDocument();
     expect(screen.queryByText('OLED D65 P3 base (OEM)')).not.toBeInTheDocument();
   });
 
   it('warns and disables Apply while HDR is on', async () => {
     await renderTab(statusWith({ hdr_enabled: true }));
-    expect(screen.getByText(/HDR is on — Windows ignores ICC profiles/)).toBeInTheDocument();
+    expect(screen.getByText(/HDR is on: Windows ignores ICC profiles/)).toBeInTheDocument();
     const oem = entryCard('OLED D65 P3 base (OEM)');
     expect(within(oem).getByRole('button', { name: 'Apply' })).toBeDisabled();
   });

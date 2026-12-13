@@ -120,7 +120,7 @@ export default function PerformanceMonitor({ fan, systemInfo, currentMode, lastR
             cpuTemp != null ? (
               <span style={{ color: tempColor(cpuTemp) }}>{cpuTemp.toFixed(0)}°C</span>
             ) : (
-              <span style={{ color: 'var(--text-dim)', fontSize: 16 }}>—</span>
+              <span style={{ color: 'var(--text-dim)', fontSize: 16 }}>N/A</span>
             )
           }
           sub={
@@ -140,7 +140,7 @@ export default function PerformanceMonitor({ fan, systemInfo, currentMode, lastR
             gpuTemp != null ? (
               <span style={{ color: tempColor(gpuTemp) }}>{gpuTemp.toFixed(0)}°C</span>
             ) : (
-              <span style={{ color: 'var(--text-dim)', fontSize: 16 }}>—</span>
+              <span style={{ color: 'var(--text-dim)', fontSize: 16 }}>N/A</span>
             )
           }
           sub={
@@ -160,7 +160,7 @@ export default function PerformanceMonitor({ fan, systemInfo, currentMode, lastR
             tdpValueStr !== null ? (
               <span style={{ color: tdpColor(tdpDisplay!) }}>{tdpValueStr}</span>
             ) : (
-              <span style={{ color: 'var(--text-dim)', fontSize: 16 }}>—</span>
+              <span style={{ color: 'var(--text-dim)', fontSize: 16 }}>N/A</span>
             )
           }
           sub={tdpSub}

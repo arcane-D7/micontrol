@@ -29,7 +29,7 @@ function TouchpadTab({ hw }: Props) {
       return async (value: never) => {
         try {
           await action(value);
-          toast.addToast(`${t(successKey)} — ${label}`, 'success');
+          toast.addToast(`${t(successKey)} N/A ${label}`, 'success');
         } catch (e) {
           const msg =
             typeof e === 'object' && e !== null && 'message' in e

@@ -12,7 +12,7 @@
  */
 
 const NBSP = '\u00a0';
-const NO_DATA = '—';
+const NO_DATA = 'N/A';
 
 function commaSeparatorWorks(): boolean {
   try {

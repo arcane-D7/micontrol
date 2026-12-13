@@ -49,7 +49,7 @@ describe('S65-001: S63 tray theme-specificity regression', () => {
       // always runs the build before tests, so this only triggers when
       // running vitest standalone without a build step.
       console.warn(
-        '[TrayThemeRegression] dist/ build not found — skipping. ' +
+        '[TrayThemeRegression] dist/ build not found: skipping. ' +
           'Run `pnpm run build` first, or run the full health-check.',
       );
       return;

@@ -47,7 +47,7 @@ function hw(overrides: Partial<Hardware> = {}): Hardware {
   } as unknown as Hardware;
 }
 
-describe('BatteryTab — composição real', () => {
+describe('BatteryTab: composição real', () => {
   beforeEach(() => vi.clearAllMocks());
 
   it('mostra as 9 peças sem rebentar: herói, fase, limite, derivada e detalhes', async () => {
