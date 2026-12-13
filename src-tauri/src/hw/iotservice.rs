@@ -1548,48 +1548,50 @@ pub struct IotWifiList {
 // the responses. If the pipe is not available or the EC command fails, they
 // return an error so the caller can fall back to registry/WMI/cached values.
 
-fn parse_ec_pipe_response(response: &str, cmd: &str) -> Result<serde_json::Value, String> {
-    let parsed: serde_json::Value =
-        serde_json::from_str(response).map_err(|e| format!("invalid JSON response: {e}"))?;
+fn parse_ec_pipe_response(response: &str, cmd: &str) -> HardwareResult<serde_json::Value> {
+    let parsed: serde_json::Value = serde_json::from_str(response)
+        .map_err(|e| HardwareError::Other(format!("invalid JSON response: {e}")))?;
     if !parsed.get("ok").and_then(|v| v.as_bool()).unwrap_or(false) {
         let err = parsed
             .get("error")
             .and_then(|v| v.as_str())
             .unwrap_or("unknown error");
-        return Err(format!("EC pipe command '{cmd}' failed: {err}"));
+        return Err(HardwareError::Other(format!(
+            "EC pipe command '{cmd}' failed: {err}"
+        )));
     }
     Ok(parsed)
 }
 
 /// Send an iot_get command to the ecram_service pipe and return the JSON response.
-fn send_ec_pipe_command(cmd: &str) -> Result<serde_json::Value, String> {
+fn send_ec_pipe_command(cmd: &str) -> HardwareResult<serde_json::Value> {
     let request = format!(r#"{{"op":"iot_get","cmd":"{cmd}"}}"#);
-    let response = crate::hw::ecram::send_pipe_request(&request)?;
+    let response = crate::hw::ecram::send_pipe_request(&request).map_err(HardwareError::Other)?;
     parse_ec_pipe_response(&response, cmd)
 }
 
 /// Query the IoT chip for the device model string via EC command.
-fn query_ec_string(cmd: &str) -> Result<String, String> {
+fn query_ec_string(cmd: &str) -> HardwareResult<String> {
     let resp = send_ec_pipe_command(cmd)?;
     let value = resp
         .get(cmd)
         .and_then(|v| v.as_str())
-        .ok_or_else(|| format!("missing '{cmd}' field in response"))?;
+        .ok_or_else(|| HardwareError::Other(format!("missing '{cmd}' field in response")))?;
     Ok(value.to_string())
 }
 
 /// Query the IoT chip for the device ID via EC command.
-fn query_ec_device_id() -> Result<i64, String> {
+fn query_ec_device_id() -> HardwareResult<i64> {
     let resp = send_ec_pipe_command("device_id")?;
     let id = resp
         .get("device_id")
         .and_then(|v| v.as_i64())
-        .ok_or_else(|| "missing 'device_id' field in response".to_string())?;
+        .ok_or_else(|| HardwareError::Other("missing 'device_id' field in response".into()))?;
     Ok(id)
 }
 
 /// Query the IoT chip for the bind status via EC command.
-fn query_ec_bind_status() -> Result<BindStatusInfo, String> {
+fn query_ec_bind_status() -> HardwareResult<BindStatusInfo> {
     let resp = send_ec_pipe_command("bind_status")?;
     let bound = resp.get("bound").and_then(|v| v.as_bool()).unwrap_or(false);
     let uid = resp.get("uid").and_then(|v| v.as_u64());
@@ -1597,7 +1599,7 @@ fn query_ec_bind_status() -> Result<BindStatusInfo, String> {
 }
 
 /// Query the IoT chip for the WiFi status via EC command.
-fn query_ec_wifi_status() -> Result<WiFiStatusInfo, String> {
+fn query_ec_wifi_status() -> HardwareResult<WiFiStatusInfo> {
     let resp = send_ec_pipe_command("wifi_status")?;
     let wifi_status = resp
         .get("wifi_status")
@@ -1611,7 +1613,7 @@ fn query_ec_wifi_status() -> Result<WiFiStatusInfo, String> {
 }
 
 /// Query the IoT chip for the WiFi network count via EC command.
-fn query_ec_wifi_count() -> Result<u32, String> {
+fn query_ec_wifi_count() -> HardwareResult<u32> {
     let resp = send_ec_pipe_command("wifi_count")?;
     let count = resp.get("count").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
     Ok(count)
@@ -1655,9 +1657,11 @@ mod tests {
             "model"
         )
         .unwrap_err()
+        .to_string()
         .contains("EC busy"));
         assert!(parse_ec_pipe_response("not json", "model")
             .unwrap_err()
+            .to_string()
             .contains("invalid JSON"));
     }
 
