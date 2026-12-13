@@ -27,6 +27,16 @@ use crate::util::blocking::{run_blocking, run_blocking_timeout};
 use crate::util::panic::lock_or_recover;
 use tauri::State;
 
+#[tauri::command]
+pub fn get_driver_catalog() -> crate::hw::driver_catalog::DriverCatalog {
+    crate::hw::driver_catalog::get_driver_catalog()
+}
+
+#[tauri::command]
+pub async fn refresh_driver_catalog() -> crate::hw::driver_catalog::DriverCatalog {
+    crate::hw::driver_catalog::refresh_driver_catalog().await
+}
+
 const RAW_ECRAM_WRITE_ENABLE_ENV: &str = "MICONTROL_ENABLE_RAW_ECRAM_WRITE";
 
 #[tauri::command]
