@@ -1956,7 +1956,7 @@ fn dispatch(cmd: ElevCmd) -> Value {
             }
             match crate::hw::icc_catalog::install_staged_profile(file_name) {
                 Ok(result) => make_ok(serde_json::to_value(result).unwrap_or(Value::Null)),
-                Err(e) => make_err(e),
+                Err(e) => make_err(e.to_string()),
             }
         }
 
