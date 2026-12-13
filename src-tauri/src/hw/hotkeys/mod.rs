@@ -399,7 +399,7 @@ pub fn start_detect_mode() {
         let mut state = lock_or_recover(&REMAP_STATE);
         *state = RemapState::AwaitingKey { captured_vk: 0 };
     }
-    log::info!("[hotkeys] Key detect mode started (10 s max — press any key)");
+    log::info!("[hotkeys] Key detect mode started (10 s max , press any key)");
     std::thread::spawn(|| {
         // Poll every 100 ms; exit early as soon as a key is detected.
         for _ in 0..100 {
@@ -543,7 +543,7 @@ async fn apply_copilot_fix_inner() -> CopilotApplyOutcome {
     };
 
     if !should_apply {
-        log::debug!("[hotkeys] Copilot key not bound to RemapToKey — skipping Copilot fix");
+        log::debug!("[hotkeys] Copilot key not bound to RemapToKey , skipping Copilot fix");
         return outcome;
     }
     outcome.applied = true;
@@ -639,9 +639,9 @@ async fn apply_copilot_fix_inner() -> CopilotApplyOutcome {
             }
         }
     } else {
-        log::debug!("[hotkeys] No known scancode for remap target — skipping Scancode Map");
+        log::debug!("[hotkeys] No known scancode for remap target , skipping Scancode Map");
         outcome.note =
-            "No known scancode for this remap target — hook-only remap (no reboot)".into();
+            "No known scancode for this remap target , hook-only remap (no reboot)".into();
         outcome.reboot_required = false;
     }
     outcome
@@ -866,7 +866,7 @@ fn register_hotkey_with_recovery(
                 }
                 log::warn!(
                     "[hotkeys] RegisterHotKey {label} id={id} unavailable: \
-                     ERROR_HOTKEY_ALREADY_REGISTERED (0x{:08X}) — another process \
+                     ERROR_HOTKEY_ALREADY_REGISTERED (0x{:08X}) , another process \
                      owns this hotkey; key detection still works via Raw Input / \
                      WH_KEYBOARD_LL (not retrying)",
                     e.code().0 as u32
@@ -1050,7 +1050,7 @@ fn hook_thread_main() {
             log::info!("[hotkeys] WH_KEYBOARD_LL installed for key suppression (thread {tid})");
         }
         None => {
-            log::warn!("[hotkeys] WH_KEYBOARD_LL not available — key suppression disabled, detection via Raw Input still works");
+            log::warn!("[hotkeys] WH_KEYBOARD_LL not available , key suppression disabled, detection via Raw Input still works");
         }
     }
 
@@ -1958,13 +1958,13 @@ fn dispatch_action(action: &HotkeyAction) {
                     let scheme = parsed.scheme();
                     if scheme != "http" && scheme != "https" {
                         log::warn!(
-                            "[hotkeys] OpenUrl rejected — invalid scheme '{scheme}' (only http/https allowed): '{url}'"
+                            "[hotkeys] OpenUrl rejected , invalid scheme '{scheme}' (only http/https allowed): '{url}'"
                         );
                         return;
                     }
                 }
                 Err(e) => {
-                    log::warn!("[hotkeys] OpenUrl rejected — invalid URL: '{url}' ({e})");
+                    log::warn!("[hotkeys] OpenUrl rejected , invalid URL: '{url}' ({e})");
                     return;
                 }
             }
@@ -2588,7 +2588,7 @@ fn handle_hid_wmi_event(class_name: &str, class_idx: u32, active: bool, detail: 
                 Some(binding.action.clone())
             } else {
                 log::info!(
-                    "[hotkeys] WMI key skipped — enabled={} action={:?}",
+                    "[hotkeys] WMI key skipped , enabled={} action={:?}",
                     binding.enabled,
                     binding.action
                 );
@@ -2684,7 +2684,7 @@ fn start_virtual_control_hid() {
                         {
                             log::warn!(
                                 "[hotkeys] VirtualControlHID: access denied \
-                                \u{2014} run micontrol as Administrator to enable \
+                                , run micontrol as Administrator to enable \
                                 Xiaomi special keys (Fn+F7 / Xiaomi / Copilot)"
                             );
                         } else {

@@ -146,7 +146,7 @@ where
                     };
                     log::log!(
                         log_level,
-                        "Operation failed with permanent error (attempt {}/{}): {} — not retrying",
+                        "Operation failed with permanent error (attempt {}/{}): {} , not retrying",
                         attempt + 1,
                         max_retries + 1,
                         e

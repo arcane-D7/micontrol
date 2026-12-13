@@ -545,7 +545,7 @@ fn check_bytes_returned(bytes_returned: u32, expected_size: usize) -> HardwareRe
     }
     log::warn!(
         target: "hw::ecram",
-        "Short read: expected {expected_size} bytes, got {bytes_returned} — rejecting",
+        "Short read: expected {expected_size} bytes, got {bytes_returned} , rejecting",
     );
     Err(HardwareError::Ecram(format!(
         "EC RAM short read: expected {expected_size}, got {bytes_returned}",
@@ -562,7 +562,7 @@ fn validate_eram_index(index: usize) -> HardwareResult<()> {
     }
     log::warn!(
         target: "hw::ecram",
-        "ERAM index 0x{index:X} exceeds maximum 0x{ECRAM_MAX_INDEX:X} — rejecting",
+        "ERAM index 0x{index:X} exceeds maximum 0x{ECRAM_MAX_INDEX:X} , rejecting",
     );
     Err(HardwareError::Ecram(format!(
         "ERAM index 0x{index:X} out of range (max 0x{ECRAM_MAX_INDEX:X})",
@@ -972,7 +972,7 @@ fn log_region_blocked_once(region: &str, kind: RegionBlockKind, detail: &str) {
     if first {
         log::info!(
             target: "hw::ecram",
-            "Region {region} unavailable ({kind:?}) — expected on this platform for ERAM/SMA2 \
+            "Region {region} unavailable ({kind:?}) , expected on this platform for ERAM/SMA2 \
              (IoTDriver refuses the address even for SYSTEM); further occurrences at DEBUG: {detail}"
         );
     } else {
@@ -1417,7 +1417,7 @@ fn open_ecram_pipe_with_retry(
                 }
                 log::debug!(
                     target: "hw::ecram::pipe",
-                    "EC pipe transiently unavailable ({e}) — retry {}/{} in {PIPE_OPEN_BACKOFF_MS} ms",
+                    "EC pipe transiently unavailable ({e}) , retry {}/{} in {PIPE_OPEN_BACKOFF_MS} ms",
                     attempt + 1,
                     retries
                 );

@@ -198,7 +198,7 @@ mod com_init {
                 APARTMENT.with(|state| state.set(Apartment::SingleThreaded));
                 log::info!(
                     "WMI cache: thread already COM-initialised in STA \
-                     (RPC_E_CHANGED_MODE) — reusing the existing apartment"
+                     (RPC_E_CHANGED_MODE) , reusing the existing apartment"
                 );
             } else {
                 return Err(anyhow::Error::from(

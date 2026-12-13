@@ -289,7 +289,7 @@ mod hello_win {
                 return Ok(HelloResult {
                     status: "device_busy".into(),
                     verified: false,
-                    message: "The Windows Hello device is busy right now — wait a moment and try \
+                    message: "The Windows Hello device is busy right now , wait a moment and try \
                               again."
                         .into(),
                 });

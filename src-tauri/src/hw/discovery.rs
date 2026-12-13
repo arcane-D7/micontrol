@@ -290,7 +290,7 @@ fn load_or_discover(data_dir: Option<&Path>) -> HardwareProfile {
                                     content.as_bytes(),
                                     &stored_hmac,
                                 ) {
-                                    log::warn!("Hardware profile HMAC verification failed — re-discovering");
+                                    log::warn!("Hardware profile HMAC verification failed , re-discovering");
                                     let profile = run_discovery();
                                     save_profile(&profile, data_dir);
                                     return profile;
@@ -378,13 +378,13 @@ fn ensure_device_model(mut profile: HardwareProfile, data_dir: Option<&Path>) ->
     if profile.device_model.is_some() {
         return profile;
     }
-    log::info!("device_model missing from cached profile — probing...");
+    log::info!("device_model missing from cached profile , probing...");
     if let Some(model) = probe_device_model() {
         log::info!("device_model probed successfully: {model}");
         profile.device_model = Some(model);
         save_profile(&profile, data_dir);
     } else {
-        log::warn!("device_model probe failed — will retry on next discovery");
+        log::warn!("device_model probe failed , will retry on next discovery");
     }
     profile
 }
@@ -430,7 +430,7 @@ fn run_discovery() -> HardwareProfile {
     if p.device_model.is_none() {
         if let Some(prev) = global_profile() {
             if let Some(prev_model) = prev.device_model {
-                log::info!("device_model probe failed — preserving cached value: {prev_model}");
+                log::info!("device_model probe failed , preserving cached value: {prev_model}");
                 p.device_model = Some(prev_model);
             }
         }

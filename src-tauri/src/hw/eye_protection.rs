@@ -269,7 +269,7 @@ fn apply_ramp_via_ffi(ramp: &mut GammaRamp) -> HardwareResult<()> {
         // the user why the toggle cannot take effect instead of a cryptic
         // Win32-style failure.
         Err(HardwareError::Display(
-            "SetDeviceGammaRamp failed — this display driver (Intel IGCL) manages color itself; try Windows Night Light instead"
+            "SetDeviceGammaRamp failed , this display driver (Intel IGCL) manages color itself; try Windows Night Light instead"
                 .into(),
         ))
     }

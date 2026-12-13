@@ -65,7 +65,7 @@ fn main() {
         }
         "console" => {
             // Testing mode: run the pipe server in the foreground.
-            eprintln!("[micontrol_bridge] Console mode — pipe server on {BRIDGE_PIPE_NAME}");
+            eprintln!("[micontrol_bridge] Console mode , pipe server on {BRIDGE_PIPE_NAME}");
             let shutdown = Arc::new(AtomicBool::new(false));
             pipe_server::run(shutdown);
             eprintln!("[micontrol_bridge] Console mode exiting");
@@ -150,7 +150,7 @@ fn main() {
             // the unattended one and must respect it.
             if !explicit_url && !micontrol_lib::util::auto_update::is_enabled() {
                 println!(
-                    "auto-update is disabled in settings (HKCU\\SOFTWARE\\MiControl\\AutoUpdateEnabled=0) — nothing to do"
+                    "auto-update is disabled in settings (HKCU\\SOFTWARE\\MiControl\\AutoUpdateEnabled=0) , nothing to do"
                 );
                 std::process::exit(0);
             }
@@ -240,7 +240,7 @@ fn remove_service_wait(name: &str) -> Result<(), String> {
     // Never fatal: the retry loop in install_service() absorbs the remaining
     // time a marked-for-delete entry needs to vanish (1072 is retried).
     eprintln!(
-        "[install_service] service {name} still visible after 30s (delete pending) — \
+        "[install_service] service {name} still visible after 30s (delete pending) , \
          continuing; create will retry 1072"
     );
     Ok(())
@@ -581,7 +581,7 @@ fn relay_auto_update(url: Option<String>) -> Result<String, String> {
     });
     result?;
 
-    eprintln!("[auto-update] Downloaded — relaying install_update to the bridge...");
+    eprintln!("[auto-update] Downloaded , relaying install_update to the bridge...");
     relay_install_update(Some(dest.to_string_lossy().to_string()))
 }
 
@@ -670,7 +670,7 @@ mod service {
                 };
 
                 set_service_state(h, SERVICE_RUNNING);
-                eprintln!("[micontrol_bridge] Service running — pipe: {BRIDGE_PIPE_NAME}");
+                eprintln!("[micontrol_bridge] Service running , pipe: {BRIDGE_PIPE_NAME}");
 
                 while !SHUTDOWN.load(Ordering::SeqCst) {
                     std::thread::sleep(std::time::Duration::from_millis(200));
@@ -788,7 +788,7 @@ mod pipe_server {
             if result.is_err() || psd_ptr.is_null() {
                 let last_err = std::io::Error::last_os_error();
                 eprintln!(
-                    "[micontrol_bridge] ConvertStringSecurityDescriptorToSecurityDescriptorW failed: {last_err} — pipe will be SYSTEM-only"
+                    "[micontrol_bridge] ConvertStringSecurityDescriptorToSecurityDescriptorW failed: {last_err} , pipe will be SYSTEM-only"
                 );
                 return None;
             }
@@ -1090,7 +1090,7 @@ mod pipe_server {
                 // loop for five days in production.
                 AcceptOutcome::Connected | AcceptOutcome::AlreadyConnected => {
                     if last_accept_error.take().is_some() {
-                        bridge_log("accept step recovered — client connected");
+                        bridge_log("accept step recovered , client connected");
                     }
                 }
                 AcceptOutcome::Failed(code) => {
@@ -1099,7 +1099,7 @@ mod pipe_server {
                     // file that keeps only 3 × 8 MiB.
                     if last_accept_error != Some(code) {
                         bridge_log(&format!(
-                            "accept step failed: win32 error {code} — destroying the instance and listening again"
+                            "accept step failed: win32 error {code} , destroying the instance and listening again"
                         ));
                         last_accept_error = Some(code);
                     }
@@ -1298,7 +1298,7 @@ mod pipe_server {
                 LAST_EMPTY_PROBE_LOG_MS.store(now, Ordering::Relaxed);
                 let suppressed = EMPTY_PROBES_SINCE_LOG.swap(0, Ordering::Relaxed);
                 bridge_log(&format!(
-                    "read 0 bytes (client closed before sending) — health probe; \
+                    "read 0 bytes (client closed before sending) , health probe; \
                      {suppressed} identical probe(s) suppressed since the last line"
                 ));
             } else {
@@ -1457,7 +1457,7 @@ mod pipe_server {
                     // the channel sender goes out of scope. The dispatch pool
                     // being fixed-size bounds how many hung calls can stack.
                     bridge_log(&format!(
-                        "dispatch deadline exceeded ({DISPATCH_DEADLINE_SECS}s): cmd={cmd} — \
+                        "dispatch deadline exceeded ({DISPATCH_DEADLINE_SECS}s): cmd={cmd} , \
                      returning error to client, dispatch thread continues in background"
                     ));
                     serde_json::json!({
@@ -1550,7 +1550,7 @@ mod pipe_server {
         };
         if client_handle.is_err() {
             eprintln!(
-                "[self-test] FAIL: client CreateFileW -> ACCESS_DENIED ({}) — DACL is SYSTEM-only; \
+                "[self-test] FAIL: client CreateFileW -> ACCESS_DENIED ({}) , DACL is SYSTEM-only; \
                  the real app would hit the same wall (v0.1.16 bug).",
                 std::io::Error::last_os_error()
             );
@@ -1581,7 +1581,7 @@ mod pipe_server {
             Ok(outcome) => outcome,
             Err(_) => {
                 eprintln!(
-                    "[self-test] FAIL: accept step did not complete within 5 s — a pre-connected \
+                    "[self-test] FAIL: accept step did not complete within 5 s , a pre-connected \
                      client (ERROR_PIPE_CONNECTED) must never be waited on (C-01 deadlock)",
                 );
                 unsafe {
@@ -1775,7 +1775,7 @@ mod pipe_server {
                 let _ = tx.send(accept_client(pipe.into_handle(), accept_event.into_event()));
             });
             rx.recv_timeout(std::time::Duration::from_secs(5)).expect(
-                "accept step did not complete within 5 s — ERROR_PIPE_CONNECTED deadlock (C-01)",
+                "accept step did not complete within 5 s , ERROR_PIPE_CONNECTED deadlock (C-01)",
             )
         }
 
@@ -2682,14 +2682,14 @@ mod watchdog {
                 }
                 WaitDetail::StartupGrace => {
                     write_log(&format!(
-                        "{} — startup grace ({}ms) after relaunch, waiting",
+                        "{} , startup grace ({}ms) after relaunch, waiting",
                         cause.as_str(),
                         STARTUP_GRACE_MS
                     ));
                 }
                 WaitDetail::UiDeadGrace { since_ms } => {
                     write_log(&format!(
-                        "{} for {}ms (grace {}ms) — waiting",
+                        "{} for {}ms (grace {}ms) , waiting",
                         cause.as_str(),
                         input.now_ms.saturating_sub(since_ms),
                         UI_DEAD_GRACE_MS
@@ -2697,14 +2697,14 @@ mod watchdog {
                 }
                 WaitDetail::Confirm { count } => {
                     write_log(&format!(
-                        "{} — confirmation {count}/{ZOMBIE_CONFIRMATIONS}",
+                        "{} , confirmation {count}/{ZOMBIE_CONFIRMATIONS}",
                         cause.as_str()
                     ));
                 }
             },
             WatchdogAction::Relaunch { misses } => {
                 write_log(&format!(
-                    "micontrol.exe not running after {misses} misses — relaunching (minimized)"
+                    "micontrol.exe not running after {misses} misses , relaunching (minimized)"
                 ));
                 if let Some(exe) = find_app_exe() {
                     launch_when_mcp_port_is_free(&exe, true);
@@ -2751,12 +2751,12 @@ mod watchdog {
                             launch_when_mcp_port_is_free(&exe, false);
                         }
                     }
-                    Ok(false) => write_log("could not kill the app — waiting for the next poll"),
+                    Ok(false) => write_log("could not kill the app , waiting for the next poll"),
                 }
             }
             WatchdogAction::GiveUp { cause } => {
                 write_log(&format!(
-                    "{} — {MAX_RESTARTS} restarts without a sustained healthy period; \
+                    "{} , {MAX_RESTARTS} restarts without a sustained healthy period; \
                      giving up until the next user launch",
                     cause.as_str()
                 ));
@@ -2770,12 +2770,12 @@ mod watchdog {
             return;
         }
         match current {
-            GateState::Armed => write_log("watchdog armed — supervising micontrol.exe"),
+            GateState::Armed => write_log("watchdog armed , supervising micontrol.exe"),
             GateState::QuitPending => {
-                write_log("user quit sentinel present — watchdog stays silent");
+                write_log("user quit sentinel present , watchdog stays silent");
             }
             GateState::Disarmed => {
-                write_log("watchdog disabled (autostart off) — sleeping");
+                write_log("watchdog disabled (autostart off) , sleeping");
             }
         }
     }
@@ -2926,7 +2926,7 @@ mod watchdog {
             Some(waited_ms) => {
                 if waited_ms >= MCP_PORT_POLL_MIN_MS {
                     write_log(&format!(
-                        "waited {waited_ms} ms for MCP port {MCP_PORT} to be released — launching"
+                        "waited {waited_ms} ms for MCP port {MCP_PORT} to be released , launching"
                     ));
                 }
                 launch_app(exe, minimized)
@@ -2934,7 +2934,7 @@ mod watchdog {
             None => {
                 write_log(&format!(
                     "MCP port {MCP_PORT} still in use after {MCP_PORT_RELEASE_TIMEOUT_MS} ms of \
-                     backoff retries — launching anyway (the new session may fail to bind; the \
+                     backoff retries , launching anyway (the new session may fail to bind; the \
                      next poll will retry)"
                 ));
                 launch_app(exe, minimized)
@@ -2955,14 +2955,14 @@ mod watchdog {
         let session_id = unsafe { WTSGetActiveConsoleSessionId() };
         if session_id == 0xFFFFFFFF || session_id == 0 {
             write_log(&format!(
-                "no active console session (id={session_id}) — skip relaunch"
+                "no active console session (id={session_id}) , skip relaunch"
             ));
             return false;
         }
         let mut token = windows::Win32::Foundation::HANDLE(std::ptr::null_mut());
         let q = unsafe { WTSQueryUserToken(session_id, &mut token) };
         if q.is_err() || token.is_invalid() {
-            write_log("WTSQueryUserToken failed — skip relaunch");
+            write_log("WTSQueryUserToken failed , skip relaunch");
             return false;
         }
 
@@ -2970,7 +2970,7 @@ mod watchdog {
         // PATH/search-order surprises) and quote the same path as the first
         // token of the command line ("argv[0]") for correct argument parsing.
         let Some(exe_str) = exe.to_str() else {
-            write_log("micontrol path is not valid UTF-16 — skip relaunch");
+            write_log("micontrol path is not valid UTF-16 , skip relaunch");
             unsafe {
                 CloseHandle(token).ok();
             }
@@ -3022,7 +3022,7 @@ mod watchdog {
         if env_ok && !env_block.is_null() {
             write_log("launch_app: using user environment block (CreateEnvironmentBlock OK)");
         } else {
-            write_log("launch_app: CreateEnvironmentBlock failed — falling back to NULL env (may cause zombie relaunch)");
+            write_log("launch_app: CreateEnvironmentBlock failed , falling back to NULL env (may cause zombie relaunch)");
         }
 
         // CreateEnvironmentBlock yields a UNICODE (UTF-16) environment block;
@@ -3109,7 +3109,7 @@ mod watchdog {
                 watchdog_poll(&mut state);
             }));
             if poll_result.is_err() {
-                write_log("watchdog poll PANICKED — tick skipped, service kept alive");
+                write_log("watchdog poll PANICKED , tick skipped, service kept alive");
                 state = WatchdogState::default();
             }
             // Sleep in small steps so shutdown is prompt.

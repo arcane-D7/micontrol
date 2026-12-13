@@ -422,7 +422,7 @@ pub async fn ensure_bridge_service() -> Result<Value, String> {
                 Ok(()) => {
                     log::info!(
                         target: "elev_bridge",
-                        "MiControlBridge was stopped — started via SCM (no install needed)"
+                        "MiControlBridge was stopped , started via SCM (no install needed)"
                     );
                     Ok(serde_json::json!({
                         "status": "started",
@@ -436,7 +436,7 @@ pub async fn ensure_bridge_service() -> Result<Value, String> {
                     // rights, and that path needs no consent dialog.
                     log_rate_limited(false, "bridge_start_direct", |_| {
                         format!(
-                            "MiControlBridge is stopped and could not be started directly ({e}) — \
+                            "MiControlBridge is stopped and could not be started directly ({e}) , \
                              dispatching the elevated start"
                         )
                     });
@@ -446,7 +446,7 @@ pub async fn ensure_bridge_service() -> Result<Value, String> {
         }
         BridgeAction::Install => {
             log_rate_limited(false, "bridge_install", |_| {
-                "MiControlBridge service not installed (SCM: absent/unknown) — \
+                "MiControlBridge service not installed (SCM: absent/unknown) , \
                  installing via elevated path"
                     .to_string()
             });
@@ -813,7 +813,7 @@ fn note_elevated_failure() {
         log::warn!(
             target: "elev_bridge",
             "Elevated infrastructure unavailable (bridge service missing, scheduled task \
-             missing) — circuit open, elevated commands will fail fast this session. \
+             missing) , circuit open, elevated commands will fail fast this session. \
              Reinstall MiControl or run 'micontrol_bridge.exe install' (as admin) to repair."
         );
     }
@@ -823,7 +823,7 @@ fn note_elevated_failure() {
 fn note_elevated_success() {
     let was_broken = ELEVATED_BROKEN_STREAK.swap(0, std::sync::atomic::Ordering::Relaxed);
     if was_broken >= BREAKER_TRIP_THRESHOLD {
-        log::info!(target: "elev_bridge", "Elevated infrastructure recovered — circuit closed");
+        log::info!(target: "elev_bridge", "Elevated infrastructure recovered , circuit closed");
     }
     ELEVATED_BROKEN_SINCE.store(0, std::sync::atomic::Ordering::Relaxed);
 }
@@ -923,7 +923,7 @@ fn note_pipe_timeout(class: &'static str) {
     if let Some(streak) = opened {
         log_rate_limited(true, "pipe_cooldown", |_| {
             format!(
-                "Bridge pipe did not answer {streak}× in a row ({class}) — skipping it for {} s so \
+                "Bridge pipe did not answer {streak}× in a row ({class}) , skipping it for {} s so \
                  elevated commands reach the scheduled task without burning their 15 s pipe budget",
                 PIPE_COOLDOWN.as_secs()
             )
@@ -1021,7 +1021,7 @@ pub fn format_boot_summary(failures: &[BootFailure], successes: u32) -> String {
     }
 
     let mut line = format!(
-        "Elevated bootstrap summary (first {} s): {successes} succeeded, {} failed — \
+        "Elevated bootstrap summary (first {} s): {successes} succeeded, {} failed , \
          UAC fallback is disabled by design for background commands (MIOT-38); \
          set MICONTROL_ELEV_ALLOW_UAC=1 to enable it for a debugging session",
         BOOT_WINDOW.as_secs(),
@@ -1051,7 +1051,7 @@ pub fn spawn_boot_summary() {
     if background_uac_fallback_enabled() {
         log::warn!(
             target: "elev_bridge",
-            "MICONTROL_ELEV_ALLOW_UAC is set — background elevated failures may now raise a \
+            "MICONTROL_ELEV_ALLOW_UAC is set , background elevated failures may now raise a \
              UAC consent dialog (debug mode)"
         );
     }
@@ -1135,7 +1135,7 @@ async fn run_elevated_impl(
                 (
                     format!(
                         "Elevated command '{cmd}' ran {elapsed_ms} ms for a {budget} s budget \
-                         ({} ms past the deadline, stuck in '{phase}') — the deadline could not \
+                         ({} ms past the deadline, stuck in '{phase}') , the deadline could not \
                          be enforced on time, the async runtime was blocked",
                         overrun,
                         elapsed_ms = elapsed.as_millis(),
@@ -1155,7 +1155,7 @@ async fn run_elevated_impl(
                 (
                     format!(
                         "Elevated command '{cmd}' exceeded its total budget of {budget} s \
-                         (stuck in '{phase}' after {elapsed_ms} ms) — aborted at the declared \
+                         (stuck in '{phase}' after {elapsed_ms} ms) , aborted at the declared \
                          limit instead of waiting for every phase to time out",
                         budget = total_budget.as_secs(),
                         phase = stuck.describe(),
@@ -1163,7 +1163,7 @@ async fn run_elevated_impl(
                     ),
                     format!(
                         "Elevated command '{cmd}' exceeded its total budget of {budget} s \
-                         (stuck in '{phase}') — aborted at the declared limit",
+                         (stuck in '{phase}') , aborted at the declared limit",
                         budget = total_budget.as_secs(),
                         phase = stuck.describe()
                     ),
@@ -1353,7 +1353,7 @@ async fn run_elevated_inner(
                 pipe_was_skipped = true;
                 log::debug!(
                     target: "elev_bridge",
-                    "Pipe retry skipped for '{cmd}': budget exhausted — using the scheduled task"
+                    "Pipe retry skipped for '{cmd}': budget exhausted , using the scheduled task"
                 );
             }
         }
@@ -1365,7 +1365,7 @@ async fn run_elevated_inner(
     if pipe_was_skipped {
         log::debug!(
             target: "elev_bridge",
-            "Pipe attempt skipped for '{cmd}' (post-timeout cooldown active) — using the scheduled task"
+            "Pipe attempt skipped for '{cmd}' (post-timeout cooldown active) , using the scheduled task"
         );
     }
 
@@ -1375,7 +1375,7 @@ async fn run_elevated_inner(
     if !allow_uac && elevated_broken() {
         return Err(format!(
             "Elevated command '{cmd}' skipped: elevated infrastructure is degraded \
-             (bridge service and scheduled task both unavailable) — circuit open"
+             (bridge service and scheduled task both unavailable) , circuit open"
         ));
     }
 
@@ -1386,7 +1386,7 @@ async fn run_elevated_inner(
     if remaining(poll_deadline) < Duration::from_secs(1) {
         return Err(format!(
             "Elevated command '{cmd}' exhausted its {} s budget before the scheduled-task path \
-             (the bridge pipe did not answer) — aborted instead of dispatching a helper that \
+             (the bridge pipe did not answer) , aborted instead of dispatching a helper that \
              could not be awaited within the limit",
             timeout_for_cmd(cmd).as_secs()
         ));
@@ -1715,7 +1715,7 @@ async fn run_elevated_inner(
                     log::warn!(
                         target: "elev_bridge",
                         "Elevated command '{}' produced no result within {} ms (total budget {} s); \
-                         UAC fallback disabled by design for background commands (MIOT-38) — \
+                         UAC fallback disabled by design for background commands (MIOT-38) , \
                          scheduled task '{}' is broken or not running the helper",
                         cmd,
                         elapsed_ms,
@@ -1905,7 +1905,7 @@ async fn run_via_service_pipe(
             log_rate_limited(true, "pipe_request_failed", |_| {
                 format!(
                     "Bridge service pipe round-trip timed out after {} ms \
-                 (service did not respond) — falling back to scheduled task path",
+                 (service did not respond) , falling back to scheduled task path",
                     timeout.as_millis()
                 )
             });
@@ -1933,7 +1933,7 @@ async fn run_via_service_pipe(
             // 4.298 times in 49 h and buried every other signal.
             log_rate_limited(true, "pipe_request_failed", |_| {
                 format!(
-                    "Bridge service pipe request failed: {e} — falling back to scheduled task path"
+                    "Bridge service pipe request failed: {e} , falling back to scheduled task path"
                 )
             });
             return Err(ServicePipeError::Transport(e));
@@ -1945,11 +1945,11 @@ async fn run_via_service_pipe(
     // task (spawning a helper process per poll) with no log line explaining
     // why the healthy pipe was skipped. Every failure now logs its reason.
     let mut v: Value = serde_json::from_str(&content).map_err(|e| {
-        log::warn!("Bridge response not valid JSON ({e}) — falling back to task path");
+        log::warn!("Bridge response not valid JSON ({e}) , falling back to task path");
         ServicePipeError::Transport(format!("Invalid bridge response JSON: {e}"))
     })?;
     if let Err(e) = auth::verify_response(&mut v, &key) {
-        log::warn!("Bridge response HMAC verification failed: {e} — falling back to task path");
+        log::warn!("Bridge response HMAC verification failed: {e} , falling back to task path");
         return Err(ServicePipeError::Transport(format!(
             "Bridge response authentication failed: {e}"
         )));
@@ -1958,7 +1958,7 @@ async fn run_via_service_pipe(
     let resp_req = v["request_id"].as_str().unwrap_or_default();
     if resp_req != request_id {
         log::warn!(
-            "Bridge response request_id mismatch (expected {request_id}, got {resp_req}) — \
+            "Bridge response request_id mismatch (expected {request_id}, got {resp_req}) , \
              falling back to task path"
         );
         return Err(ServicePipeError::Transport(format!(
@@ -2245,7 +2245,7 @@ fn launch_elevated_via_uac(request_id: &str) -> Result<(), String> {
     // again (this is what turned into the MCElev_heal.bat prompt storm).
     if UAC_DECLINED.load(Ordering::SeqCst) {
         return Err(
-            "UAC fallback was declined earlier in this session — skipping prompt".to_string(),
+            "UAC fallback was declined earlier in this session , skipping prompt".to_string(),
         );
     }
 
@@ -2291,7 +2291,7 @@ fn launch_elevated_via_uac(request_id: &str) -> Result<(), String> {
             if e.code().0 == ERROR_CANCELLED_HRESULT {
                 UAC_DECLINED.store(true, Ordering::SeqCst);
                 log::warn!(
-                    "UAC prompt declined by the user — suppressing further UAC \
+                    "UAC prompt declined by the user , suppressing further UAC \
                      prompts for this session"
                 );
             }
@@ -2388,7 +2388,7 @@ fn now_ms() -> u64 {
 fn sweep_warning(result: Result<(), String>) -> Option<String> {
     result
         .err()
-        .map(|e| format!("stale-file sweep skipped ({e}) — dispatching anyway"))
+        .map(|e| format!("stale-file sweep skipped ({e}) , dispatching anyway"))
 }
 
 /// Maximum wall time the pre-dispatch housekeeping may take. A sweep that

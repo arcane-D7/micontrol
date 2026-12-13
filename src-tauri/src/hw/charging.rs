@@ -1002,7 +1002,7 @@ pub async fn reconcile_charge_limit_with(trigger: &str, force: bool) -> Reconcil
                             log::warn!(
                                 target: "hw::charging",
                                 "[charge_limit] re-apply {requested}% on {trigger} was not \
-                                 confirmed by the firmware (was {:?}%) — next attempt in {next} s",
+                                 confirmed by the firmware (was {:?}%) , next attempt in {next} s",
                                 state.hardware_threshold
                             );
                         }
@@ -1014,7 +1014,7 @@ pub async fn reconcile_charge_limit_with(trigger: &str, force: bool) -> Reconcil
                     let next = gate.cooldown_ms() / 1000;
                     log::warn!(
                         target: "hw::charging",
-                        "[charge_limit] re-apply {requested}% on {trigger} failed: {e} — \
+                        "[charge_limit] re-apply {requested}% on {trigger} failed: {e} , \
                          next attempt in {next} s"
                     );
                 }

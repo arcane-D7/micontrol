@@ -374,14 +374,14 @@ pub fn get_os_turbo() -> HardwareResult<OsTurboStatus> {
                 Ok(None) => (SnapshotHealth::Missing, None),
                 Err(error) => {
                     log::warn!(
-                        "[os_turbo] recovery snapshot unreadable ({error}) — treating as missing"
+                        "[os_turbo] recovery snapshot unreadable ({error}) , treating as missing"
                     );
                     (SnapshotHealth::Missing, None)
                 }
             };
             if health == SnapshotHealth::Stale {
                 log::warn!(
-                    "[os_turbo] recovery snapshot records only exited processes — recapturing (auto-repair)"
+                    "[os_turbo] recovery snapshot records only exited processes , recapturing (auto-repair)"
                 );
                 snapshot_stale = true;
             }
@@ -406,7 +406,7 @@ pub fn get_os_turbo() -> HardwareResult<OsTurboStatus> {
                         // honest state is DISABLED , clear the stale flag rather
                         // than keep advertising a no-op.
                         log::warn!(
-                            "[os_turbo] auto-repair capture failed ({e}) — clearing stale enabled flag"
+                            "[os_turbo] auto-repair capture failed ({e}) , clearing stale enabled flag"
                         );
                         let _ = persist_os_turbo(false);
                         enabled = false;
@@ -460,7 +460,7 @@ fn enable_os_turbo() -> HardwareResult<OsTurboStatus> {
             // return the previous status (the old code was a pure no-op, so a
             // user had to switch it off and on again to get a re-apply).
             log::info!(
-                "[os_turbo] enable requested while already enabled — re-applying to live candidates"
+                "[os_turbo] enable requested while already enabled , re-applying to live candidates"
             );
             return refresh_os_turbo();
         }
@@ -475,14 +475,14 @@ fn enable_os_turbo() -> HardwareResult<OsTurboStatus> {
             Ok(snapshot) => snapshot,
             Err(error) => {
                 log::warn!(
-                    "[os_turbo] existing recovery snapshot is unusable ({error}) — replacing it"
+                    "[os_turbo] existing recovery snapshot is unusable ({error}) , replacing it"
                 );
                 None
             }
         };
         if previous.is_some() {
             log::warn!(
-                "[os_turbo] recovery state present while disabled — completing the restore before enabling"
+                "[os_turbo] recovery state present while disabled , completing the restore before enabling"
             );
             let _ = disable_os_turbo();
         }
@@ -551,7 +551,7 @@ fn disable_os_turbo() -> HardwareResult<OsTurboStatus> {
             Ok(snapshot) => snapshot,
             Err(error) => {
                 log::warn!(
-                    "[os_turbo] recovery snapshot unreadable ({error}) — restoring by discovery only"
+                    "[os_turbo] recovery snapshot unreadable ({error}) , restoring by discovery only"
                 );
                 None
             }
@@ -592,7 +592,7 @@ fn disable_os_turbo() -> HardwareResult<OsTurboStatus> {
 
         if should_retain_snapshot(process_restore_failed, scheme_restore_failed) {
             log::warn!(
-                "[os_turbo] disable incomplete (restore_failed={process_restore_failed} scheme_failed={scheme_restore_failed}) — recovery state retained"
+                "[os_turbo] disable incomplete (restore_failed={process_restore_failed} scheme_failed={scheme_restore_failed}) , recovery state retained"
             );
             return Err(HardwareError::Other(
                 "OS Turbo restore was incomplete; recovery state was retained".into(),
@@ -1198,7 +1198,7 @@ pub fn restore_os_turbo() {
             }
             ReconcileAction::Reapply => {
                 log::warn!(
-                    "[os_turbo] startup reconcile: enabled with a {health:?} recovery snapshot — re-applying through the bridge"
+                    "[os_turbo] startup reconcile: enabled with a {health:?} recovery snapshot , re-applying through the bridge"
                 );
                 tauri::async_runtime::spawn(async move {
                     match crate::elev_bridge::run_elevated_bridge_only(
@@ -1216,7 +1216,7 @@ pub fn restore_os_turbo() {
             }
             ReconcileAction::CompleteDisable => {
                 log::warn!(
-                    "[os_turbo] startup reconcile: flag is off but recovery state is still on disk — completing the disable"
+                    "[os_turbo] startup reconcile: flag is off but recovery state is still on disk , completing the disable"
                 );
                 tauri::async_runtime::spawn(async move {
                     match crate::elev_bridge::run_elevated_bridge_only(
@@ -1675,7 +1675,7 @@ async fn run_sweep() {
     {
         if sweep.drift_detected() && crate::elev_bridge::is_bridge_service_available() {
             log::debug!(
-                "[os_turbo] drift: pending={} restored={} failed={} — re-applying through the bridge",
+                "[os_turbo] drift: pending={} restored={} failed={} , re-applying through the bridge",
                 sweep.pending,
                 sweep.restored,
                 sweep.failures
@@ -1865,7 +1865,7 @@ pub fn refresh_os_turbo() -> HardwareResult<OsTurboStatus> {
         let previous = match read_recovery_snapshot() {
             Ok(snapshot) => snapshot,
             Err(error) => {
-                log::warn!("[os_turbo] recovery snapshot unreadable ({error}) — recapturing");
+                log::warn!("[os_turbo] recovery snapshot unreadable ({error}) , recapturing");
                 None
             }
         };
@@ -1874,7 +1874,7 @@ pub fn refresh_os_turbo() -> HardwareResult<OsTurboStatus> {
                 let (alive, expired) = count_live_entries(&snapshot.processes, identity_is_alive);
                 if snapshot_health(alive, expired) == SnapshotHealth::Stale {
                     log::warn!(
-                        "[os_turbo] recovery snapshot is stale ({expired} recorded process(es) already exited) — recapturing"
+                        "[os_turbo] recovery snapshot is stale ({expired} recorded process(es) already exited) , recapturing"
                     );
                     (capture_recovery_snapshot(Some(&snapshot))?, true)
                 } else {
@@ -1883,7 +1883,7 @@ pub fn refresh_os_turbo() -> HardwareResult<OsTurboStatus> {
             }
             None => {
                 log::warn!(
-                    "[os_turbo] enabled but recovery snapshot is missing — capturing a fresh one"
+                    "[os_turbo] enabled but recovery snapshot is missing , capturing a fresh one"
                 );
                 (capture_recovery_snapshot(None)?, true)
             }

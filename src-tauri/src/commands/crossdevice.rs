@@ -148,7 +148,7 @@ pub async fn localsend_respond_consent(
     if crate::hw::localsend::respond_consent(&session_id, accept) {
         Ok(())
     } else {
-        Err("This transfer request has expired — ask the sender to retry.".into())
+        Err("This transfer request has expired , ask the sender to retry.".into())
     }
 }
 

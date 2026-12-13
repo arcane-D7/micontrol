@@ -60,7 +60,7 @@ fn touchpad_hid_path() -> String {
     }
 
     // Fall back to hardcoded default
-    log::warn!("[touchpad] Using fallback HID path — device may not respond");
+    log::warn!("[touchpad] Using fallback HID path , device may not respond");
     TOUCHPAD_HID_PATH_DEFAULT.to_string()
 }
 
@@ -342,7 +342,7 @@ fn pin_cursor() {
             bottom: p.y,
         };
         if ClipCursor(Some(&rect)).is_err() {
-            log::debug!("[gesture] ClipCursor failed — pointer will follow the gesture");
+            log::debug!("[gesture] ClipCursor failed , pointer will follow the gesture");
             return;
         }
         *lock_or_recover(&CURSOR_PIN) = Some(CursorPin {
@@ -476,7 +476,7 @@ pub fn set_touchpad_sensitivity(sensitivity: TouchpadSensitivity) -> HardwareRes
     {
         if let Err(e) = send_force_threshold_hid_report(&sensitivity) {
             log::warn!(
-                "[touchpad] Force threshold HID report failed: {e} — registry updated but hardware may not reflect change"
+                "[touchpad] Force threshold HID report failed: {e} , registry updated but hardware may not reflect change"
             );
             return Err(e);
         }
@@ -499,7 +499,7 @@ pub fn set_touchpad_haptics(enabled: bool) -> HardwareResult<()> {
             .map(|i| i.haptics_intensity)
             .unwrap_or(HapticsIntensity::Medium);
         if let Err(e) = send_motor_gears_hid_report(&intensity) {
-            log::warn!("[touchpad] haptics gears HID report failed: {e} — registry updated but hardware may not reflect change");
+            log::warn!("[touchpad] haptics gears HID report failed: {e} , registry updated but hardware may not reflect change");
             return Err(e);
         }
     }
@@ -518,7 +518,7 @@ pub fn set_touchpad_haptics_intensity(intensity: HapticsIntensity) -> HardwareRe
     #[cfg(windows)]
     {
         if let Err(e) = send_motor_gears_hid_report(&intensity) {
-            log::warn!("[touchpad] intensity HID report failed: {e} — registry updated but hardware may not reflect change");
+            log::warn!("[touchpad] intensity HID report failed: {e} , registry updated but hardware may not reflect change");
             return Err(e);
         }
     }
@@ -846,7 +846,7 @@ fn get_haptics_handle() -> windows::core::Result<windows::Win32::Foundation::HAN
     let handle = match handle {
         Ok(h) => h,
         Err(e) => {
-            log::error!("[touchpad] Failed to open HID device at path: {device_path} — {e}");
+            log::error!("[touchpad] Failed to open HID device at path: {device_path} , {e}");
             return Err(e);
         }
     };
@@ -2659,7 +2659,7 @@ fn handle_edge_slide(
                 let slot_switch = (x - edge.last_x).abs() > state.x_max / 2;
                 if slot_switch {
                     log::debug!(
-                        "[gesture] edge-slide contact switch (dx={}) — re-anchoring",
+                        "[gesture] edge-slide contact switch (dx={}) , re-anchoring",
                         x - edge.last_x
                     );
                     edge.last_x = x;

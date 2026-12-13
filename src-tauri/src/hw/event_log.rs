@@ -754,7 +754,7 @@ mod tests {
         );
         assert!(
             preflight.success,
-            "wevtutil gl failed — is this shell elevated? {}",
+            "wevtutil gl failed , is this shell elevated? {}",
             preflight.stderr
         );
 

@@ -206,13 +206,13 @@ pub fn apply(install_dir: &Path) -> Result<(), String> {
     let exe = install_dir.join(MAIN_EXE);
     if !exe.is_file() {
         return Err(format!(
-            "{} not found — firewall rules not applied",
+            "{} not found , firewall rules not applied",
             exe.display()
         ));
     }
     if is_dev_binary(&exe) {
         return Err(format!(
-            "{} is a build artifact, not an installed binary — firewall rules not applied",
+            "{} is a build artifact, not an installed binary , firewall rules not applied",
             exe.display()
         ));
     }
@@ -310,7 +310,7 @@ mod tests {
             for arg in &step {
                 assert!(
                     !arg.contains('"'),
-                    "argument {arg:?} contains a literal quote — netsh would reject it"
+                    "argument {arg:?} contains a literal quote , netsh would reject it"
                 );
             }
         }

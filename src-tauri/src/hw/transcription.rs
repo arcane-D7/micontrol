@@ -132,7 +132,7 @@ pub fn ensure_model_assets() -> Result<PathBuf, String> {
     for required in ["model.int8.onnx", "tokens.txt"] {
         if !dir.join(required).exists() {
             return Err(format!(
-                "missing model asset '{required}' — run 'download_model' first (see {} )",
+                "missing model asset '{required}' , run 'download_model' first (see {} )",
                 MODEL_URL
             ));
         }
@@ -200,7 +200,7 @@ pub fn download_model() -> Result<PathBuf, String> {
 
         if !dir.join("model.int8.onnx").exists() || !dir.join("tokens.txt").exists() {
             return Err(
-                "model downloaded but expected assets missing — check the tarball layout".into(),
+                "model downloaded but expected assets missing , check the tarball layout".into(),
             );
         }
         Ok(dir)
@@ -306,7 +306,7 @@ fn find_exe_in_dir(dir: &Path) -> Option<PathBuf> {
 /// Run sherpa-onnx on `wav_path` and return the transcribed text.
 pub fn transcribe(wav_path: &str) -> Result<String, String> {
     let bin = find_binary()?.ok_or_else(|| {
-        "sherpa-onnx is not installed — click Install in the UI or download from GitHub".to_string()
+        "sherpa-onnx is not installed , click Install in the UI or download from GitHub".to_string()
     })?;
     let model = ensure_model_assets()?;
     let args = build_argv(ModelKind::Paraformer, &model, Path::new(wav_path), 2);
@@ -371,7 +371,7 @@ pub fn status() -> TranscriptionStatus {
         binary_path: bin.as_ref().map(|b| b.display().to_string()),
         model_ready: model.is_some(),
         model_dir: model.as_ref().map(|d| d.display().to_string()),
-        install_hint: "sherpa-onnx is not on winget — MiControl can download the official Windows build for you (Install button)".into(),
+        install_hint: "sherpa-onnx is not on winget , MiControl can download the official Windows build for you (Install button)".into(),
         missing,
     }
 }

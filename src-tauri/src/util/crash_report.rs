@@ -256,7 +256,7 @@ pub fn configure(enabled: bool, endpoint: Option<String>) {
         } else {
             "disabled (default)"
         },
-        endpoint.as_deref().unwrap_or("<none — local only>")
+        endpoint.as_deref().unwrap_or("<none , local only>")
     );
 }
 

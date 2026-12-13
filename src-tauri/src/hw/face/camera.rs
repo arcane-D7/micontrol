@@ -236,7 +236,7 @@ impl Camera {
         // Make sure the Windows Camera Frame Server is up (Session-0 SYSTEM
         // services crash with FrameServerClient.dll_unloaded if it is not).
         if !ensure_frame_server() {
-            log::warn!("[face.camera] FrameServer unavailable — capture may fail");
+            log::warn!("[face.camera] FrameServer unavailable , capture may fail");
         }
         // Pin FrameServerClient.dll so the FrameServer broker cannot unload it
         // mid-capture (the 0xc0000005 / FrameServerClient.dll_unloaded crash).

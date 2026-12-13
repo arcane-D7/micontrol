@@ -171,7 +171,7 @@ pub fn show_brightness_osd(level: u8) {
     let raw = *state().hwnd.lock().unwrap();
     if raw == 0 {
         if !OSD_MISSING_WARNED.swap(true, Ordering::Relaxed) {
-            log::warn!("[osd] brightness OSD dropped — OSD window was never created");
+            log::warn!("[osd] brightness OSD dropped , OSD window was never created");
         }
         return;
     }

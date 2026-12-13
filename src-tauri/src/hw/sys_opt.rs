@@ -879,7 +879,7 @@ if ($setup) {
         Start-Process -FilePath $uninst -ArgumentList '/uninstall' -Wait
         Write-Output "uninstalled via registry entry"
     } else {
-        # winget last (may not be on PATH for SYSTEM — try known links path too)
+        # winget last (may not be on PATH for SYSTEM , try known links path too)
         $wg = Get-Command winget.exe -ErrorAction SilentlyContinue
         if (-not $wg) {
             $links = "$env:LOCALAPPDATA\Microsoft\WindowsApps\winget.exe"
@@ -1004,7 +1004,7 @@ fn apply_widgets(disable: bool) -> HardwareResult<()> {
             Err(e) => {
                 let msg = e.to_string();
                 if msg.to_lowercase().contains("not") && msg.to_lowercase().contains("found") {
-                    log::info!("[sys_opt] Widgets app not installed — no-op");
+                    log::info!("[sys_opt] Widgets app not installed , no-op");
                 } else {
                     log::warn!("[sys_opt] Web Experience removal failed: {msg}");
                 }

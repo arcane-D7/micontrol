@@ -222,7 +222,7 @@ fn log_lid_registration(outcome: &LidRegistrationOutcome) {
         ),
         LidRegistration::PowrProf => log::warn!(
             target: "hw::power_listener",
-            "[power_listener] lid-switch registered via {} — user32 refused it (0x{:08X}); \
+            "[power_listener] lid-switch registered via {} , user32 refused it (0x{:08X}); \
              lid events will arrive through the slower powrprof path",
             outcome.registration.describe(),
             outcome.user32_error.unwrap_or(0)
@@ -230,7 +230,7 @@ fn log_lid_registration(outcome: &LidRegistrationOutcome) {
         LidRegistration::Unavailable => log::error!(
             target: "hw::power_listener",
             "[power_listener] lid notifications unavailable: user32 RegisterPowerSettingNotification \
-             failed (0x{:08X}) and the powrprof fallback failed (Win32 error {}) — lid_open will \
+             failed (0x{:08X}) and the powrprof fallback failed (Win32 error {}) , lid_open will \
              stay unknown for this session and no resume-triggered re-apply will fire from the lid \
              subscription (resume broadcasts still arrive)",
             outcome.user32_error.unwrap_or(0),
@@ -380,7 +380,7 @@ extern "system" fn window_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPA
 
         match event_type {
             PBT_APMRESUMEAUTOMATIC | PBT_APMRESUMESUSPEND => {
-                log::info!("[power_listener] Resume from sleep detected — resetting sensors");
+                log::info!("[power_listener] Resume from sleep detected , resetting sensors");
                 on_resume();
             }
             PBT_APMSUSPEND => {

@@ -1365,7 +1365,7 @@ pub fn plan_toggle(id: &str) -> HardwareResult<TogglePlan> {
     }
     let item = item.ok_or_else(|| {
         HardwareError::InvalidConfig(
-            "startup entry no longer exists — refresh the list".to_string(),
+            "startup entry no longer exists , refresh the list".to_string(),
         )
     })?;
 

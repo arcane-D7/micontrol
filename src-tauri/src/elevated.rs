@@ -2026,7 +2026,7 @@ fn install_bridge_service() -> Result<Value, String> {
             };
             if cand.is_file() && inst.is_file() && cand_newer() {
                 log::info!(
-                    "install_bridge_service: newer bridge in LOCALAPPDATA — hot-upgrading ({:?} > {:?})",
+                    "install_bridge_service: newer bridge in LOCALAPPDATA , hot-upgrading ({:?} > {:?})",
                     cand, inst
                 );
                 // Stop (best-effort; a stopped service is fine too), then
@@ -2104,7 +2104,7 @@ fn install_bridge_service() -> Result<Value, String> {
                     let _ = Services::CloseServiceHandle(scm);
                     if running {
                         log::info!(
-                            "install_bridge_service: service already running — no-op (S55 FIX 25)"
+                            "install_bridge_service: service already running , no-op (S55 FIX 25)"
                         );
                         return Ok(json!({
                             "service_installed": true,
@@ -2278,7 +2278,7 @@ fn install_update(installer: Option<Value>, paths: Option<Value>) -> Result<Valu
             let result = crate::bootstrap::ensure_shell(&app_dir, None).map_err(|e| {
                 format!(
                     "Setup shell unusable: {}. The automatic re-download also failed ({e}). \
-                     The payload update was NOT started — MiControl is unchanged and still running. \
+                     The payload update was NOT started , MiControl is unchanged and still running. \
                      Reinstall MiControl (NSIS installer) to restore the decoupled updater.",
                     crate::bootstrap::shell_problem(&shell)
                 )
@@ -2296,7 +2296,7 @@ fn install_update(installer: Option<Value>, paths: Option<Value>) -> Result<Valu
         if !crate::bootstrap::is_valid_shell(&shell) {
             return Err(format!(
                 "Setup shell is still unusable after bootstrap: {}. \
-                 The payload update was NOT started — MiControl is unchanged.",
+                 The payload update was NOT started , MiControl is unchanged.",
                 crate::bootstrap::shell_problem(&shell)
             ));
         }
@@ -2580,13 +2580,13 @@ fn ensure_face_service_reinstall(state: &str) -> Result<Value, String> {
             "service_running": false,
             "state": state,
             "action": "reinstall_cooldown",
-            "note": "SCM entry missing and binary present; reinstall attempted recently — retrying later.",
+            "note": "SCM entry missing and binary present; reinstall attempted recently , retrying later.",
         }));
     }
     LAST_REINSTALL_MS.store(now_ms, Ordering::Relaxed);
 
     log::warn!(
-        "[ensure_face_service] S66-003: SCM entry missing but binary present ({}) — reinstalling",
+        "[ensure_face_service] S66-003: SCM entry missing but binary present ({}) , reinstalling",
         svc_exe.display()
     );
     let mut reinstall = std::process::Command::new(&svc_exe);
@@ -2881,7 +2881,7 @@ mod tests {
         let src = include_str!("elevated.rs");
         assert!(
             src.contains("S66-001: returning from `main` turned out to be insufficient"),
-            "S66-001: the raw TerminateProcess exit marker is missing — \
+            "S66-001: the raw TerminateProcess exit marker is missing , \
              returning from main crashes in combase.dll teardown"
         );
         assert!(

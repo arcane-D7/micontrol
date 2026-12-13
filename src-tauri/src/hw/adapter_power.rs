@@ -220,7 +220,7 @@ pub fn defer_probe(secs: u64, reason: &str) {
         log::info!(
             target: "hw::adapter_power",
             "AC adapter power probe paused for {secs}s ({reason}); it will be \
-             retried automatically — the reading is not disabled"
+             retried automatically , the reading is not disabled"
         );
     }
 }
@@ -418,7 +418,7 @@ mod tests {
         gate.defer(0);
         assert!(
             !gate.is_open(),
-            "the gate must never latch permanently — this is the regression \
+            "the gate must never latch permanently , this is the regression \
              that killed the adapter reading for a whole session"
         );
     }

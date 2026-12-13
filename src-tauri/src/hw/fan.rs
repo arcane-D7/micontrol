@@ -159,7 +159,7 @@ impl FanModeResult {
             ),
             FanMode::Auto if !ec_applied => Some(format!(
                 "The requested EC profile '{ec_profile}' did not latch: {readback}. \
-                 Only the stored setting changed — the before/after values above \
+                 Only the stored setting changed , the before/after values above \
                  come from the firmware's own mode register, not from the setting."
             )),
             FanMode::Auto => None,
@@ -272,7 +272,7 @@ fn get_esif_readings() -> HardwareResult<EsifReadings> {
         if failed_at.saturating_add(window) > now_epoch {
             log::debug!(
                 target: "hw::fan",
-                "ESIF WMI query in failure window — skipping (retry in {}s)",
+                "ESIF WMI query in failure window , skipping (retry in {}s)",
                 failed_at.saturating_add(window).saturating_sub(now_epoch)
             );
             return Err(crate::hw::errors::HardwareError::Other(
@@ -320,7 +320,7 @@ fn get_esif_readings() -> HardwareResult<EsifReadings> {
                     if !first {
                         log::info!(
                             target: "hw::fan",
-                            "ESIF WMI access denied (0x80041003) — expected while \
+                            "ESIF WMI access denied (0x80041003) , expected while \
                              unprivileged (thermal data comes from the elevated bridge); \
                              retry window grows to {next_window}s"
                         );
@@ -697,14 +697,14 @@ pub async fn get_elevated_thermal_readings() -> EsifReadings {
         ThermalGate::SkipOpen(resumes_in) => {
             log::debug!(
                 target: "hw::fan",
-                "Elevated thermal read in backoff — skipping (circuit resumes in {resumes_in:?})"
+                "Elevated thermal read in backoff , skipping (circuit resumes in {resumes_in:?})"
             );
             return EsifReadings::unavailable();
         }
         ThermalGate::SkipInFlight => {
             log::debug!(
                 target: "hw::fan",
-                "Elevated thermal read already in flight — coalescing, skipping this poll"
+                "Elevated thermal read already in flight , coalescing, skipping this poll"
             );
             return EsifReadings::unavailable();
         }
@@ -720,7 +720,7 @@ pub async fn get_elevated_thermal_readings() -> EsifReadings {
                 v.get("status").and_then(|s| s.as_str()).unwrap_or("ok")
             );
         } else {
-            log::warn!(target: "hw::fan", "Bridge service heal failed — will retry at next backoff expiry");
+            log::warn!(target: "hw::fan", "Bridge service heal failed , will retry at next backoff expiry");
             HEAL_BRIDGE_NEEDED.store(true, AtomicOrdering::Relaxed);
         }
     }
@@ -741,7 +741,7 @@ pub async fn get_elevated_thermal_readings() -> EsifReadings {
             if opened {
                 log::warn!(
                     target: "hw::fan",
-                    "Elevated thermal read failed {MAX_CONSECUTIVE_FAILURES} consecutive times — \
+                    "Elevated thermal read failed {MAX_CONSECUTIVE_FAILURES} consecutive times , \
                      opening circuit for {BACKOFF_SECS}s (no elevated attempts until then)"
                 );
                 // S37-006: The service may have died (overnight idle / sleep).
@@ -752,7 +752,7 @@ pub async fn get_elevated_thermal_readings() -> EsifReadings {
                     HEAL_BRIDGE_NEEDED.store(true, AtomicOrdering::Relaxed);
                     log::info!(
                         target: "hw::fan",
-                        "Bridge service unavailable after thermal failure — will attempt heal"
+                        "Bridge service unavailable after thermal failure , will attempt heal"
                     );
                 }
             } else {
@@ -1077,7 +1077,7 @@ pub fn get_fan_info_seeded(
                 log::debug!(
                     target: "hw::fan",
                     "no CPU sensor: ESIF unavailable, EC RAM unusable, ACPI only has the \
-                     ambient zone — reporting unavailable instead of the room temperature"
+                     ambient zone , reporting unavailable instead of the room temperature"
                 );
                 (None, TempSource::Unavailable)
             }
@@ -1276,7 +1276,7 @@ pub fn set_fan_mode(mode: FanMode, speed_percent: u8) -> HardwareResult<FanModeR
             false
         }),
         FanMode::Off => {
-            log::warn!("Fan off mode not directly supported — using minimum speed");
+            log::warn!("Fan off mode not directly supported , using minimum speed");
             false
         }
     };
@@ -1712,7 +1712,7 @@ where
         let mut count: u32 = 0;
         ctl_enum_fans(device, &mut count, std::ptr::null_mut());
         if count == 0 {
-            log::debug!("[fan] ctlEnumFans: no IGCL fan handles (EC-managed fan — OK)");
+            log::debug!("[fan] ctlEnumFans: no IGCL fan handles (EC-managed fan , OK)");
             return Ok(0usize);
         }
 
@@ -1767,7 +1767,7 @@ fn set_fan_auto_igcl() -> HardwareResult<bool> {
             Ok(())
         })?;
         if n == 0 {
-            log::debug!("[fan] Auto mode: no IGCL fans — performance mode controls EC fan");
+            log::debug!("[fan] Auto mode: no IGCL fans , performance mode controls EC fan");
         }
         Ok(n > 0)
     }
@@ -1811,7 +1811,7 @@ fn set_fan_fixed_igcl(speed_percent: u8) -> HardwareResult<bool> {
             Ok(())
         })?;
         if n == 0 {
-            log::debug!("[fan] Fixed {clamped}%: no IGCL fans — only perf mode affects EC fan");
+            log::debug!("[fan] Fixed {clamped}%: no IGCL fans , only perf mode affects EC fan");
         }
         Ok(n > 0)
     }

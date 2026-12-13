@@ -136,7 +136,7 @@ pub fn get_thermal_zones() -> HardwareResult<Vec<ThermalZoneInfo>> {
         if failed_at.saturating_add(window) > now_epoch {
             log::debug!(
                 target: "hw::thermal",
-                "ACPI thermal WMI query in failure window — skipping (retry in {}s)",
+                "ACPI thermal WMI query in failure window , skipping (retry in {}s)",
                 failed_at.saturating_add(window).saturating_sub(now_epoch)
             );
             return Err(HardwareError::Wmi(
@@ -180,7 +180,7 @@ pub fn get_thermal_zones() -> HardwareResult<Vec<ThermalZoneInfo>> {
                     if !first {
                         log::info!(
                             target: "hw::thermal",
-                            "MSAcpi_ThermalZoneTemperature access denied (0x80041003) — expected \
+                            "MSAcpi_ThermalZoneTemperature access denied (0x80041003) , expected \
                              while unprivileged (thermal data comes from the elevated bridge); \
                              retry window grows to {next_window}s"
                         );

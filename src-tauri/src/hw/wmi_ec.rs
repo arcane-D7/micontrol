@@ -1103,7 +1103,7 @@ pub fn read_adapter_power_status() -> HardwareResult<AdapterPowerReading> {
                 LOGGED.call_once(|| {
                     log::info!(
                         target: "hw::wmi_ec",
-                        "AC adapter power class absent on this hardware ({message}) — \
+                        "AC adapter power class absent on this hardware ({message}) , \
                          returning a structured 'unsupported' result instead of an error"
                     );
                 });

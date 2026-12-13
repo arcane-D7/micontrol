@@ -1035,7 +1035,7 @@ pub async fn apply_color_profile(
                         // the app; a dev/older build will not know this command.
                         ErrorResponse::from(
                             "the installed MiControl Bridge predates this build and does not \
-                             know install_icc_profile — update MiControl so the bridge matches \
+                             know install_icc_profile , update MiControl so the bridge matches \
                              the app"
                                 .to_string(),
                         )
@@ -1445,7 +1445,7 @@ pub async fn trigger_auto_update(
         Some(u) if !u.trim().is_empty() => u.trim().to_string(),
         _ => {
             return Err(ErrorResponse::from(anyhow::anyhow!(
-                "No update URL configured — set the beta feed first (dev option) or pass installer_url."
+                "No update URL configured , set the beta feed first (dev option) or pass installer_url."
             )));
         }
     };

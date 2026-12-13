@@ -1318,7 +1318,7 @@ mod pipe_server {
             if result.is_err() || psd_ptr.is_null() {
                 let last_err = std::io::Error::last_os_error();
                 eprintln!(
-                    "[ecram_service] ConvertStringSecurityDescriptorToSecurityDescriptorW failed: {last_err} — pipe will be SYSTEM-only"
+                    "[ecram_service] ConvertStringSecurityDescriptorToSecurityDescriptorW failed: {last_err} , pipe will be SYSTEM-only"
                 );
                 return None;
             }
@@ -1564,7 +1564,7 @@ mod pipe_server {
 
             if handle == INVALID_HANDLE_VALUE {
                 super::service_log(&format!(
-                    "CreateNamedPipeW failed: {} — retrying in 1 s",
+                    "CreateNamedPipeW failed: {} , retrying in 1 s",
                     io::Error::last_os_error()
                 ));
                 std::thread::sleep(std::time::Duration::from_secs(1));
@@ -1578,7 +1578,7 @@ mod pipe_server {
                 Ok(event) => event,
                 Err(e) => {
                     super::service_log(&format!(
-                        "CreateEventW failed: {e} — closing instance and retrying in 1 s"
+                        "CreateEventW failed: {e} , closing instance and retrying in 1 s"
                     ));
                     unsafe {
                         CloseHandle(handle).ok();
@@ -1638,7 +1638,7 @@ mod pipe_server {
             // recovery force-kill the service. Thread-per-client also means a
             // slow EC command no longer blocks every other query.
             let Some(slot) = ClientSlot::acquire() else {
-                super::service_log("Too many concurrent pipe clients — dropping this connection");
+                super::service_log("Too many concurrent pipe clients , dropping this connection");
                 unsafe {
                     DisconnectNamedPipe(handle).ok();
                     CloseHandle(handle).ok();
@@ -1742,7 +1742,7 @@ mod pipe_server {
             ClientRead::Binary { prefix, len } => {
                 if is_mcpi_prefix(&prefix) {
                     super::service_log(&format!(
-                        "Rejected binary MCPI request ({len} bytes, magic {:02X?}) — this pipe speaks JSON",
+                        "Rejected binary MCPI request ({len} bytes, magic {:02X?}) , this pipe speaks JSON",
                         &prefix[..prefix.len().min(4)]
                     ));
                     write_response(
@@ -2048,7 +2048,7 @@ mod pipe_server {
                         }
                     }
                     _ => format!(
-                        r#"{{"ok":false,"error":"unknown iot_get cmd '{cmd}' — valid: model, fw_version, device_id, bind_status, wifi_count, wifi_status, wifi_by_index"}}"#
+                        r#"{{"ok":false,"error":"unknown iot_get cmd '{cmd}' , valid: model, fw_version, device_id, bind_status, wifi_count, wifi_status, wifi_by_index"}}"#
                     ),
                 }
             }
@@ -2138,7 +2138,7 @@ mod pipe_server {
             },
             "ping" => r#"{"ok":true,"pong":true}"#.to_string(),
             _ => format!(
-                r#"{{"ok":false,"error":"unknown op '{op}' — valid: read, write, read_region, ping, charge_limit_read, iot_get, iot_reset_device, iot_empty_wifi, iot_connect_wifi, iot_send_laptop_status, iot_write_wifi_item, iot_delete_wifi_item, iot_set_device_status, iot_set_charging_threshold, iot_get_charging_threshold"}}"#
+                r#"{{"ok":false,"error":"unknown op '{op}' , valid: read, write, read_region, ping, charge_limit_read, iot_get, iot_reset_device, iot_empty_wifi, iot_connect_wifi, iot_send_laptop_status, iot_write_wifi_item, iot_delete_wifi_item, iot_set_device_status, iot_set_charging_threshold, iot_get_charging_threshold"}}"#
             ),
         }
     }
@@ -2566,7 +2566,7 @@ mod service {
                             break;
                         }
                         super::service_log(
-                            "pipe server exited unexpectedly — restarting it in 1 s",
+                            "pipe server exited unexpectedly , restarting it in 1 s",
                         );
                         std::thread::sleep(std::time::Duration::from_secs(1));
                     }

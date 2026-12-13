@@ -304,7 +304,7 @@ fn raise_main_window(app: &tauri::AppHandle) {
             });
         }
         None => {
-            log::warn!("[window] main window missing — rebuilding (UDF-lock retry)");
+            log::warn!("[window] main window missing , rebuilding (UDF-lock retry)");
             if let Err(e) = build_main_window(app) {
                 log::error!("[window] failed to rebuild main window: {e}");
             }
@@ -340,9 +340,9 @@ fn mcp_get_enabled() -> bool {
 fn mcp_set_enabled(enabled: bool) -> Result<(), String> {
     crate::util::mcp_config::set_enabled(enabled);
     if enabled {
-        log::info!("[mcp] MCP integration enabled — restart app to open the socket server (TCP localhost:4000)");
+        log::info!("[mcp] MCP integration enabled , restart app to open the socket server (TCP localhost:4000)");
     } else {
-        log::info!("[mcp] MCP integration disabled — socket server will stop on next restart");
+        log::info!("[mcp] MCP integration disabled , socket server will stop on next restart");
     }
     Ok(())
 }
@@ -508,7 +508,7 @@ pub fn run() {
                 let _ = window.set_focus();
             } else {
                 log::warn!(
-                    "[single-instance] main window missing (destroyed by WebView2 crash?) — \
+                    "[single-instance] main window missing (destroyed by WebView2 crash?) , \
                      rebuilding for focus"
                 );
                 open_window_sync(app);
@@ -885,7 +885,7 @@ pub fn run() {
             if std::env::args().any(|a| a == "--minimized") {
                 if let Some(main_win) = app.get_webview_window("main") {
                     let _ = main_win.hide();
-                    log::info!("Started with --minimized — started to tray");
+                    log::info!("Started with --minimized , started to tray");
                 }
             }
 
@@ -940,7 +940,7 @@ pub fn run() {
             // armed again for this new session. We only observe whether the
             // sentinel was present for diagnostics.
             if crate::hw::crash_recovery::user_quit_pending() {
-                log::info!("App restarted after a user quit — watchdog re-armed for this session");
+                log::info!("App restarted after a user quit , watchdog re-armed for this session");
             }
             crate::hw::crash_recovery::clear_user_quit_marker();
 
@@ -955,7 +955,7 @@ pub fn run() {
 
             // S26-004: Auto-rotate HMAC key if needed (replaces misleading --rotate-key message).
             if crate::util::auth::key_needs_rotation() {
-                log::info!("HMAC key is older than 30 days — auto-rotating...");
+                log::info!("HMAC key is older than 30 days , auto-rotating...");
                 if let Err(e) = crate::util::auth::rotate_key() {
                     log::warn!("HMAC key auto-rotation failed: {e}");
                 }
@@ -1291,7 +1291,7 @@ pub fn run() {
                     // watchdog will still detect `ui_ok=0` in the heartbeat
                     // and force-restart the process.
                     log::error!(
-                        "[window] main window destroyed — rebuilding (self-heal after webview crash)"
+                        "[window] main window destroyed , rebuilding (self-heal after webview crash)"
                     );
                     let app = window.app_handle().clone();
                     let app2 = app.clone();
@@ -1503,22 +1503,22 @@ fn ensure_tray_popup(app: &tauri::AppHandle) -> Option<tauri::WebviewWindow> {
             .map(|s| (s.width, s.height))
             .unwrap_or((0, 0));
         log::warn!(
-            "[tray] popup webview never initialised ({w}x{h} px) — destroying and recreating"
+            "[tray] popup webview never initialised ({w}x{h} px) , destroying and recreating"
         );
         if let Err(e) = popup.destroy() {
-            log::warn!("[tray] popup.destroy() failed: {e} — reusing the existing window");
+            log::warn!("[tray] popup.destroy() failed: {e} , reusing the existing window");
             return Some(popup);
         }
         // On the main thread the destroy is synchronous; from another thread it
         // is queued, so the label may still resolve. Never build a second
         // window with the same label.
         if let Some(stale) = app.get_webview_window("tray") {
-            log::warn!("[tray] destroyed popup still registered (destroy queued) — reusing it");
+            log::warn!("[tray] destroyed popup still registered (destroy queued) , reusing it");
             return Some(stale);
         }
     } else {
         log::warn!(
-            "[tray] popup window not found — creating on-demand (pre-creation must have failed)"
+            "[tray] popup window not found , creating on-demand (pre-creation must have failed)"
         );
     }
 
@@ -1526,7 +1526,7 @@ fn ensure_tray_popup(app: &tauri::AppHandle) -> Option<tauri::WebviewWindow> {
         Ok(popup) => {
             if popup_is_uninitialised(&popup) {
                 log::error!(
-                    "[tray] recreated popup is still 0x0 px — WebView2 runtime unavailable? \
+                    "[tray] recreated popup is still 0x0 px , WebView2 runtime unavailable? \
                      The tray click cannot show a popup this cycle"
                 );
             } else {
@@ -1568,18 +1568,18 @@ fn show_tray_popup(app: &tauri::AppHandle, click_pos: Option<&tauri::PhysicalPos
                 .unwrap_or((0, 0));
             if w == 0 {
                 log::error!(
-                    "[tray] popup shown but still degenerate ({w}x{h} px) — the WebView2 \
+                    "[tray] popup shown but still degenerate ({w}x{h} px) , the WebView2 \
                      host window has no client area"
                 );
             } else if h == 0 {
                 log::warn!(
-                    "[tray] popup shown with no height yet ({w}x{h} px) — the frontend \
+                    "[tray] popup shown with no height yet ({w}x{h} px) , the frontend \
                      ResizeObserver sets it on first render"
                 );
             }
             if let Ok(pos) = popup.outer_position() {
                 log::info!(
-                    "[tray] show() OK — outer_pos=({},{}) size={}x{} is_visible={}",
+                    "[tray] show() OK , outer_pos=({},{}) size={}x{} is_visible={}",
                     pos.x,
                     pos.y,
                     w,
@@ -1652,7 +1652,7 @@ fn heal_popup_size(window: &tauri::WebviewWindow, scale: f64) -> f64 {
     if cur_w != want_w {
         log::warn!(
             "[tray] popup physical size looks stale ({cur_w}x{cur_h} px, expected width \
-             {want_w}) — healing"
+             {want_w}) , healing"
         );
         let healed_h = if cur_h > 0 {
             cur_h

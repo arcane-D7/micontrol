@@ -546,7 +546,7 @@ fn parse_threat_payload(stdout: &str) -> HardwareResult<Vec<ThreatEntry>> {
         // script policy or a localised PowerShell error looks like.
         let head: String = trimmed.chars().take(300).collect();
         HardwareError::Other(format!(
-            "Threat history payload is not valid JSON: {e} — got: {head}"
+            "Threat history payload is not valid JSON: {e} , got: {head}"
         ))
     })?;
 

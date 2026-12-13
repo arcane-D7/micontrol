@@ -74,7 +74,7 @@ mod winpipe {
             if result.is_err() || psd_ptr.is_null() {
                 let last_err = std::io::Error::last_os_error();
                 log::warn!(
-                    "face pipe: ConvertStringSecurityDescriptorToSecurityDescriptorW failed: {last_err} — pipe will be process-default DACL"
+                    "face pipe: ConvertStringSecurityDescriptorToSecurityDescriptorW failed: {last_err} , pipe will be process-default DACL"
                 );
                 return None;
             }

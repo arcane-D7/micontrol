@@ -105,11 +105,11 @@ pub fn launch_phone_link() -> HardwareResult<()> {
     {
         if check_running() {
             log::info!(
-                "[phone_link] already running — activating existing instance (AUMID {PHONE_LINK_AUMID}) instead of ms-phone:"
+                "[phone_link] already running , activating existing instance (AUMID {PHONE_LINK_AUMID}) instead of ms-phone:"
             );
             return activate_phone_link();
         }
-        log::info!("[phone_link] not running — launching ms-phone:");
+        log::info!("[phone_link] not running , launching ms-phone:");
         std::process::Command::new("cmd")
             .args(["/c", "start", "", "ms-phone:"])
             .creation_flags(0x0800_0000)
@@ -154,7 +154,7 @@ pub fn launch_phone_link_feature(feature: &str) -> HardwareResult<()> {
     {
         if check_running() {
             log::info!(
-                "[phone_link] feature '{feature}' requested while running — focusing the existing window (ms-phone:{feature} would reset the relay)"
+                "[phone_link] feature '{feature}' requested while running , focusing the existing window (ms-phone:{feature} would reset the relay)"
             );
             return activate_phone_link();
         }
@@ -328,7 +328,7 @@ fn activate_phone_link() -> HardwareResult<()> {
                         Ok(())
                     }
                     None => Err(HardwareError::Other(
-                        "Phone Link was activated but no window appeared. It may be running in the background — open it from the tray icon."
+                        "Phone Link was activated but no window appeared. It may be running in the background , open it from the tray icon."
                             .into(),
                     )),
                 }
@@ -767,7 +767,7 @@ mod tests {
     #[ignore = "focuses a real window on the desktop"]
     fn activates_the_running_phone_link_window() {
         if !check_running() {
-            eprintln!("Phone Link is not running — nothing to activate");
+            eprintln!("Phone Link is not running , nothing to activate");
             return;
         }
         activate_phone_link().expect("ActivateApplication should foreground Phone Link");

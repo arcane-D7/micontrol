@@ -81,7 +81,7 @@ pub fn toggle_system_mic_mute_osd() {}
 fn report_mic_state(actual: Option<bool>) {
     match actual {
         Some(muted) => crate::hw::osd::show_mic_mute_osd(muted),
-        None => log::warn!("[mic] Endpoint unreachable — no OSD shown (state unknown)"),
+        None => log::warn!("[mic] Endpoint unreachable , no OSD shown (state unknown)"),
     }
 }
 

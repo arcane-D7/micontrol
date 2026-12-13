@@ -182,7 +182,7 @@ pub fn init_crash_recovery() -> HardwareResult<CrashRecoveryStatus> {
     if flagged && installer_announced {
         log::info!(
             target: "hw::crash_recovery",
-            "Abnormal-restart flag ignored — the installer announced the previous shutdown (intentional, not a crash)"
+            "Abnormal-restart flag ignored , the installer announced the previous shutdown (intentional, not a crash)"
         );
     }
     let abnormal_restart_detected = abnormal_restart_from_flag(flagged, installer_announced);
@@ -190,7 +190,7 @@ pub fn init_crash_recovery() -> HardwareResult<CrashRecoveryStatus> {
     if abnormal_restart_detected {
         log::warn!(
             target: "hw::crash_recovery",
-            "Abnormal restart detected — previous session did not exit cleanly"
+            "Abnormal restart detected , previous session did not exit cleanly"
         );
     }
 
@@ -538,7 +538,7 @@ fn write_starvation_marker(fails: u32) {
     match std::fs::write(&path, body) {
         Ok(()) => log::error!(
             target: "hw::crash_recovery",
-            "async runtime starved {fails} consecutive probes — escalated to the bridge \
+            "async runtime starved {fails} consecutive probes , escalated to the bridge \
              watchdog ({}); expecting a force-restart",
             path.display()
         ),
@@ -561,7 +561,7 @@ fn clear_starvation_marker(recovered_after: u32) {
         match std::fs::remove_file(&path) {
             Ok(()) => log::info!(
                 target: "hw::crash_recovery",
-                "async runtime recovered after {recovered_after} failed probes — \
+                "async runtime recovered after {recovered_after} failed probes , \
                  escalation marker cleared"
             ),
             Err(e) => log::warn!(
@@ -621,7 +621,7 @@ pub fn mark_user_quit() {
         let ok = std::fs::write(&path, format!("{ts}")).is_ok();
         log::info!(
             target: "hw::crash_recovery",
-            "User quit marked (sentinel={}, ok={ok}) — watchdog will not auto-restart",
+            "User quit marked (sentinel={}, ok={ok}) , watchdog will not auto-restart",
             path.display()
         );
     }
@@ -727,7 +727,7 @@ fn async_runtime_alive() -> bool {
         } else {
             log::error!(
                 target: "hw::crash_recovery",
-                "async runtime probe failed {fails} consecutive times — runtime starved"
+                "async runtime probe failed {fails} consecutive times , runtime starved"
             );
         }
     }
@@ -764,7 +764,7 @@ fn ui_is_alive() -> bool {
             log::error!(
                 target: "hw::crash_recovery",
                 "WebView2 renderer is gone (no msedgewebview2.exe child process) while the \
-                 window object still exists — reporting ui_ok=0 so the watchdog can restart \
+                 window object still exists , reporting ui_ok=0 so the watchdog can restart \
                  this zombie instead of leaving a dead window"
             );
         }

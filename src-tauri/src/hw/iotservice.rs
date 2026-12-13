@@ -656,7 +656,7 @@ fn send_ipc_message(dst_id: u16, msg_type: u32, payload: &[u8]) -> Result<Vec<u8
             if set_result.is_err() {
                 log::warn!(
                     target: "hw::iotservice",
-                    "Failed to set pipe to MESSAGE mode: {:?} — continuing in BYTE mode",
+                    "Failed to set pipe to MESSAGE mode: {:?} , continuing in BYTE mode",
                     set_result
                 );
             }
@@ -712,7 +712,7 @@ fn send_ipc_message(dst_id: u16, msg_type: u32, payload: &[u8]) -> Result<Vec<u8
             if resp_header.magic != MCPI_MAGIC {
                 log::warn!(
                     target: "hw::iotservice",
-                    "Invalid MCPI magic in response: 0x{:08X} — dropping",
+                    "Invalid MCPI magic in response: 0x{:08X} , dropping",
                     resp_header.magic
                 );
                 return Ok(Vec::new());
@@ -726,7 +726,7 @@ fn send_ipc_message(dst_id: u16, msg_type: u32, payload: &[u8]) -> Result<Vec<u8
             if !is_known_msg_type(resp_msg_type) {
                 log::warn!(
                     target: "hw::iotservice",
-                    "Unknown IoT message type 0x{:04X} in response — dropping (fail-closed)",
+                    "Unknown IoT message type 0x{:04X} in response , dropping (fail-closed)",
                     resp_msg_type
                 );
                 return Ok(Vec::new());

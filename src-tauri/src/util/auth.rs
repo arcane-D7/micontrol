@@ -350,7 +350,7 @@ fn verify_hmac_and_strip(payload: &mut serde_json::Value, key: &[u8]) -> Hardwar
         // Current key verified.
     } else if let Ok(old_key) = read_old_key() {
         if verify_hmac(&old_key, body.as_bytes(), &expected_hmac) {
-            log::warn!("Payload verified with old key — key rotation in progress");
+            log::warn!("Payload verified with old key , key rotation in progress");
         } else {
             return Err(HardwareError::Other("HMAC verification failed".to_string()));
         }

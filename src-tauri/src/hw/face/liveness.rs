@@ -216,7 +216,7 @@ mod tests {
         s.update(0.10, 0.0);
         s.update(0.10, 0.0);
         s.update(0.10, 0.0);
-        assert!(!s.done, "still closed — should not complete yet");
+        assert!(!s.done, "still closed , should not complete yet");
         s.update(0.30, 0.0); // reopen → blink complete
         assert!(s.done && s.passed);
     }

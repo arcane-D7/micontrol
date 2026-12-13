@@ -332,7 +332,7 @@ mod igcl_session {
                 Ok(s) => s,
                 Err(e) => {
                     log::warn!(
-                        "[igcl_session] ctlInit symbol missing: {e} — \
+                        "[igcl_session] ctlInit symbol missing: {e} , \
                          storing session anyway so ControlLib.dll stays mapped"
                     );
                     let s = IgclSession {
@@ -363,13 +363,13 @@ mod igcl_session {
             let severity = rc & 0x8000_0000;
             if severity != 0 {
                 log::warn!(
-                    "[igcl_session] ctlInit hard failure rc=0x{rc:08X} — \
+                    "[igcl_session] ctlInit hard failure rc=0x{rc:08X} , \
                      storing session anyway so ControlLib.dll stays mapped \
                      (brightness will fall back to WMI)"
                 );
             } else {
                 log::warn!(
-                    "[igcl_session] ctlInit warning rc=0x{rc:08X} (severity bit clear) — \
+                    "[igcl_session] ctlInit warning rc=0x{rc:08X} (severity bit clear) , \
                      treating as non-fatal, continuing"
                 );
             }
@@ -388,7 +388,7 @@ mod igcl_session {
             }
             Ok(None) => {
                 super::report_igcl_unavailable(&format!(
-                    "ControlLib.dll loaded ({path}) but ctlEnumerateDevices returned 0 devices — \
+                    "ControlLib.dll loaded ({path}) but ctlEnumerateDevices returned 0 devices , \
                      this Intel display driver does not expose IGCL devices"
                 ));
                 std::ptr::null_mut()
@@ -480,7 +480,7 @@ where
         arm_igcl_poison();
         log::error!(
             target: "hw::display",
-            "IGCL lock not acquired within {IGCL_LOCK_WAIT:?} — another \
+            "IGCL lock not acquired within {IGCL_LOCK_WAIT:?} , another \
              ControlLib call appears stuck; arming poison window"
         );
         return Err(HardwareError::Display(
@@ -504,7 +504,7 @@ where
         arm_igcl_poison();
         log::error!(
             target: "hw::display",
-            "IGCL call took {elapsed:?} (threshold {IGCL_OP_WATCHDOG:?}) — \
+            "IGCL call took {elapsed:?} (threshold {IGCL_OP_WATCHDOG:?}) , \
              arming poison window"
         );
     }
@@ -786,7 +786,7 @@ fn clamp_offset(offset: i16, limit: i16, origin: &str) -> i16 {
     let clamped = offset.clamp(-limit, limit);
     if clamped != offset {
         log::warn!(
-            "[display] {origin} brightness offset {offset:+} pp out of range — clamped to \
+            "[display] {origin} brightness offset {offset:+} pp out of range , clamped to \
              {clamped:+} pp (limit ±{limit})"
         );
     }
@@ -942,7 +942,7 @@ pub fn record_user_brightness_override(user_value: u8) {
     persist_override_state();
     log::debug!(
         "auto_brightness: user override {user_value}% \
-         (last_target={last_target}%, offset={offset:+}) — grace {MANUAL_OVERRIDE_GRACE_MS}ms"
+         (last_target={last_target}%, offset={offset:+}) , grace {MANUAL_OVERRIDE_GRACE_MS}ms"
     );
 
     // Smart-mode learning: log the manual brightness change with the current
@@ -1028,7 +1028,7 @@ pub fn restore_override_state() {
     let age = now_ms().saturating_sub(state.last_manual_ms);
     if age >= MANUAL_OVERRIDE_GRACE_MS {
         // Manual change too old to matter , start clean.
-        log::debug!("[adaptive_brightness] persisted override too old ({age}ms) — ignoring");
+        log::debug!("[adaptive_brightness] persisted override too old ({age}ms) , ignoring");
         return;
     }
     let origin = OffsetOrigin::from_u8(state.origin.as_u8());
@@ -1045,7 +1045,7 @@ pub fn restore_override_state() {
     AUTO_OFFSET_ACTIVE.store(state.offset_active, Ordering::Relaxed);
     log::info!(
         "[adaptive_brightness] restored manual override from crash \
-         (age={age}ms, offset={}, origin={}, active={}) — grace window until manual change",
+         (age={age}ms, offset={}, origin={}, active={}) , grace window until manual change",
         offset,
         origin.label(),
         state.offset_active
@@ -1707,7 +1707,7 @@ pub fn record_smart_sample(lux: f32, brightness: u8) {
 fn should_learn_from_capture() -> bool {
     if AUTO_OFFSET_ACTIVE.load(Ordering::Relaxed) {
         log::debug!(
-            "[display] smart sample skipped — brightness_override is active, the captured \
+            "[display] smart sample skipped , brightness_override is active, the captured \
              value contains the loop's own offset"
         );
         return false;
@@ -3228,7 +3228,7 @@ pub async fn adaptive_brightness_loop() {
         // touch the backlight. Writing brightness while dccw.exe is saving its
         // gamma ramp causes "Access is denied" / "Close other programs".
         if CALIBRATION_IN_PROGRESS.load(Ordering::Relaxed) {
-            log::debug!("[adaptive_brightness] paused — color calibration in progress");
+            log::debug!("[adaptive_brightness] paused , color calibration in progress");
             continue;
         }
 
@@ -3264,7 +3264,7 @@ pub async fn adaptive_brightness_loop() {
             last_set = None;
             adaptbright_suppressed = false;
             consecutive_invalid_reads = 0;
-            log::debug!("[adaptive_brightness] disabled — skipping iteration");
+            log::debug!("[adaptive_brightness] disabled , skipping iteration");
             continue;
         }
 
@@ -3324,7 +3324,7 @@ pub async fn adaptive_brightness_loop() {
                      prev={prev}% actual={actual}% raw={raw}% origin={} → offset={:+}{}, grace armed",
                     outcome.origin.label(),
                     outcome.offset,
-                    if outcome.echo { " (echo — curve unchanged)" } else { "" }
+                    if outcome.echo { " (echo , curve unchanged)" } else { "" }
                 );
                 // Smart-mode learning: this external change (Fn key, Windows
                 // slider) carries the user's preference for the current light
@@ -3354,7 +3354,7 @@ pub async fn adaptive_brightness_loop() {
         if user_override_in_grace() {
             log::debug!(
                 "[adaptive_brightness] in manual-override grace window \
-                 (last manual change < {MANUAL_OVERRIDE_GRACE_MS}ms) — skipping write"
+                 (last manual change < {MANUAL_OVERRIDE_GRACE_MS}ms) , skipping write"
             );
             continue;
         }
@@ -3382,7 +3382,7 @@ pub async fn adaptive_brightness_loop() {
                     } else {
                         log::warn!(
                             "[adaptive_brightness] sensor stuck ({} consecutive invalid \
-                             readings) — requesting sensor reset",
+                             readings) , requesting sensor reset",
                             consecutive_invalid_reads
                         );
                         request_sensor_reset("sensor stuck (invalid readings)");
@@ -3402,7 +3402,7 @@ pub async fn adaptive_brightness_loop() {
                         );
                     } else {
                         log::warn!(
-                            "adaptive_brightness: no valid sensor reading for {} cycles — \
+                            "adaptive_brightness: no valid sensor reading for {} cycles , \
                              requesting sensor reset",
                             consecutive_invalid_reads
                         );
@@ -3422,7 +3422,7 @@ pub async fn adaptive_brightness_loop() {
                              loop idle, auto-heal re-creates the stack on its backoff ladder"
                         ),
                         _ => log::warn!(
-                            "adaptive_brightness: no ambient light sensor found — loop idle. \
+                            "adaptive_brightness: no ambient light sensor found , loop idle. \
                              LightSensor::GetDefault() returned None. \
                              Check: (1) sensor driver installed, (2) sensor enabled in Device \
                              Manager, (3) Devices_Sensors feature in Cargo.toml (confirmed present)."
@@ -3599,7 +3599,7 @@ fn get_brightness_igcl() -> HardwareResult<u8> {
         if rc != 0 {
             // Intel warning HRESULT (severity bit clear) , treat as success.
             log::debug!(
-                "[igcl] ctlGetBrightnessSetting warning rc=0x{rc:08X} — using returned value"
+                "[igcl] ctlGetBrightnessSetting warning rc=0x{rc:08X} , using returned value"
             );
         }
         Ok(args.target_brightness.clamp(0.0, 100.0) as u8)
@@ -3625,7 +3625,7 @@ fn set_brightness_igcl(level: u8) -> HardwareResult<()> {
         // Fail loudly instead so the caller falls back to WMI.
         if device.is_null() {
             return Err(HardwareError::Display(
-                "IGCL device unavailable (null device) — brightness not applied".into(),
+                "IGCL device unavailable (null device) , brightness not applied".into(),
             ));
         }
         // SAFETY: device is a valid IGCL device handle. The brightness args struct is sized
@@ -3649,7 +3649,7 @@ fn set_brightness_igcl(level: u8) -> HardwareResult<()> {
         if rc != 0 {
             // Intel warning HRESULT (severity bit clear) , treat as success.
             log::debug!(
-                "[igcl] ctlSetBrightnessSetting warning rc=0x{rc:08X} — treated as applied"
+                "[igcl] ctlSetBrightnessSetting warning rc=0x{rc:08X} , treated as applied"
             );
         }
         Ok(())
@@ -3990,7 +3990,7 @@ pub fn hdr_displays() -> Vec<HdrDisplayState> {
     #[cfg(windows)]
     {
         let Ok(paths) = ccd_paths() else {
-            log::warn!("[hdr] display topology unavailable — HDR state unknown");
+            log::warn!("[hdr] display topology unavailable , HDR state unknown");
             return Vec::new();
         };
         let mut out = Vec::with_capacity(paths.len());
@@ -4084,7 +4084,7 @@ fn summarize_hdr_write(results: &[HdrWriteResult]) -> HardwareResult<HdrWriteSum
     }
     if summary.supported == 0 {
         return Err(HardwareError::NotSupported(
-            "no connected display supports HDR (advanced color) — nothing to change".to_string(),
+            "no connected display supports HDR (advanced color) , nothing to change".to_string(),
         ));
     }
     if summary.applied == 0 {
@@ -4167,7 +4167,7 @@ fn set_hdr_ccd(enabled: bool) -> HardwareResult<()> {
     }
     #[cfg(not(windows))]
     {
-        log::info!("set_hdr({enabled}) — stub on non-Windows");
+        log::info!("set_hdr({enabled}) , stub on non-Windows");
         Ok(())
     }
 }
@@ -4356,7 +4356,7 @@ pub fn set_intel_drrs(enabled: bool) -> HardwareResult<()> {
         // The registry is the only observable surface: say so once, with the
         // caveat, so a log reader does not mistake this for a live effect.
         log::info!(
-            "[drrs] Psr2DrrsEnable={} written to {path} — applied in the registry, \
+            "[drrs] Psr2DrrsEnable={} written to {path} , applied in the registry, \
              effective only after a reboot/driver restart (not observable by the OS)",
             enabled as u32
         );
@@ -4429,7 +4429,7 @@ fn resolve_refresh_write(
         .ok_or_else(|| "no attached display device could be enumerated".to_string())?;
     if !target.rates.contains(&hz) {
         return Err(format!(
-            "{hz} Hz is not supported by {} ({}) — available: {:?}",
+            "{hz} Hz is not supported by {} ({}) , available: {:?}",
             target.device, target.label, target.rates
         ));
     }
@@ -4780,7 +4780,7 @@ pub fn set_refresh_rate(hz: u32) -> HardwareResult<()> {
     }
     #[cfg(not(windows))]
     {
-        log::info!("set_refresh_rate({hz}) — stub on non-Windows");
+        log::info!("set_refresh_rate({hz}) , stub on non-Windows");
         Ok(())
     }
 }

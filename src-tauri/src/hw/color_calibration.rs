@@ -100,9 +100,9 @@ impl WizardBlock {
     /// English sentence for error paths and logs (the UI maps the code itself).
     pub fn message(self) -> &'static str {
         match self {
-            Self::NoDisplay => "no display is attached to the desktop — nothing to calibrate",
+            Self::NoDisplay => "no display is attached to the desktop , nothing to calibrate",
             Self::HdrEnabled => {
-                "HDR (advanced color) is on — Windows ignores the calibration gamma ramp while \
+                "HDR (advanced color) is on , Windows ignores the calibration gamma ramp while \
                  HDR is enabled; turn HDR off first"
             }
             Self::AlreadyOpen => "the color calibration wizard is already open",
@@ -192,7 +192,7 @@ pub fn load_icc_profile(display: &str, profile_path: &str) -> HardwareResult<()>
             }
         } else {
             return Err(HardwareError::Other(
-                "File has no extension — expected .icm/.icc".to_string(),
+                "File has no extension , expected .icm/.icc".to_string(),
             ));
         }
 
@@ -366,7 +366,7 @@ pub fn launch_color_calibration_wizard() -> HardwareResult<()> {
             .map(|d| format!("{} ({})", d.device, d.label))
             .unwrap_or_else(|| "unknown".to_string());
         log::info!(
-            "[color] calibration wizard launched — dccw calibrates the primary display {target}"
+            "[color] calibration wizard launched , dccw calibrates the primary display {target}"
         );
 
         // Spawn a watcher thread that waits for the wizard to exit, then
@@ -437,7 +437,7 @@ fn restore_after_calibration(eye_was_on: bool, intensity: Option<u8>) {
     if eye_was_on {
         let _ = crate::hw::eye_protection::set_eye_protection(true, intensity);
     }
-    log::info!("Color calibration wizard closed — display control restored");
+    log::info!("Color calibration wizard closed , display control restored");
 }
 
 /// Get the path to the system sRGB color profile.
@@ -822,7 +822,7 @@ fn profiles_for_devices(
     monitor_paths: &HashMap<String, String>,
 ) -> Vec<ColorProfileInfo> {
     if devices.is_empty() {
-        log::warn!("[color] no display attached to the desktop — colour profile list is empty");
+        log::warn!("[color] no display attached to the desktop , colour profile list is empty");
         return Vec::new();
     }
 

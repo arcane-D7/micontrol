@@ -131,7 +131,7 @@ fn set_performance_mode_impl(
             Ok(()) => true,
             Err(e) => {
                 log::warn!(
-                    "EC WMAA set_performance_mode({ec_mode:?}) failed — power limit unchanged: {e}"
+                    "EC WMAA set_performance_mode({ec_mode:?}) failed , power limit unchanged: {e}"
                 );
                 false
             }

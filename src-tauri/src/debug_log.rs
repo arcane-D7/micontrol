@@ -164,7 +164,7 @@ fn init_dev_file_logger() -> Result<()> {
     // fall back to console-only logging instead (after a best-effort ACL fix).
     if !ensure_log_dir_writable(&log_dir) {
         eprintln!(
-            "[debug_log] WARNING: cannot create log dir {:?} — falling back to console-only logging",
+            "[debug_log] WARNING: cannot create log dir {:?} , falling back to console-only logging",
             log_dir
         );
         return init_console_only_logger();
@@ -178,7 +178,7 @@ fn init_dev_file_logger() -> Result<()> {
         Ok(f) => Some(f),
         Err(e) => {
             eprintln!(
-                "[debug_log] WARNING: cannot open dev log file {:?} ({e}) — falling back to console-only logging",
+                "[debug_log] WARNING: cannot open dev log file {:?} ({e}) , falling back to console-only logging",
                 log_path
             );
             None
@@ -221,7 +221,7 @@ fn init_release_file_logger() -> Result<()> {
     let log_dir = resolve_log_dir()?;
     if !ensure_log_dir_writable(&log_dir) {
         eprintln!(
-            "[debug_log] WARNING: cannot create log dir {:?} — falling back to console-only logging",
+            "[debug_log] WARNING: cannot create log dir {:?} , falling back to console-only logging",
             log_dir
         );
         return init_console_only_logger();
@@ -244,7 +244,7 @@ fn init_release_file_logger() -> Result<()> {
                 Ok(f) => Some(f),
                 Err(_) => {
                     eprintln!(
-                        "[debug_log] WARNING: cannot open app log file {:?} ({e}) — falling back to console-only logging",
+                        "[debug_log] WARNING: cannot open app log file {:?} ({e}) , falling back to console-only logging",
                         log_path
                     );
                     None

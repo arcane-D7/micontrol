@@ -459,7 +459,7 @@ pub fn get_status() -> HardwareResult<WifiStatus> {
             Some((ssid, signal)) => (Some(ssid), Some(signal)),
             None => {
                 log::warn!(
-                    "[wifi] WlanQueryInterface(current_connection) returned no SSID — SSID unavailable"
+                    "[wifi] WlanQueryInterface(current_connection) returned no SSID , SSID unavailable"
                 );
                 (None, None)
             }
@@ -544,7 +544,7 @@ fn plan_profile(security: WifiSecurity, password: Option<&str>) -> HardwareResul
                 .into(),
         )),
         (WifiSecurity::Open, Some(_)) => Err(HardwareError::Wifi(
-            "This network is reported as open — clear the password to connect.".into(),
+            "This network is reported as open , clear the password to connect.".into(),
         )),
         (WifiSecurity::Open, None) => Ok(ProfilePlan::Install {
             auth: ProfileAuth::Open,
@@ -706,7 +706,7 @@ fn set_profile_in_memory(profile_xml: &str, overwrite: bool) -> HardwareResult<(
     };
 
     if ret == ERROR_ALREADY_EXISTS {
-        log::info!("[wifi] profile already installed — keeping it (overwrite=false)");
+        log::info!("[wifi] profile already installed , keeping it (overwrite=false)");
         return Ok(());
     }
     if ret != 0 {

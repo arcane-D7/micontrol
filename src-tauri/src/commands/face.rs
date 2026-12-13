@@ -703,7 +703,7 @@ pub async fn face_hello_verify(
 ) -> Result<serde_json::Value, FaceErrorResponse> {
     #[cfg(windows)]
     {
-        let message = "miControl Face Unlock — Confirm your identity with Windows Hello (PIN, \
+        let message = "miControl Face Unlock , Confirm your identity with Windows Hello (PIN, \
                        fingerprint or face) to enable face unlock for your Windows account.";
         let hwnd = window.hwnd().map_err(|e| FaceErrorResponse {
             code: "hello".into(),

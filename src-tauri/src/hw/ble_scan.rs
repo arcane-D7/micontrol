@@ -99,7 +99,7 @@ pub async fn discover_devices(scan_seconds: u64) -> BleScanResult {
     });
 
     let note = if !scan_ok {
-        Some("Active BLE scan unavailable — showing paired devices only".to_string())
+        Some("Active BLE scan unavailable , showing paired devices only".to_string())
     } else {
         None
     };

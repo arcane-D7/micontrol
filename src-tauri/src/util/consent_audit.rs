@@ -77,7 +77,7 @@ fn read_key_file(path: &Path) -> Option<[u8; 32]> {
     let bytes = std::fs::read(path).ok()?;
     if bytes.len() != 32 {
         log::warn!(
-            "[consent_audit] key file {} has {} bytes (expected 32) — ignoring",
+            "[consent_audit] key file {} has {} bytes (expected 32) , ignoring",
             path.display(),
             bytes.len()
         );
@@ -125,7 +125,7 @@ fn ensure_audit_key() -> HardwareResult<[u8; 32]> {
                     log::warn!("[consent_audit] cannot preserve previous audit key: {e}");
                 } else {
                     log::warn!(
-                        "[consent_audit] master key changed outside rotate_key() — \
+                        "[consent_audit] master key changed outside rotate_key() , \
                          previous audit sub-key preserved as {}",
                         audit_key_old_path().display()
                     );
@@ -485,7 +485,7 @@ fn verify_entries(
             );
         } else {
             report.failures.push(format!(
-                "Line {}: HMAC verification failed — entry may be tampered",
+                "Line {}: HMAC verification failed , entry may be tampered",
                 line_num + 1
             ));
         }
@@ -545,7 +545,7 @@ pub fn verify_audit_log_report() -> HardwareResult<AuditVerification> {
 
     if report.unverifiable_pre_rotation > 0 {
         log::warn!(
-            "[consent_audit] {} of {} entries unverifiable (pre-rotation) — signed by a key \
+            "[consent_audit] {} of {} entries unverifiable (pre-rotation) , signed by a key \
              that was rotated away before audit keys were preserved",
             report.unverifiable_pre_rotation,
             report.entries

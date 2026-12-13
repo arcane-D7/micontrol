@@ -153,11 +153,11 @@ impl std::fmt::Display for IccError {
         match self {
             Self::TooShort { actual } => write!(
                 f,
-                "file is {actual} bytes — smaller than the 128-byte ICC header"
+                "file is {actual} bytes , smaller than the 128-byte ICC header"
             ),
             Self::TooLarge { actual } => write!(
                 f,
-                "file is {actual} bytes — above the {} MiB limit",
+                "file is {actual} bytes , above the {} MiB limit",
                 MAX_ICC_BYTES / (1024 * 1024)
             ),
             Self::SizeMismatch { declared, actual } => write!(
@@ -171,7 +171,7 @@ impl std::fmt::Display for IccError {
             ),
             Self::WrongColorSpace { space } => write!(
                 f,
-                "colour space '{space}' is not RGB — not a monitor profile"
+                "colour space '{space}' is not RGB , not a monitor profile"
             ),
             Self::HashMismatch { expected, actual } => {
                 write!(f, "sha256 mismatch: expected {expected}, got {actual}")
@@ -478,7 +478,7 @@ pub async fn download_entry(entry_id: &str) -> Result<DownloadResult, String> {
     let entry = find_entry(entry_id)?;
     if entry.kind != IccKind::Download {
         return Err(format!(
-            "'{}' is a local profile entry — apply it instead of downloading",
+            "'{}' is a local profile entry , apply it instead of downloading",
             entry.display_name
         ));
     }

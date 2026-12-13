@@ -97,7 +97,7 @@ pub fn shell_problem(path: &Path) -> String {
     match std::fs::metadata(path) {
         Ok(m) if !m.is_file() => format!("{} is not a file", path.display()),
         Ok(m) => format!(
-            "{} is {} bytes (expected {}..{} bytes) — truncated or not a shell",
+            "{} is {} bytes (expected {}..{} bytes) , truncated or not a shell",
             path.display(),
             m.len(),
             MIN_SHELL_SIZE,
@@ -414,7 +414,7 @@ mod tests {
         let err = ensure_shell(&tmp, Some("nonexistent-org/nonexistent-repo")).err();
         assert!(
             err.is_some(),
-            "corrupt shell must not pass the fast path — expected an error, got Ok"
+            "corrupt shell must not pass the fast path , expected an error, got Ok"
         );
         // The original corrupt file must still exist (we only write to .part).
         assert!(shell.is_file(), "corrupt shell file must remain on disk");

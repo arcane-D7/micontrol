@@ -91,7 +91,7 @@ where
                 if attempt >= total_attempts {
                     log::error!(
                         "[webview] creating '{label}' failed after {attempt} attempt(s) \
-                         (last error: {message}) — giving up, caller continues without a webview"
+                         (last error: {message}) , giving up, caller continues without a webview"
                     );
                     return Err(e);
                 }
@@ -104,7 +104,7 @@ where
                 let delay_ms = delays_ms[attempt - 1];
                 log::warn!(
                     "[webview] creating '{label}' failed on attempt {attempt}/{total_attempts} \
-                     ({message}) — retrying in {delay_ms} ms (WebView2 UDF still locked)"
+                     ({message}) , retrying in {delay_ms} ms (WebView2 UDF still locked)"
                 );
                 sleep(Duration::from_millis(delay_ms));
                 attempt += 1;

@@ -96,11 +96,11 @@ pub fn check_once() {
     // for a permanently absent service. Check the cooldown first and log at
     // debug level when we are merely waiting it out.
     if !watchdog().recovery_allowed() {
-        log::debug!("[iot_watchdog] IoT pipe unavailable — recovery on cooldown, skipping");
+        log::debug!("[iot_watchdog] IoT pipe unavailable , recovery on cooldown, skipping");
         return;
     }
 
-    log::warn!("[iot_watchdog] IoT pipe unavailable — attempting service recovery");
+    log::warn!("[iot_watchdog] IoT pipe unavailable , attempting service recovery");
 
     // Route the recovery through the elevated chain (MiControlBridge SYSTEM
     // service pipe, else the scheduled task). Creating/replacing the

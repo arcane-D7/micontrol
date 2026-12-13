@@ -211,7 +211,7 @@ pub fn start() {
                             log::warn!(
                                 target: "leak_monitor",
                                 "KERNEL HANDLE LEAK SUSPECTED: {} handles (+{:.1}/min), \
-                                 commit {} MB (+{:.1} MB/min) over {} samples{} — see \
+                                 commit {} MB (+{:.1} MB/min) over {} samples{} , see \
                                  memory-leak-audit.md; restart the app to reclaim",
                                 report.handles,
                                 report.handles_per_min,

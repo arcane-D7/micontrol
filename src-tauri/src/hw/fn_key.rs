@@ -160,7 +160,7 @@ pub fn set_function_key(mode: FnKeyMode) -> HardwareResult<()> {
                 _ => {
                     log::warn!(
                         target: "hw::fn_key",
-                        "Fn-lock write verification failed — could not read back EC 0x{:02X}",
+                        "Fn-lock write verification failed , could not read back EC 0x{:02X}",
                         FN_LOCK_ERAM_OFFSET
                     );
                 }
@@ -172,7 +172,7 @@ pub fn set_function_key(mode: FnKeyMode) -> HardwareResult<()> {
             // consistent and re-assertion can happen from a privileged path.
             log::warn!(
                 target: "hw::fn_key",
-                "Fn-lock EC write unavailable ({e}) — persisting registry state"
+                "Fn-lock EC write unavailable ({e}) , persisting registry state"
             );
         }
     }

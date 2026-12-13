@@ -494,14 +494,14 @@ pub fn get_battery_info() -> HardwareResult<BatteryInfo> {
             match battery_gate().record_timeout(Instant::now()) {
                 Some((streak, backoff)) => log::warn!(
                     target: "hw::battery",
-                    "{} — circuit open for {} s after {streak} consecutive timeouts; \
+                    "{} , circuit open for {} s after {streak} consecutive timeouts; \
                      serving last known-good snapshot",
                     battery_timeout_message(waited, timeout, last_completed),
                     backoff.as_secs()
                 ),
                 None => log::warn!(
                     target: "hw::battery",
-                    "{} — returning last known-good snapshot",
+                    "{} , returning last known-good snapshot",
                     battery_timeout_message(waited, timeout, last_completed)
                 ),
             }

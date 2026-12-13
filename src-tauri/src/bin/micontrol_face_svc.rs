@@ -582,7 +582,7 @@ fn main() {
                     // does BEFORE invoking us , but re-armed AFTER the stop,
                     // catching processes that respawned in between.
                     if !stopped {
-                        eprintln!("MiControlFace did not stop within 10 s — proceeding anyway");
+                        eprintln!("MiControlFace did not stop within 10 s , proceeding anyway");
                         let mut kill = std::process::Command::new("taskkill.exe");
                         kill.args(["/IM", "micontrol_face_svc.exe", "/T", "/F"]);
                         let _ = micontrol_lib::util::process_spawn::run_capture(
@@ -612,7 +612,7 @@ fn main() {
                         }
                     }
                     if !configured {
-                        eprintln!("MiControlFace change_config failed after retries — removing and recreating");
+                        eprintln!("MiControlFace change_config failed after retries , removing and recreating");
                         let _ = manager
                             .open_service(svc::SERVICE_NAME, ServiceAccess::DELETE)
                             .and_then(|s| s.delete());
@@ -638,7 +638,7 @@ fn main() {
                             if e.to_string().contains("1056")
                                 || e.to_string().contains("ALREADY_RUNNING") =>
                         {
-                            println!("MiControlFace service is already running (1056) — new binary live.");
+                            println!("MiControlFace service is already running (1056) , new binary live.");
                         }
                         Err(e) => {
                             eprintln!("restart MiControlFace service: {e}");
@@ -646,7 +646,7 @@ fn main() {
                             // failure alone must not abort an installer run.
                             // The post-install verification step reports the
                             // real state; log and continue.
-                            println!("MiControlFace install: service configured but start failed ({e}) — will retry on reboot");
+                            println!("MiControlFace install: service configured but start failed ({e}) , will retry on reboot");
                         }
                     }
                 }

@@ -151,9 +151,9 @@ impl PreviousSession {
             },
             PreviousSession::Running { started_at } => match started_at {
                 Some(at) => format!(
-                    "previous session ended without shutdown marker — possible crash/kill (session started {at})"
+                    "previous session ended without shutdown marker , possible crash/kill (session started {at})"
                 ),
-                None => "previous session ended without shutdown marker — possible crash/kill".into(),
+                None => "previous session ended without shutdown marker , possible crash/kill".into(),
             },
             PreviousSession::Panic { at } => match at {
                 Some(at) => format!("previous session ended in a panic at {at}"),
@@ -462,7 +462,7 @@ fn write_marker(log_dir: &Path, marker: &MarkerState) -> io::Result<()> {
     let tmp_path = log_dir.join(format!("{MARKER_FILE_NAME}.tmp"));
 
     let mut body = String::new();
-    body.push_str("# MiControl session marker — written by the app, read at startup.\n");
+    body.push_str("# MiControl session marker , written by the app, read at startup.\n");
     body.push_str(&format!("state={}\n", marker.state.as_str()));
     if let Some(v) = &marker.started_at {
         body.push_str(&format!("started_at={v}\n"));

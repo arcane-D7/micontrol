@@ -204,7 +204,7 @@ pub fn read_monitors() -> Vec<MonitorIdentity> {
                 monitors
             }
             Err(e) => {
-                log::info!("[edid] WmiMonitorID unavailable — panel identity degraded: {e}");
+                log::info!("[edid] WmiMonitorID unavailable , panel identity degraded: {e}");
                 Vec::new()
             }
         }

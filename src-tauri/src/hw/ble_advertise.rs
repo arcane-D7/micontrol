@@ -197,7 +197,7 @@ fn advertise_loop(name: String) {
         .unwrap_or(BluetoothLEAdvertisementPublisherStatus::Created);
     match status {
         BluetoothLEAdvertisementPublisherStatus::Started => {
-            log::info!("[ble_advertise] publisher Started — PC now BLE-discoverable as '{name}'");
+            log::info!("[ble_advertise] publisher Started , PC now BLE-discoverable as '{name}'");
         }
         BluetoothLEAdvertisementPublisherStatus::Aborted => {
             log::warn!("[ble_advertise] publisher Aborted (radio off / not supported)");
@@ -225,7 +225,7 @@ fn advertise_loop(name: String) {
         if state().running.load(Ordering::SeqCst)
             && publisher.Status().ok() == Some(BluetoothLEAdvertisementPublisherStatus::Aborted)
         {
-            log::warn!("[ble_advertise] publisher aborted by OS — retrying in 10s");
+            log::warn!("[ble_advertise] publisher aborted by OS , retrying in 10s");
             let _ = publisher.Stop();
             std::thread::sleep(std::time::Duration::from_secs(10));
             let _ = publisher.Start();

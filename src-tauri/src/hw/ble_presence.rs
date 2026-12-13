@@ -484,7 +484,7 @@ async fn scan_once() -> Result<(), String> {
     };
     if cfg.phone_mac.is_some() && target.mac.is_none() {
         log::warn!(
-            "[ble_presence] configured PhoneMac '{}' is not a 12-digit hex address — matching by name only",
+            "[ble_presence] configured PhoneMac '{}' is not a 12-digit hex address , matching by name only",
             cfg.phone_mac.as_deref().unwrap_or_default()
         );
     }
@@ -584,7 +584,7 @@ pub fn get_presence_status() -> PresenceStatus {
 /// departure (N samples + minimum window + cooldown).
 fn request_lock(cfg: &PresenceConfig, rssi: Option<i32>, far_seconds: u64) {
     log::info!(
-        "[ble_presence] LOCK: device '{}' confirmed far (rssi={:?} dbm, threshold={} dbm, far for {}s, {}+ samples) — locking workstation",
+        "[ble_presence] LOCK: device '{}' confirmed far (rssi={:?} dbm, threshold={} dbm, far for {}s, {}+ samples) , locking workstation",
         cfg.phone_name.as_deref().unwrap_or("?"),
         rssi,
         cfg.rssi_lock_dbm,
@@ -769,7 +769,7 @@ async fn scan_for_device(target: &MatchTarget) -> Result<Option<FoundDevice>, St
     }
     if !name_only.is_empty() {
         log::warn!(
-            "[ble_presence] device named {:?} seen at a different address ({}) — the bound MAC {} did not match; re-bind the device if its BLE address rotated",
+            "[ble_presence] device named {:?} seen at a different address ({}) , the bound MAC {} did not match; re-bind the device if its BLE address rotated",
             target.name.as_deref().unwrap_or("?"),
             name_only.join(", "),
             target.mac.as_deref().unwrap_or("?")
@@ -866,7 +866,7 @@ mod tests {
                 Err(e) => {
                     log::warn!(
                         "[ble_presence.test] failed to open BlePresence registry key for \
-                         restore: {e} — developer config NOT restored, re-set manually"
+                         restore: {e} , developer config NOT restored, re-set manually"
                     );
                     return;
                 }
@@ -1303,7 +1303,7 @@ mod tests {
         }
         assert!(
             !seen.is_empty(),
-            "no BLE advertisements at all — is the Bluetooth radio on?"
+            "no BLE advertisements at all , is the Bluetooth radio on?"
         );
 
         let hit = seen

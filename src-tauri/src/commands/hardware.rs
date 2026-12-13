@@ -443,7 +443,7 @@ pub async fn read_ecram_raw(address: String, count: u32) -> Result<String, Error
                     region: format!("0x{addr:08X}"),
                     kind,
                     detail: format!(
-                        "read of 0x{addr:08X} ({count} bytes) failed — ecram_service: {pipe_err}; \
+                        "read of 0x{addr:08X} ({count} bytes) failed , ecram_service: {pipe_err}; \
                          the app's own direct IOCTL was refused by the driver: {direct_err}"
                     ),
                 })
