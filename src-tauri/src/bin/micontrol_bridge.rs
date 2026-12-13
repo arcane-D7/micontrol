@@ -2046,10 +2046,16 @@ mod watchdog {
     /// Write a critical decision synchronously so termination of the target
     /// process cannot erase the reason from buffered service logging.
     fn write_critical_log(msg: &str) -> std::io::Result<()> {
-        use std::io::Write;
         let path = marker_dir().join("logs").join("watchdog.log");
+        write_critical_log_at(&path, msg)
+    }
+
+    /// Persist one kill event at an explicit path. The path parameter keeps the
+    /// test isolated from ProgramData while production still uses `marker_dir`.
+    fn write_critical_log_at(path: &std::path::Path, msg: &str) -> std::io::Result<()> {
+        use std::io::Write;
         micontrol_lib::util::log_rotation::rotate_if_needed(
-            &path,
+            path,
             micontrol_lib::util::log_rotation::DEFAULT_MAX_BYTES,
             micontrol_lib::util::log_rotation::DEFAULT_MAX_FILES,
         );
@@ -2064,6 +2070,15 @@ mod watchdog {
         writeln!(file, "{ts} {msg}")?;
         file.flush()?;
         file.sync_data()
+    }
+
+    fn persist_event_then_kill(
+        payload: &str,
+        persist: impl FnOnce(&str) -> std::io::Result<()>,
+        kill: impl FnOnce() -> bool,
+    ) -> std::io::Result<bool> {
+        persist(payload)?;
+        Ok(kill())
     }
 
     /// Bounded recent context from the watchdog log, captured before the event
@@ -2707,35 +2722,36 @@ mod watchdog {
                         return;
                     }
                 };
-                if let Err(error) = write_critical_log(&payload) {
+                let outcome = persist_event_then_kill(&payload, write_critical_log, || {
+                    let escalation = match (cause, input.starvation) {
+                        (RestartCause::Starved, Some(signal)) => {
+                            format!(", crash_recovery fails={}", signal.fails)
+                        }
+                        _ => String::new(),
+                    };
                     write_log(&format!(
-                        "CRITICAL: failed to synchronously persist watchdog kill event; refusing to kill: {error}; event={payload}"
+                        "{} ({}{escalation}) - killing micontrol.exe (pid {}) and relaunching",
+                        cause.as_str(),
+                        input.heartbeat.describe(),
+                        input
+                            .app_pid
+                            .map(|pid| pid.to_string())
+                            .unwrap_or_else(|| "?".to_string())
                     ));
-                    return;
-                }
-                let escalation = match (cause, input.starvation) {
-                    (RestartCause::Starved, Some(signal)) => {
-                        format!(", crash_recovery fails={}", signal.fails)
+                    kill_app()
+                });
+                match outcome {
+                    Err(error) => write_log(&format!(
+                        "CRITICAL: failed to synchronously persist watchdog kill event; refusing to kill: {error}; event={payload}"
+                    )),
+                    Ok(true) => {
+                        if let Some(exe) = find_app_exe() {
+                            // Visible window: the user must see that the UI is back.
+                            // Wait for the old socket to leave :4000 first (P1-d).
+                            launch_when_mcp_port_is_free(&exe, false);
+                        }
                     }
-                    _ => String::new(),
-                };
-                write_log(&format!(
-                    "{} ({}{escalation}) — killing micontrol.exe (pid {}) and relaunching",
-                    cause.as_str(),
-                    input.heartbeat.describe(),
-                    input
-                        .app_pid
-                        .map(|pid| pid.to_string())
-                        .unwrap_or_else(|| "?".to_string())
-                ));
-                if kill_app() {
-                    if let Some(exe) = find_app_exe() {
-                        // Visible window: the user must see that the UI is back.
-                        // Wait for the old socket to leave :4000 first (P1-d).
-                        launch_when_mcp_port_is_free(&exe, false);
-                    }
-                } else {
-                    write_log("could not kill the app — waiting for the next poll");
+                    Ok(false) => write_log("could not kill the app — waiting for the next poll"),
                 }
             }
             WatchdogAction::GiveUp { cause } => {
@@ -3412,6 +3428,92 @@ mod watchdog {
                 }
             );
             assert_eq!(state.restarts, 1);
+        }
+
+        #[test]
+        fn restart_waits_for_stale_confirmations_before_requesting_a_kill() {
+            let mut state = WatchdogState::default();
+            let stale = HeartbeatHealth::Stale {
+                age_ms: HEARTBEAT_STALE_MS + 1,
+                ui_ok: 1,
+            };
+            assert!(matches!(
+                decide(&input(T0, HeartbeatHealth::Healthy), &mut state),
+                WatchdogAction::Idle
+            ));
+            assert!(matches!(
+                decide(&input(T0, stale), &mut state),
+                WatchdogAction::Wait { .. }
+            ));
+            assert_eq!(
+                decide(&input(T0 + POLL_MS, stale), &mut state),
+                WatchdogAction::Restart {
+                    cause: RestartCause::Stale
+                }
+            );
+        }
+
+        #[test]
+        fn failed_persistence_never_invokes_kill() {
+            let mut killed = false;
+            let outcome = persist_event_then_kill(
+                "{}",
+                |_| Err(std::io::Error::other("injected write failure")),
+                || {
+                    killed = true;
+                    true
+                },
+            );
+            assert!(outcome.is_err());
+            assert!(
+                !killed,
+                "kill closure must not run after persistence failure"
+            );
+        }
+
+        #[test]
+        fn event_is_readable_before_kill_callback_runs() {
+            let root = std::env::temp_dir().join(format!(
+                "micontrol-watchdog-test-{}-{}",
+                std::process::id(),
+                T0
+            ));
+            let _ = std::fs::remove_dir_all(&root);
+            let event = critical_event(
+                Some(PID),
+                HeartbeatHealth::Stale {
+                    age_ms: HEARTBEAT_STALE_MS + 12_345,
+                    ui_ok: 1,
+                },
+                RestartCause::Stale,
+                "test context".to_string(),
+            );
+            let payload = serde_json::to_string(&event).expect("serialize event");
+            let log_path = root.join("logs").join("watchdog.log");
+            let outcome = persist_event_then_kill(
+                &payload,
+                |line| write_critical_log_at(&log_path, line),
+                || {
+                    let contents = std::fs::read_to_string(&log_path)
+                        .expect("event must be persisted before kill");
+                    let event_json = contents
+                        .lines()
+                        .last()
+                        .expect("logged event line")
+                        .split_once(' ')
+                        .expect("timestamp separator")
+                        .1;
+                    let persisted: serde_json::Value =
+                        serde_json::from_str(event_json).expect("persisted event JSON");
+                    assert_eq!(persisted["pid"], PID);
+                    assert_eq!(persisted["heartbeat_age_ms"], HEARTBEAT_STALE_MS + 12_345);
+                    assert_eq!(persisted["ui_ok"], 1);
+                    assert_eq!(persisted["reason"], "heartbeat stale");
+                    true
+                },
+            );
+            let _ = std::fs::remove_dir_all(&root);
+            assert!(outcome.expect("persist then kill"));
         }
 
         #[test]
