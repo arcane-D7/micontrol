@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, act, waitFor } from '@testing-library/react';
 import SystemHealthCards from '../components/SystemHealthCards';
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
@@ -47,4 +47,47 @@ describe('SystemHealthCards', () => {
     expect(invoke).toHaveBeenCalledWith('get_me_health');
     expect(invoke).toHaveBeenCalledWith('get_bios_info');
   });
+});
+
+it('shows separate loading states until ME and BIOS resolve, then shows source and timestamp', async () => {
+  let resolveMe!: (value: unknown) => void;
+  let resolveBios!: (value: unknown) => void;
+  invoke.mockImplementation(
+    (command: string) =>
+      new Promise((resolve) => {
+        if (command === 'get_me_health') resolveMe = resolve;
+        else resolveBios = resolve;
+      }),
+  );
+  render(<SystemHealthCards />);
+
+  expect(screen.getAllByText('Loading...').length).toBeGreaterThan(1);
+  expect(screen.queryByText('Unknown')).not.toBeInTheDocument();
+
+  await act(async () => {
+    resolveMe({
+      fw_version: { value: '21.0.2', source: 'WMI', timestamp: 'me-time', stale: false },
+      health_state: unknown('WMI'),
+      manageability_mode: unknown('WMI'),
+      user_segment_type: unknown('WMI'),
+      events: unknown('Event Log'),
+      services: [],
+    });
+    resolveBios({
+      version: { value: 'XMAPT4B0', source: 'SMBIOS', timestamp: 'bios-time', stale: false },
+      release_date: unknown('SMBIOS'),
+      cpuid: unknown('CPUID'),
+      microcode_revision: unknown('Registry'),
+    });
+  });
+  expect(await screen.findByText('XMAPT4B0')).toBeInTheDocument();
+  expect(screen.getByText('21.0.2')).toBeInTheDocument();
+  expect(screen.getByText('SMBIOS · Observed at bios-time')).toBeInTheDocument();
+});
+
+it('shows Unknown only after an actual ME and BIOS request failure', async () => {
+  invoke.mockRejectedValue(new Error('provider failed'));
+  render(<SystemHealthCards />);
+  await waitFor(() => expect(screen.getAllByText('Unknown').length).toBeGreaterThan(1));
+  expect(screen.queryByText('Loading...')).not.toBeInTheDocument();
 });

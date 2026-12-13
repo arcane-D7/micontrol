@@ -7,6 +7,7 @@ import HardwareDiscovery from '../../components/HardwareDiscovery';
 import type { useHardware } from '../../hooks/useHardware';
 import IotModulePanel from '../../components/IotModulePanel';
 import SystemHealthCards from '../../components/SystemHealthCards';
+import EcLogDiagnosticsCard from '../../components/EcLogDiagnosticsCard';
 import { Icon } from '../../components/ui/icons';
 import type { Hardware } from './shared';
 
@@ -248,6 +249,8 @@ function SystemTab({ hw }: Props) {
 
       {/* Smart brightness model — what is actually in effect */}
       <SmartModelStatusCard hw={hw as unknown as HardwareInstance} />
+
+      <EcLogDiagnosticsCard />
 
       {/* IoT Module Panel */}
       <IotModulePanel hw={hw} />

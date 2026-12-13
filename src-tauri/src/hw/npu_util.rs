@@ -21,7 +21,7 @@ impl NpuUtilization {
         Self {
             status: "unknown",
             utilization_percent: None,
-            source: "Windows GPU Engine engtype_neural",
+            source: "PDH GPU Engine engtype_neural",
             timestamp: None,
             stale: false,
             entity: None,
@@ -234,7 +234,7 @@ mod pdh {
             result = NpuUtilization {
                 status: "available",
                 utilization_percent: Some(value),
-                source: "Windows GPU Engine engtype_neural",
+                source: "PDH GPU Engine engtype_neural",
                 timestamp: now,
                 stale: false,
                 pid: parse_pid(&name),
@@ -306,6 +306,7 @@ mod tests {
         assert_eq!(value.timestamp, None);
         assert_eq!(value.entity, None);
         assert_eq!(value.pid, None);
+        assert_eq!(value.source, "PDH GPU Engine engtype_neural");
     }
 
     #[cfg(windows)]

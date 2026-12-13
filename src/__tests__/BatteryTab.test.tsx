@@ -13,8 +13,16 @@ vi.mock('@tauri-apps/api/core', () => ({
 // Mock child components: a tab é o que está a ser testado (orquestração),
 // não o interior de cada cartão.
 vi.mock('../components/BatteryInfo', () => ({
-  default: ({ battery, threshold }: { battery: unknown; threshold?: number }) => (
-    <div data-testid="battery-info">
+  default: ({
+    battery,
+    threshold,
+    staleSince,
+  }: {
+    battery: unknown;
+    threshold?: number;
+    staleSince?: string | null;
+  }) => (
+    <div data-testid="battery-info" data-stale-since={staleSince ?? ''}>
       {battery ? 'Has Battery' : 'No Battery'}|threshold:{threshold}
     </div>
   ),
@@ -70,6 +78,11 @@ describe('BatteryTab', () => {
   it('passa o limite atual ao cartão de estado (a fase não pode mentir)', async () => {
     await renderTab({ level: 96, is_charging: false, is_plugged: true });
     expect(screen.getByTestId('battery-info')).toHaveTextContent('threshold:80');
+  });
+
+  it('não marca uma bateria fresca como antiga quando falha outro periférico', async () => {
+    await renderTab({ level: 80, stale: false, age_ms: 500 }, { error: 'fan WMI read failed' });
+    expect(screen.getByTestId('battery-info')).toHaveAttribute('data-stale-since', '');
   });
 
   it('lê o estado da proteção no arranque', async () => {
