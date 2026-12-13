@@ -91,9 +91,8 @@ fn epoch_days_to_ymd(mut d: u32) -> String {
 #[tauri::command]
 pub async fn write_ai_perf_log(entry: AiPerfLogEntry, app: AppHandle) -> HardwareResult<()> {
     let path = today_log_path(&app)?;
-    let line = serde_json::to_string(&entry)
-        .map_err(|e| HardwareError::Other(e.to_string()))?
-        + "\n";
+    let line =
+        serde_json::to_string(&entry).map_err(|e| HardwareError::Other(e.to_string()))? + "\n";
     use std::io::Write;
     let mut f = std::fs::OpenOptions::new()
         .create(true)

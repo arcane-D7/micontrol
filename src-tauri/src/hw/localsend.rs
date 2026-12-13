@@ -320,7 +320,10 @@ fn collect_file_meta(path: &Path) -> HardwareResult<(LocalSendFile, PathBuf)> {
     let meta = std::fs::metadata(path)
         .map_err(|e| HardwareError::Other(format!("Cannot read '{}': {e}", path.display())))?;
     if !meta.is_file() {
-        return Err(HardwareError::Other(format!("'{}' is not a file", path.display())));
+        return Err(HardwareError::Other(format!(
+            "'{}' is not a file",
+            path.display()
+        )));
     }
     let name = path
         .file_name()
@@ -373,8 +376,7 @@ pub async fn send_files(peer: &LocalSendPeer, paths: &[String]) -> HardwareResul
         let (meta, path) = collect_file_meta(Path::new(p))?;
         files_json.insert(
             meta.id.clone(),
-            serde_json::to_value(&meta)
-                .map_err(|e| HardwareError::Other(e.to_string()))?,
+            serde_json::to_value(&meta).map_err(|e| HardwareError::Other(e.to_string()))?,
         );
         metas.push((meta, path));
     }
@@ -392,7 +394,9 @@ pub async fn send_files(peer: &LocalSendPeer, paths: &[String]) -> HardwareResul
         .map_err(|e| HardwareError::Other(format!("Prepare failed ({base}): {e}")))?;
     let status = resp.status();
     if !status.is_success() {
-        return Err(HardwareError::Other(format!("Receiver rejected transfer (HTTP {status})")));
+        return Err(HardwareError::Other(format!(
+            "Receiver rejected transfer (HTTP {status})"
+        )));
     }
     let prepared: serde_json::Value = resp
         .json()
@@ -705,11 +709,13 @@ pub fn start_receiver(app: tauri::AppHandle) -> HardwareResult<u16> {
         return Ok(LS_PORT);
     }
     let listener = std::net::TcpListener::bind(("0.0.0.0", LS_PORT)).map_err(|e| {
-        HardwareError::Other(format!("Cannot listen on port {LS_PORT} (is LocalSend running?): {e}"))
+        HardwareError::Other(format!(
+            "Cannot listen on port {LS_PORT} (is LocalSend running?): {e}"
+        ))
     })?;
-    listener.set_nonblocking(true).map_err(|e| {
-        HardwareError::Other(format!("Cannot set non-blocking: {e}"))
-    })?;
+    listener
+        .set_nonblocking(true)
+        .map_err(|e| HardwareError::Other(format!("Cannot set non-blocking: {e}")))?;
     let listener = tokio::net::TcpListener::from_std(listener)
         .map_err(|e| HardwareError::Other(format!("Cannot wrap listener: {e}")))?;
     state.running.store(true, Ordering::Relaxed);
