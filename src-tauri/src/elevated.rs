@@ -3025,7 +3025,7 @@ mod tests {
             result.is_err(),
             "Unauthenticated command should be rejected"
         );
-        let err_msg = result.unwrap_err();
+        let err_msg = result.unwrap_err().to_string();
         assert!(
             err_msg.to_lowercase().contains("hmac"),
             "Error should mention HMAC"

@@ -23,6 +23,7 @@
 //! signing key is simply gone. Entries newer than that are still reported as
 //! tampered, so the log keeps its purpose.
 
+use crate::hw::errors::{HardwareError, HardwareResult};
 use keyring::Entry;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -88,7 +89,7 @@ fn read_key_file(path: &Path) -> Option<[u8; 32]> {
 }
 
 /// Persist a 32-byte key file with the same ACL restriction as the master key.
-fn write_key_file(path: &Path, key: &[u8; 32]) -> Result<(), String> {
+fn write_key_file(path: &Path, key: &[u8; 32]) -> HardwareResult<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)
             .map_err(|e| format!("Cannot create {}: {e}", parent.display()))?;
@@ -105,14 +106,14 @@ fn write_key_file(path: &Path, key: &[u8; 32]) -> Result<(), String> {
 }
 
 /// Derive the current audit sub-key from the master HMAC key.
-fn derive_audit_key() -> Result<[u8; 32], String> {
+fn derive_audit_key() -> HardwareResult<[u8; 32]> {
     crate::util::auth::derive_subkey(AUDIT_KEY_PURPOSE)
 }
 
 /// Ensure `consent_audit.key` holds the sub-key derived from the current master
 /// key, preserving the previous value in `.old` if the master rotated without
 /// going through `auth::rotate_key` (manual deletion, reinstall, corruption).
-fn ensure_audit_key() -> Result<[u8; 32], String> {
+fn ensure_audit_key() -> HardwareResult<[u8; 32]> {
     let current = derive_audit_key()?;
     match read_key_file(&audit_key_path()) {
         Some(stored) if stored == current => Ok(current),
@@ -143,7 +144,7 @@ fn ensure_audit_key() -> Result<[u8; 32], String> {
 /// outside `rotate_key`), otherwise `current` itself (derived from the master
 /// that is still on disk). The pinned value goes to `.old`; `current` is then
 /// written as the active key.
-fn pin_key_files(current: &[u8; 32]) -> Result<(), String> {
+fn pin_key_files(current: &[u8; 32]) -> HardwareResult<()> {
     let pinned = match read_key_file(&audit_key_path()) {
         Some(stored) if &stored != current => stored,
         _ => *current,
@@ -498,10 +499,10 @@ fn verify_entries(
 /// Returns `Ok(())` when nothing shows evidence of tampering. Entries that are
 /// merely unverifiable because they predate the preserved audit key are
 /// accepted (and logged) , see [`AuditVerification`].
-pub fn verify_audit_log() -> Result<(), String> {
+pub fn verify_audit_log() -> HardwareResult<()> {
     let report = verify_audit_log_report()?;
     match report.failures.first() {
-        Some(first) => Err(first.clone()),
+        Some(first) => Err(HardwareError::Other(first.clone())),
         None => Ok(()),
     }
 }
@@ -511,7 +512,7 @@ pub fn verify_audit_log() -> Result<(), String> {
 /// Tries the sub-key derived from the current master key, the sub-key stored in
 /// `consent_audit.key`, and the pre-rotation `consent_audit.key.old`. Returns
 /// `Err` only when no key material is available at all.
-pub fn verify_audit_log_report() -> Result<AuditVerification, String> {
+pub fn verify_audit_log_report() -> HardwareResult<AuditVerification> {
     let path = audit_log_path();
     if !path.exists() {
         return Ok(AuditVerification::default());

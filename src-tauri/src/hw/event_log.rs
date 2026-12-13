@@ -47,6 +47,7 @@ use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use crate::hw::errors::{HardwareError, HardwareResult};
 use crate::util::process_spawn;
 
 /// The only event-log channel this module may touch.
@@ -84,7 +85,7 @@ pub struct ArchiveOutcome {
 /// Returns `Err` with a `too soon` message when the latch is younger than
 /// [`MIN_INTERVAL_SECS`], and with the `wevtutil` diagnostic when the export
 /// itself fails (in which case nothing was cleared and no latch was written).
-pub fn archive_event_log() -> Result<ArchiveOutcome, String> {
+pub fn archive_event_log() -> HardwareResult<ArchiveOutcome> {
     let logs = program_data_dir().join("logs");
     archive_with(
         &SystemRunner,
@@ -119,16 +120,16 @@ fn archive_with<R: CmdRunner>(
     latch_path: &Path,
     now: u64,
     keep: usize,
-) -> Result<ArchiveOutcome, String> {
+) -> HardwareResult<ArchiveOutcome> {
     check_channel(CHANNEL)?;
 
     if let Some(last) = read_latch(latch_path) {
         if let Some(remaining) = too_soon(last, now) {
-            return Err(format!(
+            return Err(HardwareError::Other(format!(
                 "too soon: the {CHANNEL} log was archived {} s ago \
                  (minimum {MIN_INTERVAL_SECS} s between runs; retry in {remaining} s)",
                 now.saturating_sub(last)
-            ));
+            )));
         }
     }
 
@@ -141,10 +142,10 @@ fn archive_with<R: CmdRunner>(
 
     let target = archive_dir.join(archive_file_name(now));
     if target.exists() {
-        return Err(format!(
+        return Err(HardwareError::Other(format!(
             "archive target already exists: {}",
             target.display()
-        ));
+        )));
     }
 
     let target_arg = target.to_string_lossy().into_owned();
@@ -159,10 +160,10 @@ fn archive_with<R: CmdRunner>(
         )
     })?;
     if size_bytes == 0 {
-        return Err(format!(
+        return Err(HardwareError::Other(format!(
             "wevtutil epl produced an empty archive: {}",
             target.display()
-        ));
+        )));
     }
 
     // Latch before the clear: the archive is durable at this point, and a
@@ -173,7 +174,7 @@ fn archive_with<R: CmdRunner>(
         Ok(()) => (true, None),
         Err(e) => {
             log::warn!("archive_event_log: export ok but clear failed: {e}");
-            (false, Some(e))
+            (false, Some(e.to_string()))
         }
     };
 
@@ -189,14 +190,14 @@ fn archive_with<R: CmdRunner>(
 }
 
 /// Allowlist guard: only [`CHANNEL`] may be exported or cleared.
-fn check_channel(channel: &str) -> Result<(), String> {
+fn check_channel(channel: &str) -> HardwareResult<()> {
     if channel.eq_ignore_ascii_case(CHANNEL) {
         Ok(())
     } else {
-        Err(format!(
+        Err(HardwareError::Other(format!(
             "refusing to touch event-log channel '{channel}': \
              only '{CHANNEL}' may be archived or cleared"
-        ))
+        )))
     }
 }
 
@@ -268,17 +269,21 @@ fn read_latch(path: &Path) -> Option<u64> {
 }
 
 /// Atomic latch write (temp file + rename), same pattern as the nonce store.
-fn write_latch(path: &Path, now: u64) -> Result<(), String> {
+fn write_latch(path: &Path, now: u64) -> HardwareResult<()> {
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)
-            .map_err(|e| format!("cannot create latch directory {}: {e}", parent.display()))?;
+        std::fs::create_dir_all(parent).map_err(|e| {
+            HardwareError::Other(format!(
+                "cannot create latch directory {}: {e}",
+                parent.display()
+            ))
+        })?;
     }
     let tmp = path.with_extension("latch.tmp");
     std::fs::write(&tmp, now.to_string())
-        .map_err(|e| format!("cannot write latch {}: {e}", tmp.display()))?;
+        .map_err(|e| HardwareError::Other(format!("cannot write latch {}: {e}", tmp.display())))?;
     std::fs::rename(&tmp, path).map_err(|e| {
         let _ = std::fs::remove_file(&tmp);
-        format!("cannot commit latch {}: {e}", path.display())
+        HardwareError::Other(format!("cannot commit latch {}: {e}", path.display()))
     })
 }
 
@@ -307,7 +312,7 @@ fn prune_archives(dir: &Path, keep: usize) -> Vec<String> {
     removed
 }
 
-fn run_wevtutil<R: CmdRunner>(runner: &R, args: &[&str]) -> Result<(), String> {
+fn run_wevtutil<R: CmdRunner>(runner: &R, args: &[&str]) -> HardwareResult<()> {
     let out = runner.run("wevtutil", args)?;
     if out.success {
         return Ok(());
@@ -317,13 +322,13 @@ fn run_wevtutil<R: CmdRunner>(runner: &R, args: &[&str]) -> Result<(), String> {
     } else {
         out.stderr.trim().to_string()
     };
-    Err(format!(
+    Err(HardwareError::Other(format!(
         "wevtutil {} failed (exit {}): {detail}",
         args.join(" "),
         out.code
             .map(|c| c.to_string())
             .unwrap_or_else(|| "?".to_string())
-    ))
+    )))
 }
 
 // ── Command execution (injectable for tests) ─────────────────────────────────
@@ -340,14 +345,14 @@ pub struct CmdOutput {
 /// Minimal seam so unit tests can exercise the whole flow without running
 /// `wevtutil` (which would clear the real log).
 pub trait CmdRunner {
-    fn run(&self, program: &str, args: &[&str]) -> Result<CmdOutput, String>;
+    fn run(&self, program: &str, args: &[&str]) -> HardwareResult<CmdOutput>;
 }
 
 /// Runs the command for real, without a console window.
 pub struct SystemRunner;
 
 impl CmdRunner for SystemRunner {
-    fn run(&self, program: &str, args: &[&str]) -> Result<CmdOutput, String> {
+    fn run(&self, program: &str, args: &[&str]) -> HardwareResult<CmdOutput> {
         // wevtutil is a fast local tool, but a wedged EventLog service must
         // not hang the caller: the helper bounds the wait and kills the
         // child tree on expiry (no console window either).
@@ -355,7 +360,7 @@ impl CmdRunner for SystemRunner {
         let mut cmd = std::process::Command::new(program);
         cmd.args(args);
         let out = process_spawn::run_capture(&mut cmd, WEVT_TIMEOUT)
-            .map_err(|e| format!("cannot run {program}: {e}"))?;
+            .map_err(|e| HardwareError::Other(format!("cannot run {program}: {e}")))?;
         Ok(CmdOutput {
             success: out.status.success(),
             code: out.status.code(),
@@ -421,7 +426,7 @@ mod tests {
     }
 
     impl CmdRunner for FakeRunner {
-        fn run(&self, program: &str, args: &[&str]) -> Result<CmdOutput, String> {
+        fn run(&self, program: &str, args: &[&str]) -> HardwareResult<CmdOutput> {
             self.calls.borrow_mut().push((
                 program.to_string(),
                 args.iter().map(|a| a.to_string()).collect(),
@@ -527,7 +532,9 @@ mod tests {
         assert!(check_channel("Application").is_ok());
         assert!(check_channel("application").is_ok());
         for forbidden in ["Security", "System", "Setup", "Application/Operational"] {
-            let err = check_channel(forbidden).expect_err("must be refused");
+            let err = check_channel(forbidden)
+                .expect_err("must be refused")
+                .to_string();
             assert!(
                 err.contains("refusing to touch event-log channel"),
                 "unexpected error for {forbidden}: {err}"
@@ -584,9 +591,10 @@ mod tests {
 
         archive_with(&runner, &archive_dir, &latch, now, KEEP_ARCHIVES).expect("first run");
         let err = archive_with(&runner, &archive_dir, &latch, now + 60, KEEP_ARCHIVES)
-            .expect_err("second run must be refused");
+            .expect_err("second run must be refused")
+            .to_string();
 
-        assert!(err.starts_with("too soon:"), "unexpected error: {err}");
+        assert!(err.contains("too soon:"), "unexpected error: {err}");
         assert!(err.contains("retry in 3540 s"), "unexpected error: {err}");
         assert_eq!(
             runner.calls().len(),
@@ -628,7 +636,8 @@ mod tests {
         runner.epl_ok = false;
 
         let err = archive_with(&runner, &archive_dir, &latch, 1_794_096_000, KEEP_ARCHIVES)
-            .expect_err("export failure must surface");
+            .expect_err("export failure must surface")
+            .to_string();
         assert!(err.contains("wevtutil epl"), "unexpected error: {err}");
         assert_eq!(read_latch(&latch), None, "no latch after a failed export");
         let calls = runner.calls();
