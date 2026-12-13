@@ -352,6 +352,14 @@ export async function invoke<T>(command: string, args?: InvokeArgs): Promise<T> 
   await new Promise((r) => setTimeout(r, 30 + Math.random() * 60));
 
   switch (command) {
+    case 'get_build_metadata':
+      return {
+        version: '0.2.22',
+        commit: 'unknown',
+        build_time: 'unknown',
+        profile: 'mock',
+      } as T;
+
     // ── System info ────────────────────────────────────────────────────────
     case 'get_system_info':
       return {

@@ -101,6 +101,44 @@ static TRAY_HIDDEN_AT_MS: AtomicU64 = AtomicU64::new(0);
 /// set_focus() — which fires Focused(false) and would auto-close the popup.
 static TRAY_SHOWN_AT_MS: AtomicU64 = AtomicU64::new(0);
 
+#[derive(serde::Serialize)]
+struct BuildMetadata {
+    version: &'static str,
+    commit: &'static str,
+    build_time: &'static str,
+    profile: &'static str,
+}
+
+fn nonempty_build_value(value: &'static str) -> &'static str {
+    if value.trim().is_empty() {
+        "unknown"
+    } else {
+        value
+    }
+}
+
+#[tauri::command]
+fn get_build_metadata() -> BuildMetadata {
+    BuildMetadata {
+        version: env!("CARGO_PKG_VERSION"),
+        commit: nonempty_build_value(env!("MICONTROL_GIT_COMMIT")),
+        build_time: nonempty_build_value(env!("MICONTROL_BUILD_TIME")),
+        profile: nonempty_build_value(env!("MICONTROL_BUILD_PROFILE")),
+    }
+}
+
+#[cfg(test)]
+mod build_metadata_tests {
+    use super::nonempty_build_value;
+
+    #[test]
+    fn empty_build_values_fall_back_to_unknown() {
+        assert_eq!(nonempty_build_value(""), "unknown");
+        assert_eq!(nonempty_build_value("  "), "unknown");
+        assert_eq!(nonempty_build_value("unknown"), "unknown");
+    }
+}
+
 /// Open (or show) the main application window.
 #[tauri::command]
 async fn open_main_window(app: tauri::AppHandle) -> Result<(), String> {
@@ -495,6 +533,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             // Window
             open_main_window,
+            get_build_metadata,
             resize_tray_popup,
             // Hardware - performance + charging
             get_performance_mode,
