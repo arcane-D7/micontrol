@@ -1,4 +1,68 @@
+use sha2::{Digest, Sha256};
+use std::process::Command;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+fn emit_build_metadata() {
+    println!("cargo:rerun-if-changed=..");
+    let commit = Command::new("git")
+        .args(["rev-parse", "--short", "HEAD"])
+        .output()
+        .ok()
+        .filter(|output| output.status.success())
+        .and_then(|output| String::from_utf8(output.stdout).ok())
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| "unknown".to_owned());
+    println!("cargo:rustc-env=MICONTROL_GIT_COMMIT={commit}");
+
+    let build_time = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .map(|duration| {
+            let seconds = duration.as_secs();
+            let days = (seconds / 86_400) as i64;
+            let (year, month, day) = civil_from_days(days);
+            format!(
+                "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
+                (seconds % 86_400) / 3_600,
+                (seconds % 3_600) / 60,
+                seconds % 60
+            )
+        })
+        .unwrap_or_else(|| "unknown".to_owned());
+    println!("cargo:rustc-env=MICONTROL_BUILD_TIME={build_time}");
+
+    let target_dir = std::env::var("CARGO_TARGET_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|_| std::path::PathBuf::from("target"));
+    let profile = std::env::var("PROFILE").unwrap_or_else(|_| "debug".to_owned());
+    let executable = target_dir.join(&profile).join("micontrol.exe");
+    println!("cargo:rerun-if-changed={}", executable.display());
+    let executable_hash = std::fs::read(executable)
+        .ok()
+        .map(|bytes| format!("{:x}", Sha256::digest(bytes)))
+        .unwrap_or_else(|| "unknown".to_owned());
+    println!("cargo:rustc-env=MICONTROL_BUILD_HASH={executable_hash}");
+    println!("cargo:rustc-env=MICONTROL_BUILD_PROFILE={profile}");
+}
+
+fn civil_from_days(days: i64) -> (i64, i64, i64) {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let day_of_era = z - era * 146_097;
+    let year_of_era =
+        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let mut year = year_of_era + era * 400;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_prime = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * month_prime + 2) / 5 + 1;
+    let month = month_prime + if month_prime < 10 { 3 } else { -9 };
+    year += i64::from(month <= 2);
+    (year, month, day)
+}
+
 fn main() {
+    emit_build_metadata();
     // ── Copy ecram_service.exe + micontrol_bridge.exe to bin/ BEFORE
     //    tauri_build so the resource paths exist when tauri-build validates
     //    resources. ──────────────────────────────────────────────────────

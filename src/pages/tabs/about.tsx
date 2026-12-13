@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { PageHeader } from './PageHeader';
 import { invoke } from '@tauri-apps/api/core';
 import { t } from '../../hooks/useI18n';
@@ -6,7 +7,21 @@ import AutoUpdateCard from '../../components/AutoUpdateCard';
 import type { AppUpdateState, AppUpdateInfo } from '../../hooks/useAutoUpdate';
 import { Icon } from '../../components/ui/icons';
 
-const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.0';
+const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'unknown';
+
+interface BuildMetadata {
+  version: string;
+  commit: string;
+  build_time: string;
+  profile: string;
+}
+
+const UNKNOWN_METADATA: BuildMetadata = {
+  version: APP_VERSION,
+  commit: 'unknown',
+  build_time: 'unknown',
+  profile: 'unknown',
+};
 
 interface Props {
   appUpdateState?: AppUpdateState;
@@ -27,6 +42,19 @@ export default function AboutTab({
   onInstallAppUpdate,
   onDismissAppUpdate,
 }: Props) {
+  const [buildMetadata, setBuildMetadata] = useState<BuildMetadata>(UNKNOWN_METADATA);
+
+  useEffect(() => {
+    void invoke<BuildMetadata>('get_build_metadata')
+      .then((metadata) => setBuildMetadata({ ...UNKNOWN_METADATA, ...metadata }))
+      .catch(() => setBuildMetadata(UNKNOWN_METADATA));
+  }, []);
+
+  const formattedBuildTime =
+    buildMetadata.build_time !== 'unknown' && !Number.isNaN(Date.parse(buildMetadata.build_time))
+      ? `${buildMetadata.build_time.slice(0, 16).replace('T', ' ')} UTC`
+      : 'unknown';
+
   return (
     <>
       <PageHeader title={t('about.title')} />
@@ -53,7 +81,19 @@ export default function AboutTab({
             </div>
             <div className="stat-row">
               <span className="stat-label">{t('about.version')}</span>
-              <span className="stat-value">{APP_VERSION}</span>
+              <span className="stat-value">{buildMetadata.version}</span>
+            </div>
+            <div className="stat-row">
+              <span className="stat-label">{t('about.commit')}</span>
+              <span className="stat-value" style={{ fontFamily: 'monospace' }}>
+                {buildMetadata.commit === 'unknown' ? t('about.unknown') : buildMetadata.commit}
+              </span>
+            </div>
+            <div className="stat-row">
+              <span className="stat-label">{t('about.buildTime')}</span>
+              <span className="stat-value">
+                {formattedBuildTime === 'unknown' ? t('about.unknown') : formattedBuildTime}
+              </span>
             </div>
             <div className="stat-row">
               <span className="stat-label">{t('about.device')}</span>

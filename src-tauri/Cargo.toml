@@ -183,6 +183,7 @@ missing_const_for_fn = "allow"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
+sha2 = "0.10"
 
 [profile.release]
 # Use "unwind" instead of "abort" so panics are recoverable.
