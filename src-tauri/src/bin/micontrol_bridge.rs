@@ -2043,6 +2043,83 @@ mod watchdog {
         );
     }
 
+    /// Write a critical decision synchronously so termination of the target
+    /// process cannot erase the reason from buffered service logging.
+    fn write_critical_log(msg: &str) -> std::io::Result<()> {
+        use std::io::Write;
+        let path = marker_dir().join("logs").join("watchdog.log");
+        micontrol_lib::util::log_rotation::rotate_if_needed(
+            &path,
+            micontrol_lib::util::log_rotation::DEFAULT_MAX_BYTES,
+            micontrol_lib::util::log_rotation::DEFAULT_MAX_FILES,
+        );
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let ts = humantime::format_rfc3339_millis(std::time::SystemTime::now()).to_string();
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)?;
+        writeln!(file, "{ts} {msg}")?;
+        file.flush()?;
+        file.sync_data()
+    }
+
+    /// Bounded recent context from the watchdog log, captured before the event
+    /// record is appended. At most 8 KiB are read and only the last 8 lines kept.
+    fn recent_watchdog_log() -> String {
+        use std::io::{Read, Seek, SeekFrom};
+        let path = marker_dir().join("logs").join("watchdog.log");
+        let Ok(mut file) = std::fs::File::open(path) else {
+            return "unavailable: watchdog.log could not be opened".to_string();
+        };
+        let Ok(len) = file.metadata().map(|meta| meta.len()) else {
+            return "unavailable: watchdog.log metadata could not be read".to_string();
+        };
+        let start = len.saturating_sub(8192);
+        if file.seek(SeekFrom::Start(start)).is_err() {
+            return "unavailable: watchdog.log seek failed".to_string();
+        }
+        let mut bytes = Vec::with_capacity((len - start) as usize);
+        if file.read_to_end(&mut bytes).is_err() {
+            return "unavailable: watchdog.log read failed".to_string();
+        }
+        String::from_utf8_lossy(&bytes)
+            .lines()
+            .rev()
+            .take(8)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect::<Vec<_>>()
+            .join("\\n")
+    }
+
+    fn critical_event(
+        pid: Option<u32>,
+        heartbeat: HeartbeatHealth,
+        cause: RestartCause,
+        recent_log: String,
+    ) -> serde_json::Value {
+        let (heartbeat_age_ms, ui_ok) = match heartbeat {
+            HeartbeatHealth::Healthy => (Some(0), Some(1)),
+            HeartbeatHealth::UiNotReady { age_ms } => (Some(age_ms), Some(0)),
+            HeartbeatHealth::Stale { age_ms, ui_ok } => (Some(age_ms), Some(ui_ok)),
+            HeartbeatHealth::ForeignPid { .. } | HeartbeatHealth::Unreadable { .. } => (None, None),
+        };
+        serde_json::json!({
+            "event": "watchdog_kill_event",
+            "pid": pid,
+            "heartbeat_age_ms": heartbeat_age_ms,
+            "ui_ok": ui_ok,
+            "window_tray": { "state": "unknown", "reason": "not observable by watchdog" },
+            "reason": cause.as_str(),
+            "decision_by_watchdog": true,
+            "recent_watchdog_log": recent_log,
+        })
+    }
+
     /// True if the user has explicitly quit the app since it last started.
     ///
     /// The sentinel is written by the app's tray Quit handler and REMOVED by
@@ -2254,13 +2331,13 @@ mod watchdog {
         Healthy,
         /// Fresh, same pid, `ui_ok=0` — main window gone (WebView2 crash) or
         /// the async runtime is starved. Needs the grace period, then restart.
-        UiNotReady,
+        UiNotReady { age_ms: u64 },
         /// Fresh timestamp, but written by another process — typically the
         /// previous instance right after a relaunch, before the new one has
         /// written its first heartbeat.
         ForeignPid { pid: u32 },
         /// Timestamp older than [`HEARTBEAT_STALE_MS`].
-        Stale { age_ms: u64 },
+        Stale { age_ms: u64, ui_ok: u8 },
         /// Missing, empty or malformed.
         Unreadable { why: &'static str },
     }
@@ -2273,9 +2350,9 @@ mod watchdog {
         fn describe(self) -> String {
             match self {
                 Self::Healthy => "healthy".to_string(),
-                Self::UiNotReady => "ui_ok=0".to_string(),
+                Self::UiNotReady { .. } => "ui_ok=0".to_string(),
                 Self::ForeignPid { pid } => format!("heartbeat from other pid {pid}"),
-                Self::Stale { age_ms } => format!("stale {age_ms}ms"),
+                Self::Stale { age_ms, .. } => format!("stale {age_ms}ms"),
                 Self::Unreadable { why } => format!("unreadable ({why})"),
             }
         }
@@ -2305,12 +2382,15 @@ mod watchdog {
         // A future timestamp (clock skew) is treated as age 0.
         let age_ms = now_ms.saturating_sub(hb.ts_ms);
         if age_ms > HEARTBEAT_STALE_MS {
-            return HeartbeatHealth::Stale { age_ms };
+            return HeartbeatHealth::Stale {
+                age_ms,
+                ui_ok: hb.ui_ok,
+            };
         }
         if hb.ui_ok == 1 {
             HeartbeatHealth::Healthy
         } else {
-            HeartbeatHealth::UiNotReady
+            HeartbeatHealth::UiNotReady { age_ms }
         }
     }
 
@@ -2501,7 +2581,7 @@ mod watchdog {
             return start_restart(RestartCause::Starved, state, input.now_ms, signal.fails);
         }
 
-        if input.heartbeat == HeartbeatHealth::UiNotReady {
+        if matches!(input.heartbeat, HeartbeatHealth::UiNotReady { .. }) {
             state.dead_misses = 0;
             state.zombie_confirmations = 0;
             // A freshly relaunched app reports ui_ok=0 until WebView2 creates
@@ -2616,6 +2696,23 @@ mod watchdog {
                 }
             }
             WatchdogAction::Restart { cause } => {
+                let event =
+                    critical_event(input.app_pid, input.heartbeat, cause, recent_watchdog_log());
+                let payload = match serde_json::to_string(&event) {
+                    Ok(payload) => payload,
+                    Err(error) => {
+                        write_log(&format!(
+                            "CRITICAL: could not serialize watchdog kill event; refusing to kill: {error}"
+                        ));
+                        return;
+                    }
+                };
+                if let Err(error) = write_critical_log(&payload) {
+                    write_log(&format!(
+                        "CRITICAL: failed to synchronously persist watchdog kill event; refusing to kill: {error}; event={payload}"
+                    ));
+                    return;
+                }
                 let escalation = match (cause, input.starvation) {
                     (RestartCause::Starved, Some(signal)) => {
                         format!(", crash_recovery fails={}", signal.fails)
@@ -3120,10 +3217,11 @@ mod watchdog {
             assert_eq!(
                 hb(HEARTBEAT_STALE_MS + 1, 1),
                 HeartbeatHealth::Stale {
-                    age_ms: HEARTBEAT_STALE_MS + 1
+                    age_ms: HEARTBEAT_STALE_MS + 1,
+                    ui_ok: 1,
                 }
             );
-            assert_eq!(hb(5_000, 0), HeartbeatHealth::UiNotReady);
+            assert_eq!(hb(5_000, 0), HeartbeatHealth::UiNotReady { age_ms: 5_000 });
             // Clock skew (heartbeat timestamp in the future) is treated as
             // age 0 rather than as stale.
             assert_eq!(
@@ -3162,7 +3260,7 @@ mod watchdog {
         fn fresh_heartbeat_with_ui_ok_zero_is_not_healthy() {
             let health = hb(1_000, 0);
             assert!(!health.is_healthy());
-            assert_eq!(health, HeartbeatHealth::UiNotReady);
+            assert_eq!(health, HeartbeatHealth::UiNotReady { age_ms: 1_000 });
         }
 
         // ── Decision matrix ────────────────────────────────────────────────
@@ -3184,7 +3282,13 @@ mod watchdog {
                 dead_misses: 3,
                 ..WatchdogState::default()
             };
-            let mut quit = input(T0, HeartbeatHealth::Stale { age_ms: 90_000 });
+            let mut quit = input(
+                T0,
+                HeartbeatHealth::Stale {
+                    age_ms: 90_000,
+                    ui_ok: 1,
+                },
+            );
             quit.quit_pending = true;
             assert_eq!(decide(&quit, &mut state), WatchdogAction::Idle);
             assert_eq!(state.gate, GateState::QuitPending);
@@ -3279,9 +3383,64 @@ mod watchdog {
         }
 
         #[test]
+        fn a_completed_restart_enters_startup_grace_before_another_kill() {
+            let mut state = WatchdogState::default();
+            let stale = HeartbeatHealth::Stale {
+                age_ms: 60_000,
+                ui_ok: 1,
+            };
+            assert_eq!(
+                decide(&input(T0, stale), &mut state),
+                WatchdogAction::Wait {
+                    cause: RestartCause::Stale,
+                    detail: WaitDetail::Confirm { count: 1 }
+                }
+            );
+            assert_eq!(
+                decide(&input(T0 + POLL_MS, stale), &mut state),
+                WatchdogAction::Restart {
+                    cause: RestartCause::Stale
+                }
+            );
+            // Replaying the same stale observation after the decision cannot
+            // produce another kill while the relaunch startup grace is active.
+            assert_eq!(
+                decide(&input(T0 + POLL_MS + 1, stale), &mut state),
+                WatchdogAction::Wait {
+                    cause: RestartCause::Stale,
+                    detail: WaitDetail::StartupGrace
+                }
+            );
+            assert_eq!(state.restarts, 1);
+        }
+
+        #[test]
+        fn persisted_kill_event_has_classified_heartbeat_and_log_context() {
+            let event = critical_event(
+                Some(PID),
+                HeartbeatHealth::Stale {
+                    age_ms: 127_000,
+                    ui_ok: 1,
+                },
+                RestartCause::Stale,
+                "recent line".to_string(),
+            );
+            assert_eq!(event["pid"], PID);
+            assert_eq!(event["heartbeat_age_ms"], 127_000);
+            assert_eq!(event["ui_ok"], 1);
+            assert_eq!(event["reason"], "heartbeat stale");
+            assert_eq!(event["decision_by_watchdog"], true);
+            assert_eq!(event["window_tray"]["state"], "unknown");
+            assert_eq!(event["recent_watchdog_log"], "recent line");
+        }
+
+        #[test]
         fn stale_heartbeat_needs_two_confirmations() {
             let mut state = WatchdogState::default();
-            let stale = HeartbeatHealth::Stale { age_ms: 60_000 };
+            let stale = HeartbeatHealth::Stale {
+                age_ms: 60_000,
+                ui_ok: 1,
+            };
             assert_eq!(
                 decide(&input(T0, stale), &mut state),
                 WatchdogAction::Wait {
@@ -3303,7 +3462,10 @@ mod watchdog {
                 last_launch_ms: Some(T0),
                 ..WatchdogState::default()
             };
-            let stale = HeartbeatHealth::Stale { age_ms: 50_000 };
+            let stale = HeartbeatHealth::Stale {
+                age_ms: 50_000,
+                ui_ok: 1,
+            };
             assert_eq!(
                 decide(&input(T0 + 30_000, stale), &mut state),
                 WatchdogAction::Wait {

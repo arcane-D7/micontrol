@@ -142,6 +142,26 @@ pub struct CrashRecoveryStatus {
     pub restart_manager_registered: bool,
 }
 
+/// Read the most recent structured kill decision written by the bridge
+/// watchdog. This is diagnostic-only: it does not initialize WER or mutate
+/// watchdog state.
+pub fn last_watchdog_event() -> Option<serde_json::Value> {
+    let program_data = std::env::var_os("ProgramData")?;
+    let path = std::path::PathBuf::from(program_data)
+        .join("MiControl")
+        .join("logs")
+        .join("watchdog.log");
+    let contents = std::fs::read_to_string(path).ok()?;
+    contents.lines().rev().find_map(|line| {
+        let marker = "\"event\":\"watchdog_kill_event\"";
+        let start = line.find('{')?;
+        let payload = &line[start..];
+        payload
+            .contains(marker)
+            .then(|| serde_json::from_str(payload).ok())?
+    })
+}
+
 /// Initialize crash recovery for the current session.
 ///
 /// This should be called early during app startup. It:
