@@ -116,6 +116,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::hw::errors::HardwareResult;
     use std::cell::RefCell;
 
     const UDF_ERR: &str = "WebView2 error: WindowsError(Error { code: HRESULT(0x800700AA), \
@@ -141,7 +142,7 @@ mod tests {
         let calls = RefCell::new(0u32);
         let delays: RefCell<Vec<u64>> = RefCell::new(Vec::new());
 
-        let result: Result<&str, String> = retry_webview_create(
+        let result: HardwareResult<&str> = retry_webview_create(
             "main",
             &WEBVIEW_RETRY_DELAYS_MS,
             || {
@@ -163,13 +164,13 @@ mod tests {
         let calls = RefCell::new(0u32);
         let delays: RefCell<Vec<u64>> = RefCell::new(Vec::new());
 
-        let result: Result<&str, String> = retry_webview_create(
+        let result: HardwareResult<&str> = retry_webview_create(
             "tray",
             &WEBVIEW_RETRY_DELAYS_MS,
             || {
                 *calls.borrow_mut() += 1;
                 if *calls.borrow() < 3 {
-                    Err(UDF_ERR.to_string())
+                    Err(UDF_ERR.into())
                 } else {
                     Ok("tray-window")
                 }
@@ -187,12 +188,12 @@ mod tests {
         let calls = RefCell::new(0u32);
         let delays: RefCell<Vec<u64>> = RefCell::new(Vec::new());
 
-        let result: Result<&str, String> = retry_webview_create(
+        let result: HardwareResult<&str> = retry_webview_create(
             "main",
             &WEBVIEW_RETRY_DELAYS_MS,
             || {
                 *calls.borrow_mut() += 1;
-                Err(UDF_ERR.to_string())
+                Err(UDF_ERR.into())
             },
             |d| delays.borrow_mut().push(d.as_millis() as u64),
         );
@@ -210,12 +211,12 @@ mod tests {
         let calls = RefCell::new(0u32);
         let delays: RefCell<Vec<u64>> = RefCell::new(Vec::new());
 
-        let result: Result<&str, String> = retry_webview_create(
+        let result: HardwareResult<&str> = retry_webview_create(
             "main",
             &WEBVIEW_RETRY_DELAYS_MS,
             || {
                 *calls.borrow_mut() += 1;
-                Err(OTHER_ERR.to_string())
+                Err(OTHER_ERR.into())
             },
             |d| delays.borrow_mut().push(d.as_millis() as u64),
         );
@@ -228,12 +229,12 @@ mod tests {
     #[test]
     fn empty_delay_slice_means_single_attempt() {
         let calls = RefCell::new(0u32);
-        let result: Result<&str, String> = retry_webview_create(
+        let result: HardwareResult<&str> = retry_webview_create(
             "main",
             &[],
             || {
                 *calls.borrow_mut() += 1;
-                Err(UDF_ERR.to_string())
+                Err(UDF_ERR.into())
             },
             |_| panic!("no delay should be requested"),
         );
