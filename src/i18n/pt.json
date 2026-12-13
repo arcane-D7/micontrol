@@ -1674,7 +1674,21 @@
     "invalidAddress": "Formato de endereço inválido: deve ser um número hex",
     "addressOutOfRange": "Endereço fora do intervalo seguro da RAM EC (0x{min}–0x{max})",
     "writeWarning": "AVISO: Escrever na RAM EC pode danificar o dispositivo. Tem a certeza de que pretende continuar?",
-    "writeSuccess": "Escrita bem-sucedida"
+    "writeSuccess": "Escrita bem-sucedida",
+    "ecLogShow": "Mostrar diagnóstico do registo EC",
+    "ecLogHide": "Ocultar diagnóstico do registo EC",
+    "ecLogStatus": "Estado",
+    "ecLogSource": "Origem",
+    "ecLogTimestamp": "Data e hora",
+    "ecLogReason": "Motivo",
+    "ecLogLoading": "A carregar",
+    "ecLogUnknown": "Desconhecido",
+    "ecLog": {
+      "unavailable": "Indisponível",
+      "available": "Disponível",
+      "stale": "Desactualizado",
+      "loading": "A carregar"
+    }
   },
   "security": {
     "title": "Centro de Segurança",

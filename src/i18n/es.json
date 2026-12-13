@@ -1674,7 +1674,21 @@
     "invalidAddress": "Formato de dirección inválido: debe ser un número hex",
     "addressOutOfRange": "Dirección fuera del rango seguro de RAM EC (0x{min}–0x{max})",
     "writeWarning": "ADVERTENCIA: Escribir en la RAM EC puede dañar el dispositivo. ¿Está seguro de que desea continuar?",
-    "writeSuccess": "Escritura exitosa"
+    "writeSuccess": "Escritura exitosa",
+    "ecLogShow": "Mostrar diagnóstico del registro EC",
+    "ecLogHide": "Ocultar diagnóstico del registro EC",
+    "ecLogStatus": "Estado",
+    "ecLogSource": "Origen",
+    "ecLogTimestamp": "Fecha y hora",
+    "ecLogReason": "Motivo",
+    "ecLogLoading": "Cargando",
+    "ecLogUnknown": "Desconocido",
+    "ecLog": {
+      "unavailable": "No disponible",
+      "available": "Disponible",
+      "stale": "Obsoleto",
+      "loading": "Cargando"
+    }
   },
   "security": {
     "title": "Centro de Seguridad",

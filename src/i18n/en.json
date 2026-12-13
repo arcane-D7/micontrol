@@ -1674,7 +1674,21 @@
     "invalidAddress": "Invalid address format: must be a hex number",
     "addressOutOfRange": "Address out of safe EC RAM range (0x{min}–0x{max})",
     "writeWarning": "WARNING: Writing to EC RAM can brick your device. Are you sure you want to proceed?",
-    "writeSuccess": "Write successful"
+    "writeSuccess": "Write successful",
+    "ecLogShow": "Show EC Log diagnostics",
+    "ecLogHide": "Hide EC Log diagnostics",
+    "ecLogStatus": "Status",
+    "ecLogSource": "Source",
+    "ecLogTimestamp": "Timestamp",
+    "ecLogReason": "Reason",
+    "ecLogLoading": "Loading",
+    "ecLogUnknown": "Unknown",
+    "ecLog": {
+      "unavailable": "Unavailable",
+      "available": "Available",
+      "stale": "Stale",
+      "loading": "Loading"
+    }
   },
   "security": {
     "title": "Security Center",

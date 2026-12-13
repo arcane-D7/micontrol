@@ -35,8 +35,8 @@ use commands::face::{
 use commands::hardware::{
     ensure_bridge_service, ensure_iot_service, get_audio_devices, get_audio_volume,
     get_battery_care, get_cast_devices, get_cast_state, get_charge_hold_state,
-    get_charge_limit_state, get_charging_threshold, get_ecram_map, get_function_key,
-    get_iot_device_info, get_iot_region_hex, get_iot_wifi_list, get_perf_debug,
+    get_charge_limit_state, get_charging_threshold, get_ec_log_diagnostics, get_ecram_map,
+    get_function_key, get_iot_device_info, get_iot_region_hex, get_iot_wifi_list, get_perf_debug,
     get_performance_mode, get_primary_thermal_zone, get_scenario_rules, get_thermal_zones,
     hq_change_boot_option, hq_enable_pxe_boot, hq_load_default, hq_s5_rtc_wake_enable,
     hq_set_performance_mode, hq_set_shipping_country_code, hq_set_wifi_country_code,
@@ -511,6 +511,7 @@ pub fn run() {
             get_scenario_rules,
             set_scenario_rules,
             get_ecram_map,
+            get_ec_log_diagnostics,
             get_iot_region_hex,
             write_iot_hex,
             read_ecram_raw,

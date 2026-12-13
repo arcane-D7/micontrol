@@ -281,6 +281,12 @@ pub async fn get_ecram_map() -> Result<crate::hw::ecram::EramMap, ErrorResponse>
         .map_err(ErrorResponse::from)
 }
 
+/// The current driver exposes fixed ECRAM ranges only; EC Log paging is not supported.
+#[tauri::command]
+pub async fn get_ec_log_diagnostics() -> crate::hw::ec_log::EcLogDiagnostics {
+    crate::hw::ec_log::unavailable_diagnostics()
+}
+
 /// Read a named IoT region via direct IoTDriver IOCTL and return it as hex.
 ///
 /// Supported values: `ERAM`, `SMA2`, `IOT_STATUS`, `IOT_SENSORS`.

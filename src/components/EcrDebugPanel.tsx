@@ -24,14 +24,40 @@ function isValidHexData(hex: string): boolean {
   return cleaned.length > 0 && HEX_RE.test(cleaned);
 }
 
+interface EcLogDiagnostics {
+  status: 'unavailable' | 'available' | 'stale';
+  source: string;
+  timestamp: number | null;
+  reason: string | null;
+}
+
 export default function EcrDebugPanel() {
   const [hexData, setHexData] = useState('');
   const [address, setAddress] = useState('');
   const [count, setCount] = useState('32');
   const [result, setResult] = useState('');
   const [loading, setLoading] = useState(false);
+  const [ecLogOpen, setEcLogOpen] = useState(false);
+  const [ecLog, setEcLog] = useState<EcLogDiagnostics | null>(null);
   const { addToast } = useToast();
   const { t } = useI18n();
+
+  const handleToggleEcLog = async () => {
+    const nextOpen = !ecLogOpen;
+    setEcLogOpen(nextOpen);
+    if (nextOpen && !ecLog) {
+      try {
+        setEcLog(await invoke<EcLogDiagnostics>('get_ec_log_diagnostics'));
+      } catch (e) {
+        setEcLog({
+          status: 'unavailable',
+          source: 'MiControl EC Log diagnostics',
+          timestamp: null,
+          reason: String(e),
+        });
+      }
+    }
+  };
 
   const handleRead = async () => {
     setLoading(true);
@@ -81,7 +107,7 @@ export default function EcrDebugPanel() {
       return;
     }
 
-    // Confirmation dialog — writing to EC RAM can brick the device
+    // Confirmation dialog: writing to EC RAM can brick the device
     const confirmed = window.confirm(t('ecrDebug.writeWarning'));
     if (!confirmed) return;
 
@@ -125,6 +151,37 @@ export default function EcrDebugPanel() {
         <Icon name="wrench" size={16} /> {t('ecrDebug.title')}
       </h2>
       <p className="page-subtitle">{t('ecrDebug.subtitle')}</p>
+
+      <section
+        style={{ marginTop: 12, borderTop: 'var(--hair) solid var(--hairline)', paddingTop: 8 }}
+      >
+        <button
+          className="btn btn-secondary"
+          type="button"
+          aria-expanded={ecLogOpen}
+          onClick={() => void handleToggleEcLog()}
+        >
+          {ecLogOpen ? t('ecrDebug.ecLogHide') : t('ecrDebug.ecLogShow')}
+        </button>
+        {ecLogOpen && (
+          <div style={{ marginTop: 8, fontSize: 12 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '4px 12px' }}>
+              <strong>{t('ecrDebug.ecLogStatus')}</strong>
+              <span>{t(`ecrDebug.ecLog.${ecLog?.status ?? 'loading'}`)}</span>
+              <strong>{t('ecrDebug.ecLogSource')}</strong>
+              <span>{ecLog?.source ?? t('ecrDebug.ecLogLoading')}</span>
+              <strong>{t('ecrDebug.ecLogTimestamp')}</strong>
+              <span>{ecLog?.timestamp ?? t('ecrDebug.ecLogUnknown')}</span>
+              {ecLog?.reason && (
+                <>
+                  <strong>{t('ecrDebug.ecLogReason')}</strong>
+                  <span>{ecLog.reason}</span>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+      </section>
 
       {/* Read */}
       <div style={{ marginTop: 12 }}>
