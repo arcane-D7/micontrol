@@ -358,6 +358,7 @@ export async function invoke<T>(command: string, args?: InvokeArgs): Promise<T> 
         commit: 'unknown',
         build_time: 'unknown',
         profile: 'mock',
+        hash: 'unknown',
       } as T;
 
     // ── System info ────────────────────────────────────────────────────────

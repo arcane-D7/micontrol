@@ -84,7 +84,9 @@ use commands::system::{
     unload_icc_profile, update_defender_signatures,
 };
 use state::AppState;
+use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::OnceLock;
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
@@ -103,33 +105,71 @@ static TRAY_SHOWN_AT_MS: AtomicU64 = AtomicU64::new(0);
 
 #[derive(serde::Serialize)]
 struct BuildMetadata {
-    version: &'static str,
-    commit: &'static str,
-    build_time: &'static str,
-    profile: &'static str,
+    version: String,
+    commit: String,
+    build_time: String,
+    profile: String,
+    hash: String,
 }
 
-fn nonempty_build_value(value: &'static str) -> &'static str {
+static BUILD_HASH: OnceLock<String> = OnceLock::new();
+
+fn nonempty_build_value(value: &'static str) -> String {
     if value.trim().is_empty() {
-        "unknown"
+        "unknown".to_string()
     } else {
-        value
+        value.to_string()
     }
+}
+
+fn hash_executable_at(path: &Path) -> String {
+    use sha2::Digest;
+    use std::io::Read;
+
+    let Ok(mut file) = std::fs::File::open(path) else {
+        return "unknown".to_string();
+    };
+    let mut hasher = sha2::Sha256::new();
+    let mut buffer = [0; 64 * 1024];
+    loop {
+        match file.read(&mut buffer) {
+            Ok(0) => return hex::encode(hasher.finalize()),
+            Ok(bytes_read) => hasher.update(&buffer[..bytes_read]),
+            Err(_) => return "unknown".to_string(),
+        }
+    }
+}
+
+fn running_executable_hash() -> String {
+    BUILD_HASH
+        .get_or_init(|| {
+            std::env::current_exe()
+                .map(|path| hash_executable_at(&path))
+                .unwrap_or_else(|_| "unknown".to_string())
+        })
+        .clone()
 }
 
 #[tauri::command]
 fn get_build_metadata() -> BuildMetadata {
     BuildMetadata {
-        version: env!("CARGO_PKG_VERSION"),
+        version: env!("CARGO_PKG_VERSION").to_string(),
         commit: nonempty_build_value(env!("MICONTROL_GIT_COMMIT")),
         build_time: nonempty_build_value(env!("MICONTROL_BUILD_TIME")),
         profile: nonempty_build_value(env!("MICONTROL_BUILD_PROFILE")),
+        hash: running_executable_hash(),
     }
 }
 
 #[cfg(test)]
 mod build_metadata_tests {
-    use super::nonempty_build_value;
+    use super::{hash_executable_at, nonempty_build_value};
+
+    #[test]
+    fn executable_hash_falls_back_to_unknown_when_file_cannot_be_read() {
+        let missing = std::path::Path::new("missing-running-artifact.exe");
+        assert_eq!(hash_executable_at(missing), "unknown");
+    }
 
     #[test]
     fn empty_build_values_fall_back_to_unknown() {

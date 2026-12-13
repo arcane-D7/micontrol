@@ -858,6 +858,7 @@
     "version": "Version",
     "commit": "Commit",
     "buildTime": "Heure de compilation",
+    "buildHash": "SHA-256 de l’artefact",
     "unknown": "Inconnu",
     "description": "Gestionnaire de matériel indépendant pour portables Xiaomi. Sans dépendance à XiaomiPCManager.",
     "author": "Contributeurs de MiControl",

@@ -858,6 +858,7 @@
     "version": "Versión",
     "commit": "Commit",
     "buildTime": "Hora de compilación",
+    "buildHash": "SHA-256 del artefacto",
     "unknown": "Desconocido",
     "description": "Gestor de hardware independiente para portátiles Xiaomi. Sin dependencia de XiaomiPCManager.",
     "author": "Colaboradores de MiControl",

@@ -858,6 +858,7 @@
     "version": "Version",
     "commit": "Commit",
     "buildTime": "Build time",
+    "buildHash": "Artifact SHA-256",
     "unknown": "Unknown",
     "description": "Standalone hardware manager for Xiaomi laptops. No dependency on XiaomiPCManager.",
     "author": "MiControl Contributors",
