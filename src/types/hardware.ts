@@ -292,7 +292,9 @@ export interface BiosHardwareInfo {
   version: HardwareObservation<string>;
   release_date: HardwareObservation<string>;
   cpuid: HardwareObservation<string>;
+  cpuid_signature: HardwareObservation<string>;
   microcode_revision: HardwareObservation<string>;
+  microcode_revision_raw: HardwareObservation<string>;
 }
 
 export interface EcLogDiagnostics {

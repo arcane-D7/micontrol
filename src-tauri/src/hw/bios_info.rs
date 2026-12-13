@@ -13,7 +13,9 @@ pub struct BiosInfo {
     pub version: BiosObserved<String>,
     pub release_date: BiosObserved<String>,
     pub cpuid: BiosObserved<String>,
+    pub cpuid_signature: BiosObserved<String>,
     pub microcode_revision: BiosObserved<String>,
+    pub microcode_revision_raw: BiosObserved<String>,
 }
 
 #[derive(Deserialize)]
@@ -25,6 +27,53 @@ struct RawSnapshot {
     microcode_revision: Option<String>,
 }
 
+fn decode_microcode_revision(raw: &str) -> Option<String> {
+    let raw = raw.trim();
+    if raw.len() != 8 || !raw.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
+    let value = u32::from_str_radix(raw, 16).ok()?;
+    // Registry snapshots may already be rendered as a numeric DWORD (for example 0000002C).
+    let revision = if value & 0xFFFF_0000 == 0 {
+        value
+    } else {
+        u32::from_le_bytes(value.to_be_bytes())
+    };
+    let formatted = if revision >= 0x100 {
+        format!("0x{revision:04X}")
+    } else {
+        format!("0x{revision:X}")
+    };
+    Some(formatted)
+}
+
+fn decode_cpuid_signature(processor_id: &str) -> Option<String> {
+    let processor_id = processor_id.trim();
+    if !matches!(processor_id.len(), 8 | 16)
+        || !processor_id.bytes().all(|byte| byte.is_ascii_hexdigit())
+    {
+        return None;
+    }
+    let signature = processor_id.get(processor_id.len() - 8..)?;
+    let signature = u32::from_str_radix(signature, 16).ok()?;
+    let base_family = (signature >> 8) & 0xF;
+    let base_model = (signature >> 4) & 0xF;
+    let stepping = signature & 0xF;
+    let family = if base_family == 0xF {
+        base_family + ((signature >> 20) & 0xFF)
+    } else {
+        base_family
+    };
+    let model = if matches!(base_family, 0x6 | 0xF) {
+        base_model | (((signature >> 16) & 0xF) << 4)
+    } else {
+        base_model
+    };
+    Some(format!(
+        "Family {family}, Model {model:X}, Stepping {stepping}"
+    ))
+}
+
 pub fn parse_snapshot(json: &str) -> Result<BiosInfo, serde_json::Error> {
     let raw: RawSnapshot = serde_json::from_str(json)?;
     let field = |value: Option<String>, source: &str| BiosObserved {
@@ -33,14 +82,28 @@ pub fn parse_snapshot(json: &str) -> Result<BiosInfo, serde_json::Error> {
         source: source.to_owned(),
         timestamp: Some(raw.captured_at.clone()),
     };
+    let microcode_raw = field(
+        raw.microcode_revision,
+        "Registry Update Revision, little-endian bytes",
+    );
+    let cpuid_signature = field(
+        raw.cpuid.as_deref().and_then(decode_cpuid_signature),
+        "WMI Win32_Processor.ProcessorId (CPUID signature)",
+    );
+    let microcode_revision = field(
+        microcode_raw
+            .value
+            .as_deref()
+            .and_then(decode_microcode_revision),
+        "Active CPU microcode from registry Update Revision (MSR 0x8B)",
+    );
     Ok(BiosInfo {
         version: field(raw.version, "WMI Win32_BIOS.SMBIOSBIOSVersion"),
         release_date: field(raw.release_date, "WMI Win32_BIOS.ReleaseDate"),
         cpuid: field(raw.cpuid, "WMI Win32_Processor.ProcessorId"),
-        microcode_revision: field(
-            raw.microcode_revision,
-            "Registry HKLM\\HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0\\Update Revision",
-        ),
+        cpuid_signature,
+        microcode_revision,
+        microcode_revision_raw: microcode_raw,
     })
 }
 
@@ -55,8 +118,8 @@ try { $cpu = Get-CimInstance -ClassName Win32_Processor -ErrorAction Stop | Sele
 try {
   $item = Get-ItemProperty -LiteralPath 'HKLM:\HARDWARE\DESCRIPTION\System\CentralProcessor\0' -Name 'Update Revision' -ErrorAction Stop
   $value = $item.'Update Revision'
-  if ($value -is [byte[]]) { $microcode = [BitConverter]::ToString($value).Replace('-', '') }
-  elseif ($null -ne $value) { $microcode = ('{0:X8}' -f [uint32]$value) }
+  if ($value -is [byte[]] -and $value.Length -eq 4) { $microcode = [BitConverter]::ToString($value).Replace('-', '') }
+  elseif ($null -ne $value) { $microcode = [BitConverter]::ToString([BitConverter]::GetBytes([uint32]$value)).Replace('-', '') }
 } catch { }
 @{ captured_at=$now; version=$(if ($bios) { [string]$bios.SMBIOSBIOSVersion } else { $null }); release_date=$(if ($bios) { [string]$bios.ReleaseDate } else { $null }); cpuid=$(if ($cpu) { [string]$cpu.ProcessorId } else { $null }); microcode_revision=$microcode } | ConvertTo-Json -Compress
 "#;
@@ -86,9 +149,11 @@ fn unknown_snapshot() -> BiosInfo {
         version: missing("WMI Win32_BIOS.SMBIOSBIOSVersion"),
         release_date: missing("WMI Win32_BIOS.ReleaseDate"),
         cpuid: missing("WMI Win32_Processor.ProcessorId"),
+        cpuid_signature: missing("WMI Win32_Processor.ProcessorId (CPUID signature)"),
         microcode_revision: missing(
-            "Registry HKLM\\HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0\\Update Revision",
+            "Active CPU microcode from registry Update Revision (MSR 0x8B)",
         ),
+        microcode_revision_raw: missing("Registry Update Revision, little-endian bytes"),
     }
 }
 
@@ -122,12 +187,42 @@ mod tests {
     fn parses_bios_cpuid_and_microcode_fixture_with_sources() {
         let parsed = parse_snapshot(FIXTURE).expect("fixture should parse");
         assert_eq!(parsed.version.value.as_deref(), Some("XMAKB5R0P0J"));
-        assert_eq!(parsed.cpuid.value.as_deref(), Some("000A0671"));
-        assert_eq!(parsed.microcode_revision.value.as_deref(), Some("0000002C"));
+        assert_eq!(
+            parsed.cpuid_signature.value.as_deref(),
+            Some("Family 6, Model A7, Stepping 1")
+        );
+        assert_eq!(
+            decode_cpuid_signature("BFEBFBFF000906EA").as_deref(),
+            Some("Family 6, Model 9E, Stepping 10")
+        );
+        assert_eq!(parsed.microcode_revision.value.as_deref(), Some("0x2C"));
+        assert_eq!(
+            parsed.microcode_revision_raw.value.as_deref(),
+            Some("0000002C")
+        );
         assert_eq!(
             parsed.microcode_revision.source,
-            "Registry HKLM\\HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0\\Update Revision"
+            "Active CPU microcode from registry Update Revision (MSR 0x8B)"
         );
+    }
+
+    #[test]
+    fn decodes_little_endian_microcode_and_keeps_missing_values_unknown() {
+        assert_eq!(
+            decode_microcode_revision("19010000").as_deref(),
+            Some("0x0119")
+        );
+        assert_eq!(
+            decode_microcode_revision("0000002C").as_deref(),
+            Some("0x2C")
+        );
+        assert_eq!(decode_microcode_revision("").as_deref(), None);
+        assert_eq!(decode_microcode_revision("xyz").as_deref(), None);
+
+        let parsed = parse_snapshot(r#"{"captured_at":"now","version":null,"release_date":null,"cpuid":null,"microcode_revision":""}"#).unwrap();
+        assert_eq!(parsed.microcode_revision.value, None);
+        assert_eq!(parsed.microcode_revision_raw.value, None);
+        assert_eq!(parsed.cpuid_signature.value, None);
     }
 
     #[test]
