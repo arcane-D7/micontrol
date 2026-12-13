@@ -736,6 +736,68 @@ body {
 }
 
 /* ── Grid ────────────────────────────────────────────────────────────────── */
+.system-health-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 16px 0;
+}
+.system-health-card {
+  min-width: 0;
+  margin: 0;
+}
+.system-health-card .mc-card__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 0.9rem;
+  color: var(--text);
+  margin-bottom: 4px;
+}
+.system-health-card .page-subtitle {
+  margin-bottom: 12px;
+}
+.system-health-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: var(--hair, 1px) solid var(--hairline, var(--border));
+}
+.system-health-row:last-child {
+  border-bottom: 0;
+}
+.system-health-label {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+.system-health-value {
+  color: var(--text);
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
+}
+.system-health-meta {
+  color: var(--text-muted);
+  font-size: 0.66rem;
+  overflow-wrap: anywhere;
+}
+.system-health-status {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 0.68rem;
+}
+.system-health-status-stale {
+  color: var(--warning);
+}
+@media (max-width: 760px) {
+  .system-health-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .grid-2 {
   display: grid;
   grid-template-columns: 1fr 1fr;

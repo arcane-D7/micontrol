@@ -7,6 +7,8 @@ import type {
   AiBrightnessConfig,
   BatteryInfo,
   BiosInfo,
+  BiosHardwareInfo,
+  MeHealth,
   HardwareCapabilities,
   HardwareProfile,
   OverviewSnapshot,
@@ -358,6 +360,33 @@ export async function invoke<T>(command: string, args?: InvokeArgs): Promise<T> 
         gpu_usage: Math.round(drift(12, 10) * 10) / 10,
         ram_used_gb: Math.round(drift(8.3, 0.8) * 10) / 10,
       } as T;
+
+    case 'get_me_health': {
+      const timestamp = new Date().toISOString();
+      const unknown = (source: string) => ({ value: null, source, timestamp, stale: false });
+      return {
+        fw_version: unknown('WMI root\\Intel_ME\\ME_System.FWVersion'),
+        health_state: unknown('WMI root\\Intel_ME\\ME_System.HealthState'),
+        manageability_mode: unknown('WMI root\\Intel_ME\\ME_System.ManageabilityMode'),
+        user_segment_type: unknown('WMI root\\Intel_ME\\ME_System.UserSegmentType'),
+        events: unknown('Windows Event Log: Intel ME and Microsoft-Windows-WHEA-Logger'),
+        services: ['MEIx64', 'issei', 'IshHeci', 'intcpmt', 'ipf_cpu'].map((name) => ({
+          name,
+          state: unknown(`SCM service ${name}`),
+        })),
+      } as MeHealth as T;
+    }
+
+    case 'get_bios_info': {
+      const timestamp = new Date().toISOString();
+      const unknown = (source: string) => ({ value: null, source, timestamp, stale: false });
+      return {
+        version: unknown('WMI Win32_BIOS.SMBIOSBIOSVersion'),
+        release_date: unknown('WMI Win32_BIOS.ReleaseDate'),
+        cpuid: unknown('WMI Win32_Processor.ProcessorId'),
+        microcode_revision: unknown('Registry HKLM\\HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0\\Update Revision'),
+      } as BiosHardwareInfo as T;
+    }
 
     case 'read_error_log':
       return '' as T;

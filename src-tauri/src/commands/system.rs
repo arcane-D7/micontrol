@@ -767,6 +767,22 @@ pub async fn get_drivers_detail() -> Result<Vec<crate::hw::update::DriverDetail>
         .map_err(ErrorResponse::from)
 }
 
+/// Read Intel ME telemetry without elevation or HECI access.
+#[tauri::command]
+pub async fn get_me_health() -> Result<crate::hw::me_health::MeHealth, ErrorResponse> {
+    run_blocking(|| Ok(crate::hw::me_health::read()))
+        .await
+        .map_err(ErrorResponse::from)
+}
+
+/// Read BIOS, processor identifier, and active microcode registry metadata.
+#[tauri::command]
+pub async fn get_bios_info() -> Result<crate::hw::bios_info::BiosInfo, ErrorResponse> {
+    run_blocking(|| Ok(crate::hw::bios_info::read()))
+        .await
+        .map_err(ErrorResponse::from)
+}
+
 // ── Security Scan ────────────────────────────────────────────────────────────
 
 /// Run a quick security scan via Windows Defender.

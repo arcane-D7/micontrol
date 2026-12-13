@@ -259,6 +259,42 @@ export interface BiosInfo {
   serial_number: string;
 }
 
+export interface HardwareObservation<T> {
+  value: T | null;
+  source: string;
+  timestamp: string | null;
+  stale: boolean;
+}
+
+export interface MeHealthEvent {
+  provider: string;
+  id: number;
+  level: string;
+  timestamp: string;
+  message: string;
+}
+
+export interface MeServiceState {
+  name: string;
+  state: HardwareObservation<string>;
+}
+
+export interface MeHealth {
+  fw_version: HardwareObservation<string>;
+  health_state: HardwareObservation<string>;
+  manageability_mode: HardwareObservation<string>;
+  user_segment_type: HardwareObservation<string>;
+  events: HardwareObservation<MeHealthEvent[]>;
+  services: MeServiceState[];
+}
+
+export interface BiosHardwareInfo {
+  version: HardwareObservation<string>;
+  release_date: HardwareObservation<string>;
+  cpuid: HardwareObservation<string>;
+  microcode_revision: HardwareObservation<string>;
+}
+
 export interface XiaomiDriverInfo {
   published_name: string;
   original_name: string;
