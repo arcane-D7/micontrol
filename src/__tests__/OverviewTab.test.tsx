@@ -172,7 +172,7 @@ describe('OverviewTab', () => {
     const tops = await screen.findByText('TOPS');
     const row = tops.closest('.mc-stat');
     expect(row).not.toBeNull();
-    expect(row).toHaveTextContent('—');
+    expect(row).toHaveTextContent('N/A');
     expect(row).toHaveTextContent('not exposed by Windows');
   });
 

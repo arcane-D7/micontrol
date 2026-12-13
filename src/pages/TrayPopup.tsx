@@ -465,10 +465,10 @@ export default function TrayPopup({ hardware }: Props) {
                     }}
                   >
                     <span>
-                      {fan.speed_rpm != null ? `${fan.speed_rpm.toLocaleString()} RPM` : '— RPM'}
+                      {fan.speed_rpm != null ? `${fan.speed_rpm.toLocaleString()} RPM` : 'RPM'}
                     </span>
                     <span>
-                      {fan.gpu_temp_celsius != null ? `${fan.gpu_temp_celsius}°C GPU` : '— GPU'}
+                      {fan.gpu_temp_celsius != null ? `${fan.gpu_temp_celsius}°C GPU` : 'GPU'}
                     </span>
                   </div>
                 )}

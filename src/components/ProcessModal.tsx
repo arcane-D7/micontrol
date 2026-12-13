@@ -91,7 +91,7 @@ export default function ProcessModal({ open, onClose, resource, getProcessList }
           }}
         >
           <div style={{ fontWeight: 600, fontSize: 15 }}>
-            {t('process.title')} — {RESOURCE_LABELS[resource]}
+            {t('process.title')} N/A {RESOURCE_LABELS[resource]}
           </div>
           <button
             onClick={onClose}
@@ -195,7 +195,7 @@ export default function ProcessModal({ open, onClose, resource, getProcessList }
                       fontVariantNumeric: 'tabular-nums',
                     }}
                   >
-                    {p.cpu_percent > 0 ? `${p.cpu_percent.toFixed(1)}%` : '—'}
+                    {p.cpu_percent > 0 ? `${p.cpu_percent.toFixed(1)}%` : 'N/A'}
                   </td>
                   <td
                     style={{

@@ -358,7 +358,7 @@ export default function SecurityTab() {
               {threats.map((threat, i) => (
                 <tr key={i}>
                   <td>{threat.threat_name}</td>
-                  <td>{threat.category_name || threat.category_id?.toString() || '—'}</td>
+                  <td>{threat.category_name || threat.category_id?.toString() || 'N/A'}</td>
                   <td>
                     <span
                       className={`badge badge-${(threat.severity_name || 'low').toLowerCase()}`}
@@ -368,9 +368,9 @@ export default function SecurityTab() {
                   </td>
                   <td>
                     {threat.action_name ||
-                      (threat.action_success ? <Icon name="check" size={16} /> : '—')}
+                      (threat.action_success ? <Icon name="check" size={16} /> : 'N/A')}
                   </td>
-                  <td>{threat.initial_detection_time || threat.remediation_time || '—'}</td>
+                  <td>{threat.initial_detection_time || threat.remediation_time || 'N/A'}</td>
                 </tr>
               ))}
             </tbody>

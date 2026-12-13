@@ -65,6 +65,12 @@ const STEPS = [
   { id: 'build', name: 'Frontend build', cmd: 'pnpm', args: ['run', 'build'] },
   { id: 'i18n', name: 'i18n completeness check', cmd: 'node', args: ['scripts/check-i18n.mjs'] },
   {
+    id: 'no-em-dash',
+    name: 'No long dash in i18n or TypeScript text',
+    cmd: 'node',
+    args: ['scripts/check-no-em-dash.mjs'],
+  },
+  {
     id: 'handle-leaks',
     name: 'Kernel-handle leak gate (S67)',
     cmd: 'node',

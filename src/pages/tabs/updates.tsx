@@ -33,7 +33,7 @@ interface Props {
 /// human-readable date string (YYYY-MM-DD). Returns the original string
 /// if parsing fails.
 function formatDriverDate(raw: string): string {
-  if (!raw || raw.length < 8) return raw || '—';
+  if (!raw || raw.length < 8) return raw || 'N/A';
   // WMI CIM datetime format: YYYYMMDDHHMMSS.mmmmmm+UUU
   const match = raw.match(/^(\d{4})(\d{2})(\d{2})/);
   if (match) {
@@ -173,11 +173,11 @@ function UpdatesTab({
                 {drivers.map((d, i) => (
                   <tr key={i} style={{ borderBottom: '1px solid var(--border)' }}>
                     <td style={{ padding: '8px 4px' }}>
-                      {d.device_name || <span className="text-muted">—</span>}
+                      {d.device_name || <span className="text-muted">N/A</span>}
                     </td>
-                    <td style={{ padding: '8px 4px' }}>{d.driver_version || '—'}</td>
+                    <td style={{ padding: '8px 4px' }}>{d.driver_version || 'N/A'}</td>
                     <td style={{ padding: '8px 4px' }}>{formatDriverDate(d.driver_date)}</td>
-                    <td style={{ padding: '8px 4px' }}>{d.manufacturer || '—'}</td>
+                    <td style={{ padding: '8px 4px' }}>{d.manufacturer || 'N/A'}</td>
                     <td style={{ padding: '8px 4px' }}>
                       <span className={d.status === 'OK' ? 'status-ok' : 'status-warn'}>
                         {d.status || 'Unknown'}

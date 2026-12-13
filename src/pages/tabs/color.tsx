@@ -101,13 +101,13 @@ function fileNameOf(path: string | null | undefined): string {
 }
 
 function formatBytes(bytes: number | null | undefined): string {
-  if (bytes == null) return '—';
+  if (bytes == null) return 'N/A';
   if (bytes < 1024) return `${bytes} B`;
   return `${(bytes / 1024).toFixed(1)} kB`;
 }
 
 function shortHash(hash: string | null | undefined): string {
-  if (!hash) return '—';
+  if (!hash) return 'N/A';
   return `${hash.slice(0, 16)}…`;
 }
 
@@ -345,7 +345,7 @@ export default function ColorTab() {
           {wizardBlock
             ? wizardBlockReason(wizardBlock)
             : status?.wizard_target
-              ? `${t('color.launchWizardDesc')} — ${t('color.wizardTargets', {
+              ? `${t('color.launchWizardDesc')} N/A ${t('color.wizardTargets', {
                   device: status.wizard_target,
                 })}`
               : t('color.launchWizardDesc')}
@@ -402,7 +402,7 @@ export default function ColorTab() {
             <div className="color-stats">
               <StatRow
                 label={t('color.detectedPanel')}
-                value={panel ? panel.panel_id : '—'}
+                value={panel ? panel.panel_id : 'N/A'}
                 mono
                 dim={!panel}
                 hint={panel && panel.name !== panel.panel_id ? panel.name : undefined}
@@ -476,7 +476,7 @@ export default function ColorTab() {
                         {entry.kind === 'download' ? t('color.downloadable') : t('color.builtIn')}
                       </Badge>
                       <InfoHint
-                        label={`${entry.description} — ${t('color.licenseNote')}: ${entry.license_note}`}
+                        label={`${entry.description} N/A ${t('color.licenseNote')}: ${entry.license_note}`}
                       />
                     </div>
 

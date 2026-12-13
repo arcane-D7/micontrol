@@ -264,7 +264,7 @@ function nextAnalysisIn(dailyAnalyses: number): string {
     const sched = JSON.parse(
       localStorage.getItem('micontrol_analysis_schedule_v1') ?? '{"recent":[]}',
     ) as { recent: string[] };
-    if (!sched.recent.length) return '—';
+    if (!sched.recent.length) return 'N/A';
     const intervalMs = (24 * 3600 * 1000) / Math.max(1, dailyAnalyses);
     const lastTs = new Date(sched.recent[sched.recent.length - 1]).getTime();
     const nextTs = lastTs + intervalMs;
@@ -274,7 +274,7 @@ function nextAnalysisIn(dailyAnalyses: number): string {
     if (diffSec < 3600) return `${Math.round(diffSec / 60)} min`;
     return `${(diffSec / 3600).toFixed(1)} h`;
   } catch {
-    return '—';
+    return 'N/A';
   }
 }
 
@@ -288,7 +288,7 @@ export default function AiAnalysis({ hw, ai, onOpenSettings }: Props) {
   const [analyzeError, setAnalyzeError] = useState<string | null>(null);
   const [showLogTable, setShowLogTable] = useState(false);
   const [logTableCount, setLogTableCount] = useState(50);
-  const [nextIn, setNextIn] = useState('—');
+  const [nextIn, setNextIn] = useState('N/A');
 
   // Refresh state from localStorage
   const refresh = useCallback(() => {
@@ -568,7 +568,7 @@ export default function AiAnalysis({ hw, ai, onOpenSettings }: Props) {
           {chartLogs.length > 0
             ? t('aiAnalysis.charts.subtitle', {
                 n: String(chartLogs.length),
-                span: spanLabel || '—',
+                span: spanLabel || 'N/A',
               })
             : t('aiAnalysis.charts.noData')}
         </div>
@@ -615,7 +615,7 @@ export default function AiAnalysis({ hw, ai, onOpenSettings }: Props) {
                     {
                       color: tdpSeries.color,
                       label: tdpSeries.label,
-                      last: `${lastLog?.tdp_watts?.toFixed(1) ?? '—'} W`,
+                      last: `${lastLog?.tdp_watts?.toFixed(1) ?? 'N/A'} W`,
                     },
                   ]}
                 />
@@ -792,7 +792,7 @@ export default function AiAnalysis({ hw, ai, onOpenSettings }: Props) {
                               {e.gpu_temp.toFixed(0)}
                             </td>
                             <td className="ai-log-table__cell ai-log-table__cell--num">
-                              {e.tdp_watts != null ? e.tdp_watts.toFixed(1) : '—'}
+                              {e.tdp_watts != null ? e.tdp_watts.toFixed(1) : 'N/A'}
                             </td>
                             <td className="ai-log-table__cell ai-log-table__cell--num">
                               {e.cpu_pct.toFixed(0)}
@@ -801,7 +801,7 @@ export default function AiAnalysis({ hw, ai, onOpenSettings }: Props) {
                               {e.gpu_pct.toFixed(0)}
                             </td>
                             <td className="ai-log-table__cell ai-log-table__cell--num">
-                              {e.battery_level != null ? e.battery_level.toFixed(0) : '—'}
+                              {e.battery_level != null ? e.battery_level.toFixed(0) : 'N/A'}
                             </td>
                             <td className="ai-log-table__cell ai-log-table__cell--action">
                               <button

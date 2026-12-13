@@ -21,7 +21,7 @@ const SORT_LABELS: Record<SortKey, string> = {
 };
 
 const fmtBps = (b: number) => {
-  if (b <= 0) return '—';
+  if (b <= 0) return 'N/A';
   if (b >= 1024 * 1024) return `${(b / (1024 * 1024)).toFixed(1)} MB/s`;
   if (b >= 1024) return `${(b / 1024).toFixed(0)} KB/s`;
   return `${b.toFixed(0)} B/s`;
@@ -203,10 +203,10 @@ function TaskManagerTab({ hw }: Props) {
             <div style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>{SORT_LABELS[k]} %</div>
             <div style={{ fontSize: 22, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
               {k === 'cpu'
-                ? (hw.systemInfo?.cpu_usage?.toFixed(1) ?? '—')
+                ? (hw.systemInfo?.cpu_usage?.toFixed(1) ?? 'N/A')
                 : k === 'gpu'
-                  ? (hw.systemInfo?.gpu_usage?.toFixed(1) ?? '—')
-                  : totalNpu.toFixed(1) || '—'}
+                  ? (hw.systemInfo?.gpu_usage?.toFixed(1) ?? 'N/A')
+                  : totalNpu.toFixed(1) || 'N/A'}
             </div>
             <div
               style={{
@@ -392,7 +392,7 @@ function TaskManagerTab({ hw }: Props) {
                       fontVariantNumeric: 'tabular-nums',
                     }}
                   >
-                    {p.cpu_percent > 0 ? `${p.cpu_percent.toFixed(1)}%` : '—'}
+                    {p.cpu_percent > 0 ? `${p.cpu_percent.toFixed(1)}%` : 'N/A'}
                   </td>
                   <td
                     style={{
@@ -401,7 +401,7 @@ function TaskManagerTab({ hw }: Props) {
                       fontVariantNumeric: 'tabular-nums',
                     }}
                   >
-                    {p.gpu_percent > 0.05 ? `${p.gpu_percent.toFixed(1)}%` : '—'}
+                    {p.gpu_percent > 0.05 ? `${p.gpu_percent.toFixed(1)}%` : 'N/A'}
                   </td>
                   <td
                     style={{
@@ -410,7 +410,7 @@ function TaskManagerTab({ hw }: Props) {
                       fontVariantNumeric: 'tabular-nums',
                     }}
                   >
-                    {p.npu_percent > 0.05 ? `${p.npu_percent.toFixed(1)}%` : '—'}
+                    {p.npu_percent > 0.05 ? `${p.npu_percent.toFixed(1)}%` : 'N/A'}
                   </td>
                   <td
                     style={{
@@ -429,7 +429,7 @@ function TaskManagerTab({ hw }: Props) {
                       color: 'var(--color-text-muted)',
                     }}
                   >
-                    {p.thread_count || '—'}
+                    {p.thread_count || 'N/A'}
                   </td>
                   <td style={{ padding: '5px 8px', textAlign: 'right' }}>
                     <button

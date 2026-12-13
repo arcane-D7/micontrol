@@ -78,7 +78,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('OverviewLive — valores presentes', () => {
+describe('OverviewLive: valores presentes', () => {
   it('mostra CPU %, GPU %, RAM usada/total e bateria com unidades', () => {
     renderLive();
 
@@ -110,25 +110,25 @@ describe('OverviewLive — valores presentes', () => {
   });
 });
 
-describe('OverviewLive — honestidade', () => {
-  it('sem leituras tudo é "—", nunca zero inventado', () => {
+describe('OverviewLive: honestidade', () => {
+  it('sem leituras tudo é ":", nunca zero inventado', () => {
     renderLive({ systemInfo: null, fan: null, battery: null });
 
     // 7 espaços sem leitura: CPU %, temp CPU, GPU %, temp GPU, RAM, nível e
     // estado da bateria. Se alguém trocar um deles por 0, este teste falha.
-    expect(screen.getAllByText('—')).toHaveLength(7);
+    expect(screen.getAllByText('N/A')).toHaveLength(7);
     expect(screen.queryByText('%')).toBeNull();
     expect(screen.queryByText('GB')).toBeNull();
   });
 
-  it('temperatura ausente é "—" mesmo com utilização presente', () => {
+  it('temperatura ausente é ":" mesmo com utilização presente', () => {
     renderLive({ fan: { ...FAN, cpu_temp_celsius: null, gpu_temp_celsius: null } });
     expect(screen.getByTestId('live-cpu')).toHaveTextContent('23');
-    expect(screen.getByTestId('live-cpu')).toHaveTextContent('—');
+    expect(screen.getByTestId('live-cpu')).toHaveTextContent('N/A');
   });
 });
 
-describe('OverviewLive — refresco sem fugas', () => {
+describe('OverviewLive: refresco sem fugas', () => {
   it('refresca a perna de sistema a cada 2 s e pára limpo no unmount', async () => {
     vi.useFakeTimers();
     const { refresh, view } = renderLive();

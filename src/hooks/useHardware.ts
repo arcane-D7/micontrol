@@ -168,7 +168,7 @@ export function useHardware() {
       maxBackoffMs: 60_000,
       onTimeout: ({ streak, retryInMs }) =>
         console.warn(
-          `[hardware] get_fan_info exceeded ${FAST_POLL_LEG_MS} ms — abandoned` +
+          `[hardware] get_fan_info exceeded ${FAST_POLL_LEG_MS} ms: abandoned` +
             ` (streak ${streak}, next attempt in ${retryInMs} ms)`,
         ),
     });
@@ -433,7 +433,7 @@ export function useHardware() {
               console.warn(
                 '[hardware] Initial load exceeded',
                 elapsed,
-                'ms — releasing polling (abandoned load keeps running in background)',
+                'ms: releasing polling (abandoned load keeps running in background)',
               );
               initialLoadInFlightRef.current = false;
             }

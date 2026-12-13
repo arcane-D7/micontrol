@@ -223,7 +223,7 @@ export default function AudioControl({
           onBlur={flushVolume}
           disabled={loading}
           aria-label={t('audio.volume')}
-          aria-valuetext={muted ? `${shownVolume}% — ${t('audio.muted')}` : `${shownVolume}%`}
+          aria-valuetext={muted ? `${shownVolume}%: ${t('audio.muted')}` : `${shownVolume}%`}
           style={{ flex: 1, accentColor: 'var(--accent)' }}
         />
         <span
@@ -284,8 +284,8 @@ export default function AudioControl({
               onClick={() => void handleSetDefaultDevice(d.id)}
               aria-label={
                 d.is_default
-                  ? `${d.name} — ${t('audio.defaultDevice')}`
-                  : `${d.name} — ${t('audio.setAsDefault')}`
+                  ? `${d.name} N/A ${t('audio.defaultDevice')}`
+                  : `${d.name} N/A ${t('audio.setAsDefault')}`
               }
               style={{
                 padding: '6px 8px',

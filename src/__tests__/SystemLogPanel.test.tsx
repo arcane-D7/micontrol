@@ -38,7 +38,7 @@ function rows() {
   return screen.getAllByRole('listitem');
 }
 
-describe('SystemLogPanel — estrutura acessível', () => {
+describe('SystemLogPanel: estrutura acessível', () => {
   it('renderiza um dialog nomeado "System log" com aria-modal', () => {
     render(<SystemLogPanel open onClose={vi.fn()} currentError={null} />);
 
@@ -53,7 +53,7 @@ describe('SystemLogPanel — estrutura acessível', () => {
   });
 });
 
-describe('SystemLogPanel — teclado', () => {
+describe('SystemLogPanel: teclado', () => {
   it('Escape fecha o painel', () => {
     const onClose = vi.fn();
     render(<SystemLogPanel open onClose={onClose} currentError={null} />);
@@ -63,7 +63,7 @@ describe('SystemLogPanel — teclado', () => {
   });
 });
 
-describe('SystemLogPanel — entradas', () => {
+describe('SystemLogPanel: entradas', () => {
   it('lista as entradas do errors.log, mais recente primeiro, com severidade', async () => {
     render(<SystemLogPanel open onClose={vi.fn()} currentError={null} />);
 
@@ -124,7 +124,7 @@ describe('SystemLogPanel — entradas', () => {
   });
 });
 
-describe('SystemLogPanel — Copy', () => {
+describe('SystemLogPanel: Copy', () => {
   it('copia a entrada completa e confirma com "Copied"', async () => {
     render(<SystemLogPanel open onClose={vi.fn()} currentError="fresh failure" />);
 

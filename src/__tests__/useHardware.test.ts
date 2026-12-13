@@ -274,7 +274,7 @@ describe('useHardware', () => {
    * "missing required key speedPercent" — e era o que acontecia em 100% das
    * tentativas. Este teste fixa o nome.
    */
-  describe('set_fan_mode — contrato de argumentos (Tauri v2 camelCase)', () => {
+  describe('set_fan_mode: contrato de argumentos (Tauri v2 camelCase)', () => {
     it('envia speedPercent, nunca speed_percent', async () => {
       vi.mocked(invoke).mockImplementation(((cmd: string) => {
         if (cmd === 'set_fan_mode') {

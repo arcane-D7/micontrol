@@ -105,15 +105,15 @@ beforeEach(() => {
   invokeMock.mockReset();
 });
 
-describe('StartupManager — listagem e filtros', () => {
+describe('StartupManager: listagem e filtros', () => {
   it('mostra a contagem global e agrupa por localização', async () => {
     mockBackend();
     render(<StartupManager />);
 
     expect(await screen.findByText('3 of 4 active')).toBeInTheDocument();
-    expect(screen.getByText('Run — current user')).toBeInTheDocument();
-    expect(screen.getByText('Run — all users')).toBeInTheDocument();
-    expect(screen.getByText('Logon task — current user')).toBeInTheDocument();
+    expect(screen.getByText('Run: current user')).toBeInTheDocument();
+    expect(screen.getByText('Run: all users')).toBeInTheDocument();
+    expect(screen.getByText('Logon task: current user')).toBeInTheDocument();
     expect(screen.getAllByText('MiControl')).toHaveLength(2);
   });
 
@@ -140,11 +140,11 @@ describe('StartupManager — listagem e filtros', () => {
     const group = screen.getByText('MiControl.exe').closest('section');
     expect(group).not.toBeNull();
     expect(within(group as HTMLElement).getAllByText('MiControl')).toHaveLength(2);
-    expect(within(group as HTMLElement).getByText('Run — all users')).toBeInTheDocument();
+    expect(within(group as HTMLElement).getByText('Run: all users')).toBeInTheDocument();
   });
 });
 
-describe('StartupManager — estados honestos', () => {
+describe('StartupManager: estados honestos', () => {
   it('marca admin, ficheiro inexistente e conta da tarefa', async () => {
     mockBackend();
     render(<StartupManager />);
@@ -208,7 +208,7 @@ describe('StartupManager — estados honestos', () => {
   });
 });
 
-describe('StartupManager — toggle', () => {
+describe('StartupManager: toggle', () => {
   it('envia o id e o novo estado e atualiza o interruptor', async () => {
     mockBackend();
     render(<StartupManager />);

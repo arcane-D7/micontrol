@@ -29,7 +29,7 @@ function setup(overrides: Partial<ComponentProps<typeof ChargingProtection>> = {
 
 const seg = (level: number) => screen.getByRole('radio', { name: new RegExp(`^${level}%`) });
 
-describe('ChargingProtection — limite com feedback imediato', () => {
+describe('ChargingProtection: limite com feedback imediato', () => {
   it('marca o nível no instante do clique, antes de o hardware confirmar', async () => {
     // Escrita pendente de propósito: o segmento tem de marcar já.
     let confirm: () => void = () => {};
@@ -126,7 +126,7 @@ describe('ChargingProtection — limite com feedback imediato', () => {
  * dizer que está ACIMA do limite (e que este firmware não descarrega), nunca
  * "pausa aos 80 %". E quando a fase é `holding`, tem de o dizer com o nível.
  */
-describe('ChargingProtection — fase real do controlo (F5)', () => {
+describe('ChargingProtection: fase real do controlo (F5)', () => {
   const hold = (phase: ChargeHoldState['phase'], over: Partial<ChargeHoldState> = {}) =>
     ({
       phase,
@@ -144,7 +144,7 @@ describe('ChargingProtection — fase real do controlo (F5)', () => {
       ...over,
     }) satisfies ChargeHoldState;
 
-  it('acima do limite diz que está acima — e que não há descarga', () => {
+  it('acima do limite diz que está acima: e que não há descarga', () => {
     setup({ level: 100, holdState: hold('above_limit') });
     const line = screen.getByTestId('charge-hold');
     expect(line).toHaveAttribute('data-phase', 'above_limit');

@@ -1467,7 +1467,7 @@ export default function CrossDeviceTab() {
             <ul style={{ margin: '0 0 8px 18px', fontSize: 12, color: 'var(--text-dim)' }}>
               {incoming.files.slice(0, 5).map((f, i) => (
                 <li key={`${f.name}-${i}`}>
-                  {f.name} — {formatBytes(f.size)}
+                  {f.name} N/A {formatBytes(f.size)}
                 </li>
               ))}
               {incoming.files.length > 5 && <li>+{incoming.files.length - 5}</li>}
@@ -2178,7 +2178,7 @@ export default function CrossDeviceTab() {
               {sync.error && (
                 <span className="text-muted" style={{ fontSize: 12 }}>
                   {' '}
-                  — {sync.error}
+                  N/A {sync.error}
                 </span>
               )}
             </div>
@@ -2233,7 +2233,7 @@ function DeviceRow({
           {dev.name}
         </div>
         <div className="text-muted" style={{ fontSize: 12 }}>
-          {dev.address ?? '—'}
+          {dev.address ?? 'N/A'}
           {dev.rssi !== null && <span style={{ marginLeft: 8 }}>{dev.rssi} dBm</span>}
         </div>
       </div>

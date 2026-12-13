@@ -43,7 +43,7 @@ const IOT_REGIONS: IotRegionName[] = ['ERAM', 'SMA2', 'IOT_STATUS', 'IOT_SENSORS
 const CODE_DRIVER_BLOCKED = 'ecram_driver_blocked';
 
 function formatHexPreview(hex: string, bytes = 16): string {
-  if (!hex) return '—';
+  if (!hex) return 'N/A';
   const trimmed = hex.slice(0, bytes * 2);
   const pairs = trimmed.match(/.{1,2}/g) ?? [];
   return `${pairs.join(' ')}${hex.length > trimmed.length ? ' ...' : ''}`;
@@ -241,7 +241,7 @@ export default function IotModulePanel({ hw }: { hw: HardwareInstance }) {
   };
 
   /** EC-derived value: real when the block is readable, "—" otherwise. */
-  const ecValue = (value: string | number, unit = '') => (ecAvailable ? `${value}${unit}` : '—');
+  const ecValue = (value: string | number, unit = '') => (ecAvailable ? `${value}${unit}` : 'N/A');
 
   return (
     <div className="card" style={{ marginTop: 14 }}>
@@ -345,13 +345,13 @@ export default function IotModulePanel({ hw }: { hw: HardwareInstance }) {
               <div className="stat-row">
                 <span className="stat-label">{t('system.ac_connected')}</span>
                 <span className="stat-value">
-                  {ecAvailable ? (ecramMap.ac_connected ? t('common.yes') : t('common.no')) : '—'}
+                  {ecAvailable ? (ecramMap.ac_connected ? t('common.yes') : t('common.no')) : 'N/A'}
                 </span>
               </div>
               <div className="stat-row">
                 <span className="stat-label">{t('system.adapter_power')}</span>
                 <span className="stat-value">
-                  {ecramMap.ac_adapter_w > 0 ? `${ecramMap.ac_adapter_w} W` : '—'}
+                  {ecramMap.ac_adapter_w > 0 ? `${ecramMap.ac_adapter_w} W` : 'N/A'}
                   {!ecAvailable && ecramMap.ac_adapter_w > 0 && (
                     <span style={{ fontSize: 10, color: MUTED, marginLeft: 6 }}>WMI</span>
                   )}
@@ -407,7 +407,7 @@ export default function IotModulePanel({ hw }: { hw: HardwareInstance }) {
                     ? `${formatPerfProfile(ecramMap.perf_profile)} (0x${ecramMap.perf_profile
                         .toString(16)
                         .toUpperCase()})`
-                    : '—'}
+                    : 'N/A'}
                   {!ecAvailable && ecramMap.perf_profile_from_wmi && (
                     <span style={{ fontSize: 10, color: MUTED, marginLeft: 6 }}>WMI</span>
                   )}
@@ -420,7 +420,7 @@ export default function IotModulePanel({ hw }: { hw: HardwareInstance }) {
               <div className="stat-row">
                 <span className="stat-label">{t('system.smart_profile')}</span>
                 <span className="stat-value">
-                  {ecAvailable ? (ecramMap.smart_mode_profile ?? '—') : '—'}
+                  {ecAvailable ? (ecramMap.smart_mode_profile ?? 'N/A') : 'N/A'}
                 </span>
               </div>
               <div className="stat-row">
@@ -428,7 +428,7 @@ export default function IotModulePanel({ hw }: { hw: HardwareInstance }) {
                 <span className="stat-value">
                   {ecAvailable
                     ? `0x${ecramMap.smart_mode_type.toString(16).toUpperCase().padStart(2, '0')}`
-                    : '—'}
+                    : 'N/A'}
                 </span>
               </div>
               <div className="stat-row">
@@ -436,7 +436,7 @@ export default function IotModulePanel({ hw }: { hw: HardwareInstance }) {
                 <span className="stat-value">
                   {ecAvailable
                     ? `0x${ecramMap.smart_mode_data.toString(16).toUpperCase().padStart(2, '0')}`
-                    : '—'}
+                    : 'N/A'}
                 </span>
               </div>
               <div className="stat-row">
@@ -444,7 +444,7 @@ export default function IotModulePanel({ hw }: { hw: HardwareInstance }) {
                 <span className="stat-value">
                   {ecAvailable
                     ? `0x${ecramMap.qfan_mode.toString(16).toUpperCase().padStart(2, '0')}`
-                    : '—'}
+                    : 'N/A'}
                 </span>
               </div>
               <div className="stat-row">
@@ -454,7 +454,7 @@ export default function IotModulePanel({ hw }: { hw: HardwareInstance }) {
                     ? ecramMap.ai_limit_enabled
                       ? t('common.enabled')
                       : t('common.disabled')
-                    : '—'}
+                    : 'N/A'}
                 </span>
               </div>
               <div className="stat-row">
@@ -464,7 +464,7 @@ export default function IotModulePanel({ hw }: { hw: HardwareInstance }) {
                     ? ecramMap.long_battery_limit_enabled
                       ? t('common.enabled')
                       : t('common.disabled')
-                    : '—'}
+                    : 'N/A'}
                 </span>
               </div>
               <div className="stat-row">
@@ -480,7 +480,7 @@ export default function IotModulePanel({ hw }: { hw: HardwareInstance }) {
                 <span className="stat-value">
                   {ecAvailable
                     ? `0x${ecramMap.control_flags_1b.toString(16).toUpperCase().padStart(2, '0')}`
-                    : '—'}
+                    : 'N/A'}
                 </span>
               </div>
             </div>
@@ -572,7 +572,7 @@ export default function IotModulePanel({ hw }: { hw: HardwareInstance }) {
                     color: MUTED,
                   }}
                 >
-                  {state === 'ok' ? formatHexPreview(regions[region] ?? '') : '—'}
+                  {state === 'ok' ? formatHexPreview(regions[region] ?? '') : 'N/A'}
                 </span>
               </summary>
               <pre
@@ -590,7 +590,7 @@ export default function IotModulePanel({ hw }: { hw: HardwareInstance }) {
                     ? t('ecrDebug.ecramRegionBlockedHint')
                     : state === 'error'
                       ? (regionFailures[region]?.message ?? t('ecrDebug.ecramRegionErrorHint'))
-                      : '—'}
+                      : 'N/A'}
               </pre>
             </details>
           );

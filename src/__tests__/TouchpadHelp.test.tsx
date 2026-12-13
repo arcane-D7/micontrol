@@ -35,7 +35,7 @@ describe('InfoHint', () => {
     expect(panel).toHaveTextContent('The limit lives in the embedded controller');
   });
 
-  it('abre no foco de teclado — o rato não é o único caminho', () => {
+  it('abre no foco de teclado: o rato não é o único caminho', () => {
     render(<InfoHint label="Help" />);
     const button = screen.getByRole('button', { name: 'Help' });
     fireEvent.focus(button);
