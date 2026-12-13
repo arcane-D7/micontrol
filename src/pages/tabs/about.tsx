@@ -14,6 +14,7 @@ interface BuildMetadata {
   commit: string;
   build_time: string;
   profile: string;
+  hash: string;
 }
 
 const UNKNOWN_METADATA: BuildMetadata = {
@@ -21,6 +22,7 @@ const UNKNOWN_METADATA: BuildMetadata = {
   commit: 'unknown',
   build_time: 'unknown',
   profile: 'unknown',
+  hash: 'unknown',
 };
 
 interface Props {
@@ -93,6 +95,14 @@ export default function AboutTab({
               <span className="stat-label">{t('about.buildTime')}</span>
               <span className="stat-value">
                 {formattedBuildTime === 'unknown' ? t('about.unknown') : formattedBuildTime}
+              </span>
+            </div>
+            <div className="stat-row">
+              <span className="stat-label">{t('about.buildHash')}</span>
+              <span className="stat-value" style={{ fontFamily: 'monospace' }}>
+                {buildMetadata.hash === 'unknown'
+                  ? t('about.unknown')
+                  : buildMetadata.hash.slice(0, 16)}
               </span>
             </div>
             <div className="stat-row">
