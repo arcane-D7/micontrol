@@ -18,6 +18,7 @@ pub mod color_calibration;
 pub mod crash_recovery;
 pub mod discovery;
 pub mod display;
+pub mod driver_catalog;
 pub mod ec_log;
 pub mod ecram;
 pub mod ecram_service_mgmt;
