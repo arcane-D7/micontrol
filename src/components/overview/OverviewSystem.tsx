@@ -40,6 +40,16 @@ function servicesHealthy(services: ServiceHealthSummary | null): boolean | null 
 export function OverviewSystem({ snapshot, perfMode, osTurbo, services, loading }: Props) {
   const os = snapshot?.os;
   const healthy = servicesHealthy(services);
+  const affected = services
+    ? (
+        [
+          ['overview.state.bridgeService', services.bridge],
+          ['overview.state.iotService', services.iot],
+          ['overview.state.faceService', services.face],
+          ['overview.state.ambientService', services.ambientSensor],
+        ] as const
+      ).filter(([, service]) => service != null && service.state !== 'healthy')
+    : [];
 
   return (
     <Card
@@ -105,6 +115,24 @@ export function OverviewSystem({ snapshot, perfMode, osTurbo, services, loading 
           <StatRow label={t('overview.state.powerPlan')} value={fmtText(osTurbo?.power_plan)} />
         </StatGroup>
       </div>
+      {affected.length > 0 && (
+        <div className="mc-group" aria-label={t('overview.state.serviceIssues')}>
+          <h3 className="mc-group__title">{t('overview.state.serviceIssues')}</h3>
+          <ul style={{ margin: 0, paddingLeft: 18 }}>
+            {affected.map(([name, service]) => {
+              if (!service) return null;
+              return (
+                <li key={name}>
+                  <strong>{t(name as StringKey)}</strong>: {service.reason || t('common.unknown')}
+                  {service.consecutive_failures != null &&
+                    service.consecutive_failures > 0 &&
+                    ` (${t('overview.state.failureCount', { count: service.consecutive_failures })})`}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
     </Card>
   );
 }

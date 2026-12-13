@@ -24,6 +24,42 @@ const EC_COMMANDS: { id: string; name: string; descKey: StringKey }[] = [
   { id: '0x10', name: 'SendLaptopStatus (WIN_READY)', descKey: 'iot.cmd.sendLaptopStatusWinReady' },
 ];
 
+function IotDeviceFields({ info }: { info: IotDeviceInfo | null }) {
+  const missing =
+    info?.status === 'unavailable' || !info?.pipe_available
+      ? t('iot.device.stateUnavailable')
+      : t('iot.device.unknown');
+  const fields: [string, string | number | null][] = [
+    [t('iot.device.model'), info?.model ?? null],
+    [t('iot.device.firmware'), info?.fw_version ?? null],
+    [t('iot.device.deviceId'), info?.device_id ?? null],
+    [t('iot.device.status'), info?.device_status ?? null],
+    [
+      t('iot.device.cloudBinding'),
+      info?.bind_status == null
+        ? null
+        : info.bind_status.bound
+          ? t('iot.device.bound', { uid: info.bind_status.uid ?? '' })
+          : t('iot.device.notBound'),
+    ],
+    [
+      t('iot.device.iotWifi'),
+      info?.wifi_status == null ? null : info.wifi_status.ssid || t('iot.device.notConnected'),
+    ],
+    [t('iot.device.savedNetworks'), info?.wifi_network_count ?? null],
+  ];
+  return (
+    <div style={{ marginTop: 12 }}>
+      {fields.map(([label, value]) => (
+        <div className="stat-row" key={label}>
+          <span className="stat-label">{label}</span>
+          <span className="stat-value">{value ?? missing}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function IotDeviceCard() {
   const [info, setInfo] = useState<IotDeviceInfo | null>(null);
   const [loading, setLoading] = useState(true);
@@ -101,25 +137,23 @@ export default function IotDeviceCard() {
           <div>
             {t('iot.device.state')}: {t('iot.device.stateUnavailable')}
           </div>
-          {info?.reason && (
-            <div style={{ marginTop: 4 }}>
-              {t('iot.device.reason')}: {info.reason}
-            </div>
-          )}
-          {info?.source && (
-            <div style={{ marginTop: 4 }}>
-              {t('iot.device.source')}: {info.source}
-            </div>
-          )}
-          {info?.timestamp && (
-            <div style={{ marginTop: 4 }}>
-              {t('iot.device.timestamp')}: {new Date(info.timestamp * 1000).toLocaleString()}
-            </div>
-          )}
+          <div style={{ marginTop: 4 }}>
+            {t('iot.device.reason')}: {info?.reason || t('iot.device.unknown')}
+          </div>
+          <div style={{ marginTop: 4 }}>
+            {t('iot.device.source')}: {info?.source || t('iot.device.unknown')}
+          </div>
+          <div style={{ marginTop: 4 }}>
+            {t('iot.device.timestamp')}:{' '}
+            {info?.timestamp != null
+              ? new Date(info.timestamp * 1000).toLocaleString()
+              : t('iot.device.stateUnavailable')}
+          </div>
           <div style={{ marginTop: 8, lineHeight: 1.5 }}>
             {retryCount >= MAX_RETRIES ? t('iot.device.unreachable') : t('iot.device.notRunning')}
           </div>
         </div>
+        <IotDeviceFields info={info} />
         <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
           <button className="btn btn-secondary" style={{ flex: 1 }} onClick={retryNow}>
             <Icon name="refresh" size={16} /> {t('iot.device.tryAgain')}
@@ -148,85 +182,25 @@ export default function IotDeviceCard() {
             {info.stale && `, ${t('iot.device.stale')}`}
           </span>
         </div>
-        {info.source && (
-          <div className="stat-row">
-            <span className="stat-label">{t('iot.device.source')}</span>
-            <span className="stat-value">{info.source}</span>
-          </div>
-        )}
-        {info.timestamp && (
-          <div className="stat-row">
-            <span className="stat-label">{t('iot.device.timestamp')}</span>
-            <span className="stat-value">{new Date(info.timestamp * 1000).toLocaleString()}</span>
-          </div>
-        )}
-        {info.reason && (
-          <div className="stat-row">
-            <span className="stat-label">{t('iot.device.reason')}</span>
-            <span className="stat-value">{info.reason}</span>
-          </div>
-        )}
+        <div className="stat-row">
+          <span className="stat-label">{t('iot.device.source')}</span>
+          <span className="stat-value">{info.source || t('iot.device.unknown')}</span>
+        </div>
+        <div className="stat-row">
+          <span className="stat-label">{t('iot.device.timestamp')}</span>
+          <span className="stat-value">
+            {info.timestamp != null
+              ? new Date(info.timestamp * 1000).toLocaleString()
+              : t('iot.device.stateUnavailable')}
+          </span>
+        </div>
+        <div className="stat-row">
+          <span className="stat-label">{t('iot.device.reason')}</span>
+          <span className="stat-value">{info.reason || t('iot.device.unknown')}</span>
+        </div>
       </div>
 
-      {/* ── Device Info ─────────────────────────────────────────── */}
-      <div style={{ marginTop: 12 }}>
-        {info.model && (
-          <div className="stat-row">
-            <span className="stat-label">{t('iot.device.model')}</span>
-            <span className="stat-value">{info.model}</span>
-          </div>
-        )}
-        {info.fw_version && (
-          <div className="stat-row">
-            <span className="stat-label">{t('iot.device.firmware')}</span>
-            <span className="stat-value">{info.fw_version}</span>
-          </div>
-        )}
-        {info.device_id !== null && (
-          <div className="stat-row">
-            <span className="stat-label">{t('iot.device.deviceId')}</span>
-            <span className="stat-value">{info.device_id}</span>
-          </div>
-        )}
-        {info.device_status && (
-          <div className="stat-row">
-            <span className="stat-label">{t('iot.device.status')}</span>
-            <span className="stat-value">{info.device_status}</span>
-          </div>
-        )}
-        {info.bind_status && (
-          <div className="stat-row">
-            <span className="stat-label">{t('iot.device.cloudBinding')}</span>
-            <span
-              className="stat-value"
-              style={{ color: info.bind_status.bound ? 'var(--success)' : 'var(--text-dim)' }}
-            >
-              {info.bind_status.bound ? (
-                <>
-                  <Icon name="check" size={16} />{' '}
-                  {t('iot.device.bound', { uid: info.bind_status.uid ?? '' })}
-                </>
-              ) : (
-                t('iot.device.notBound')
-              )}
-            </span>
-          </div>
-        )}
-        {info.wifi_status && (
-          <div className="stat-row">
-            <span className="stat-label">{t('iot.device.iotWifi')}</span>
-            <span className="stat-value">
-              {info.wifi_status.ssid || t('iot.device.notConnected')}
-            </span>
-          </div>
-        )}
-        {info.wifi_network_count !== null && (
-          <div className="stat-row">
-            <span className="stat-label">{t('iot.device.savedNetworks')}</span>
-            <span className="stat-value">{info.wifi_network_count}</span>
-          </div>
-        )}
-      </div>
+      <IotDeviceFields info={info} />
 
       {/* ── Explanatory Notes ───────────────────────────────────── */}
       <div

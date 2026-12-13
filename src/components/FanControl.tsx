@@ -166,7 +166,7 @@ export default function FanControl({ fan, onModeChange }: Props) {
                 style={{ fontSize: 20, color: 'var(--text-dim)' }}
                 title={t('fan.noSensorHint')}
               >
-                N/A
+                {t('common.unknown')}
               </div>
               <div style={{ marginTop: 4, fontSize: 11, color: 'var(--text-muted)' }}>
                 {t('fan.noSensor')}

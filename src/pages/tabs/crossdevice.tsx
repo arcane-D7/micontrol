@@ -7,6 +7,7 @@ import { t } from '../../hooks/useI18n';
 import { useToast } from '../../contexts/ToastContext';
 import ToggleRow from '../../components/ToggleRow';
 import { Icon, type IconName } from '../../components/ui/icons';
+import { bleFreshness } from '../../lib/bleFreshness';
 
 // ── Types matching Rust structs ──────────────────────────────────────────────
 
@@ -22,7 +23,7 @@ interface PresenceStatus {
   enabled: boolean;
   state: 'near' | 'far' | 'unknown';
   last_rssi_dbm: number | null;
-  last_seen_seconds_ago: number | null;
+  last_seen_seconds_ago?: number | null;
   phone: string | null;
   scan_ok: boolean;
 }
@@ -195,6 +196,8 @@ export default function CrossDeviceTab() {
   });
   const [scanning, setScanning] = useState(false);
   const [presenceSaved, setPresenceSaved] = useState(false);
+  const [presenceSampledAt, setPresenceSampledAt] = useState<number | null>(null);
+  const [presenceNow, setPresenceNow] = useState(Date.now());
   // BLE discovery modal (MIOT-05 revamp)
   const [scanModalOpen, setScanModalOpen] = useState(false);
   const [scanResult, setScanResult] = useState<BleScanResult | null>(null);
@@ -285,6 +288,8 @@ export default function CrossDeviceTab() {
         lock_enabled: cfg.lock_enabled,
       });
       setPresence(st);
+      setPresenceSampledAt(Date.now());
+      setPresenceNow(Date.now());
     } catch (e) {
       // Presence monitor may be disabled/unavailable — leave defaults.
       console.debug('Presence status unavailable:', e);
@@ -410,6 +415,18 @@ export default function CrossDeviceTab() {
     }, 5000);
     return () => window.clearInterval(id);
   }, [fetchAdvertiseStatus]);
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      void fetchPresence();
+    }, 5000);
+    return () => window.clearInterval(id);
+  }, [fetchPresence]);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setPresenceNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
 
   // Consent prompt: the receiver emits `localsend-incoming` and blocks the
   // sender until the user answers here. No answer within the advertised window
@@ -796,6 +813,10 @@ export default function CrossDeviceTab() {
     );
   }
 
+  const presenceFreshness = presence
+    ? bleFreshness(presence.last_seen_seconds_ago, presenceSampledAt, presenceNow)
+    : null;
+
   const features = [
     {
       id: 'Phone',
@@ -1074,6 +1095,17 @@ export default function CrossDeviceTab() {
                       : presence.state === 'far'
                         ? t('crossDevice.presenceFar')
                         : t('crossDevice.presenceUnknown')}
+                    {presenceFreshness?.stale ? `, ${t('crossDevice.presenceStale')}` : ''}
+                  </span>
+                </div>
+                <div className="info-row">
+                  <span className="info-label">{t('crossDevice.presenceLastSeen')}</span>
+                  <span className={`info-value${presenceFreshness?.stale ? ' status-warn' : ''}`}>
+                    {presenceFreshness?.ageSeconds == null
+                      ? t('common.unknown')
+                      : t('crossDevice.presenceAge', { age: presenceFreshness.ageSeconds })}
+                    {presenceFreshness?.estimated &&
+                      ` (${t('crossDevice.presenceClientEstimate')})`}
                   </span>
                 </div>
                 {presence.last_rssi_dbm !== null && (

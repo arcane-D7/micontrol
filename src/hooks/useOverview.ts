@@ -37,10 +37,10 @@ export interface WifiSummary {
 
 /** `get_health_status` — estado dos serviços internos. */
 export interface ServiceHealthSummary {
-  bridge: { state: string } | null;
-  iot: { state: string } | null;
-  face: { state: string } | null;
-  ambientSensor: { state: string } | null;
+  bridge: { state: string; reason?: string | null; consecutive_failures?: number } | null;
+  iot: { state: string; reason?: string | null; consecutive_failures?: number } | null;
+  face: { state: string; reason?: string | null; consecutive_failures?: number } | null;
+  ambientSensor: { state: string; reason?: string | null; consecutive_failures?: number } | null;
 }
 
 export interface OverviewData {
@@ -94,18 +94,41 @@ export function useOverview(): OverviewData {
     const [turbo, wifiStatus, health] = await Promise.all([
       invoke<OsTurboSummary>('get_os_turbo').catch(() => null),
       invoke<WifiSummary>('wifi_status').catch(() => null),
-      invoke<Record<string, { state?: string }>>('get_health_status').catch(() => null),
+      invoke<
+        Record<
+          string,
+          { state?: string; last_error?: string | null; consecutive_failures?: number }
+        >
+      >('get_health_status').catch(() => null),
     ]);
     if (!mounted.current) return;
     setOsTurbo(turbo);
     setWifi(wifiStatus);
     if (health) {
       setServices({
-        bridge: health.bridge ? { state: health.bridge.state ?? 'unknown' } : null,
-        iot: health.iot ? { state: health.iot.state ?? 'unknown' } : null,
-        face: health.face ? { state: health.face.state ?? 'unknown' } : null,
+        bridge: health.bridge
+          ? {
+              ...health.bridge,
+              state: health.bridge.state ?? 'unknown',
+              reason: health.bridge.last_error,
+            }
+          : null,
+        iot: health.iot
+          ? { ...health.iot, state: health.iot.state ?? 'unknown', reason: health.iot.last_error }
+          : null,
+        face: health.face
+          ? {
+              ...health.face,
+              state: health.face.state ?? 'unknown',
+              reason: health.face.last_error,
+            }
+          : null,
         ambientSensor: health.ambient_sensor
-          ? { state: health.ambient_sensor.state ?? 'unknown' }
+          ? {
+              ...health.ambient_sensor,
+              state: health.ambient_sensor.state ?? 'unknown',
+              reason: health.ambient_sensor.last_error,
+            }
           : null,
       });
     } else {

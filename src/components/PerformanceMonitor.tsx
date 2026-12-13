@@ -178,7 +178,7 @@ export default function PerformanceMonitor({ fan, systemInfo, currentMode, lastR
             fanRpm != null ? (
               <span style={{ color: 'var(--text)' }}>{fanRpm.toLocaleString()}</span>
             ) : (
-              <span style={{ color: 'var(--text-dim)', fontSize: 16 }}>N/A</span>
+              <span style={{ color: 'var(--text-dim)', fontSize: 16 }}>{t('common.unknown')}</span>
             )
           }
           sub={fanRpm != null ? t('performance.monitor.rpm') : t('performance.monitor.noWmiSensor')}
