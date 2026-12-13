@@ -141,7 +141,7 @@ async fn bounded_recovery<T>(
 async fn check_bridge() {
     let health = probe_bridge_health().await;
     let at = now_ms();
-    // S51: keep the elev_bridge circuit breaker in sync — when the bridge
+    // S51: keep the elev_bridge circuit breaker in sync , when the bridge
     // service comes back (or goes away) the breaker must know. Note that a
     // RUNNING service with a wedged pipe still counts as "infrastructure
     // present": the scheduled-task path may work, and P1 must not treat the
@@ -170,7 +170,7 @@ async fn check_bridge() {
             Ok(_) => {
                 // Re-probe before declaring recovery: `ensure_bridge_service`
                 // answering "already_running" (P1, SCM-based) says nothing about
-                // the data path — C-01 leaves a RUNNING service with a dead pipe,
+                // the data path , C-01 leaves a RUNNING service with a dead pipe,
                 // and marking it healthy here would hide that forever.
                 let after = probe_bridge_health().await;
                 if let Ok(mut snapshot) = state().lock() {
@@ -270,7 +270,7 @@ async fn check_iot() {
 
 #[cfg(windows)]
 async fn check_face() {
-    // Lightweight probe — must NOT open the webcam (that would blink the
+    // Lightweight probe , must NOT open the webcam (that would blink the
     // camera LED every 30 s). `face_health()` only checks the SCM service
     // state and the auth pipe, which is what "is the module alive" means.
     let healthy = crate::commands::face::face_health().await;
@@ -352,7 +352,7 @@ async fn check_ambient_sensor() {
             });
         } else {
             // Undiagnosed (Unknown / transient Available): keep the old
-            // behaviour — count failures and reset after the burst.
+            // behaviour , count failures and reset after the burst.
             snapshot.ambient_sensor.state = HealthState::Degraded;
             snapshot.ambient_sensor.consecutive_failures = snapshot
                 .ambient_sensor

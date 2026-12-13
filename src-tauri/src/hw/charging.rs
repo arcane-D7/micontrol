@@ -1,4 +1,4 @@
-//! Charging limit ("Battery Care") — firmware-authoritative path.
+//! Charging limit ("Battery Care") , firmware-authoritative path.
 //!
 //! # What actually controls the limit on this platform
 //!
@@ -81,7 +81,7 @@ pub struct ChargeLimitState {
     /// True only when the firmware read succeeded and equals the request.
     pub applied: bool,
     /// `firmware` (live read) | `cache` (last confirmed value, see
-    /// `last_verified_ms`) | `registry` (nothing read) — how much is real.
+    /// `last_verified_ms`) | `registry` (nothing read) , how much is real.
     pub source: String,
     /// Why the hardware value is unknown or stale, when it is.
     pub detail: Option<String>,
@@ -270,7 +270,7 @@ pub fn get_charge_limit_state() -> ChargeLimitState {
 
 /// The user's requested limit (registry), 100 when unset.
 ///
-/// This is **not** hardware state — call it what it is.
+/// This is **not** hardware state , call it what it is.
 pub fn get_requested_threshold() -> u8 {
     #[cfg(windows)]
     {
@@ -485,7 +485,7 @@ pub const RECONCILE_MAX_BACKOFF_MS: u64 = 60 * 60 * 1000;
 pub const FORCE_MIN_INTERVAL_MS: u64 = 30 * 1000;
 /// How long a firmware read-back stays usable for the hold state.
 pub const FIRMWARE_CACHE_TTL_MS: u64 = 15 * 60 * 1000;
-/// Hold supervisor tick. State machine only — it never writes on a timer.
+/// Hold supervisor tick. State machine only , it never writes on a timer.
 pub const HOLD_TICK_MS: u64 = 45 * 1000;
 /// Width of the band below the limit that still counts as "held".
 pub const HOLD_RESUME_MARGIN: u8 = 2;
@@ -499,7 +499,7 @@ pub enum ReconcileAction {
     /// a drift to auto-correct: writing 100 % would silently disable battery
     /// care, so the reconciler leaves it alone.
     CareOff,
-    /// The firmware value could not be read — never write blind.
+    /// The firmware value could not be read , never write blind.
     Unreadable,
     /// Write the requested value now.
     Apply,
@@ -582,7 +582,7 @@ impl ReconcileGate {
     /// The 5 min window exists to stop a UI poll from becoming a write loop.
     /// A resume or an AC plug is not a poll: the EC has just dropped the
     /// setting and every minute spent waiting is charge the user did not ask
-    /// for. The failure backoff is still honoured — a firmware that refuses
+    /// for. The failure backoff is still honoured , a firmware that refuses
     /// the write must never be hammered, whatever triggered the attempt.
     pub fn decide_forced(
         &self,
@@ -610,12 +610,12 @@ impl ReconcileGate {
         self.last_attempt_ms = Some(now_ms);
     }
 
-    /// The firmware accepted the write — clear the backoff.
+    /// The firmware accepted the write , clear the backoff.
     pub fn note_success(&mut self) {
         self.consecutive_failures = 0;
     }
 
-    /// The write failed — widen the next window.
+    /// The write failed , widen the next window.
     pub fn note_failure(&mut self) {
         self.consecutive_failures = self.consecutive_failures.saturating_add(1);
     }
@@ -638,7 +638,7 @@ fn reconcile_gate() -> std::sync::MutexGuard<'static, ReconcileGate> {
 
 // ── Active hold (F5, 2026-11-11) ────────────────────────────────────────────
 //
-// What this firmware can and cannot do — measured, see
+// What this firmware can and cannot do , measured, see
 // `audit-20261107/CHARGE-HOLD-DEBUG.md`:
 //
 //  * The limit is a **ceiling**, not a setpoint. The EC stops charging at
@@ -647,7 +647,7 @@ fn reconcile_gate() -> std::sync::MutexGuard<'static, ReconcileGate> {
 //    (`FUN3=0x02` → `LONL`/`HBDA`), `IoTDriver.sys` exposes exactly two
 //    IOCTLs over three physical regions (none of them ERAM), and the original
 //    `IoTService.exe` has no charging command at all. A pack above the limit
-//    therefore stays there — the app must say so, not promise a discharge.
+//    therefore stays there , the app must say so, not promise a discharge.
 //  * The EC drops `LONL`/`HBDA` on its own across power-source changes and S3
 //    cycles: on 2026-11-11 the read-back returned code 0 while the last write
 //    was 80 and no software wrote 0. That is why the original PC Manager
@@ -666,14 +666,14 @@ pub enum HoldPhase {
     Off,
     /// The firmware holds the requested value and the pack sits in the band.
     Holding,
-    /// Above the limit. This firmware cannot discharge — it will hold on the
+    /// Above the limit. This firmware cannot discharge , it will hold on the
     /// next charge cycle instead.
     AboveLimit,
     /// Plugged, below the band, charging toward the limit.
     Charging,
     /// Plugged, below the band, not charging right now (thermal pause, etc.).
     Idle,
-    /// On battery, below the limit — the ceiling applies at the next plug-in.
+    /// On battery, below the limit , the ceiling applies at the next plug-in.
     OnBattery,
     /// The firmware reports a different value than the request.
     Drifted,
@@ -724,7 +724,7 @@ pub struct ChargeHoldState {
     pub verified_ms: Option<u64>,
 }
 
-/// Decide the phase from four raw facts. Pure — every branch is unit-tested.
+/// Decide the phase from four raw facts. Pure , every branch is unit-tested.
 ///
 /// `firmware` is the last read-back of `WMAA 0x1000/0x02`; `None` means the
 /// value is unknown (never read, or older than the cache TTL) and the app must
@@ -1047,11 +1047,11 @@ pub async fn reconcile_charge_limit_with(trigger: &str, force: bool) -> Reconcil
 /// happens while the app sits in the tray would otherwise persist until the
 /// user looked. Two different cadences, on purpose:
 ///
-///  * **45 s** — recompute the phase from the cached battery snapshot. No WMI
+///  * **45 s** , recompute the phase from the cached battery snapshot. No WMI
 ///    query and no elevated call, so it costs nothing; it is what makes the
 ///    log show the real state ("holding at 80", "above limit", "charging") and
 ///    what the UI polls.
-///  * **5 min** — verify the firmware value through the elevated bridge and
+///  * **5 min** , verify the firmware value through the elevated bridge and
 ///    re-assert on drift. An elevated round-trip every 45 s would spawn a
 ///    scheduled task 80 times an hour; the reconcile gate already caps writes
 ///    to one per window, and the events that actually drop the setting
@@ -1092,7 +1092,7 @@ pub fn start_charge_hold_supervisor() {
 
             let verify_due = now.saturating_sub(last_verify_ms) >= RECONCILE_MIN_INTERVAL_MS;
             // A drifted/unknown firmware read is worth re-checking sooner than
-            // the 5 min window — but never more than once a minute.
+            // the 5 min window , but never more than once a minute.
             let drift_due = matches!(state.phase, HoldPhase::Drifted | HoldPhase::Unknown)
                 && now.saturating_sub(last_verify_ms) >= 60_000;
             if verify_due || drift_due {
@@ -1411,7 +1411,7 @@ mod tests {
     }
 
     /// The gate must not write twice inside a backoff window even when the
-    /// drift is still present — this is the "never a write loop" property.
+    /// drift is still present , this is the "never a write loop" property.
     #[test]
     fn backoff_window_blocks_repeated_writes() {
         let mut gate = ReconcileGate::new();
@@ -1437,7 +1437,7 @@ mod tests {
             decide_hold(Some(100), 100, Some(100), off, on),
             HoldPhase::Off
         );
-        // above the limit — no discharge on this firmware
+        // above the limit , no discharge on this firmware
         assert_eq!(
             decide_hold(Some(100), 80, Some(80), off, on),
             HoldPhase::AboveLimit

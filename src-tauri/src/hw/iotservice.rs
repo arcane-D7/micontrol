@@ -100,7 +100,7 @@ fn is_known_msg_type(msg_type: u32) -> bool {
             | msg_type::READ_WIFI_STATUS
             | msg_type::EMPTY_WIFI_ITEMS
             | msg_type::CONNECT_WIFI
-            // UNCONFIRMED — see msg_type module docs
+            // UNCONFIRMED , see msg_type module docs
             | msg_type::EC_EVENT
             | msg_type::POWER_EVENT
     )
@@ -116,7 +116,7 @@ fn is_known_msg_type(msg_type: u32) -> bool {
 ///
 /// ## Unconfirmed types
 ///
-/// EC_EVENT (0x5001) and POWER_EVENT (0x5002) are **unconfirmed** — they were
+/// EC_EVENT (0x5001) and POWER_EVENT (0x5002) are **unconfirmed** , they were
 /// inferred from string analysis but their handler signatures were not located
 /// in the decompiled output. The IoTService internally monitors EC events via
 /// WMI (`SELECT * FROM HID_EVENT20`) and power events via
@@ -125,7 +125,7 @@ fn is_known_msg_type(msg_type: u32) -> bool {
 ///
 /// These types are kept in the known-type list so they are not rejected
 /// by the fail-closed response validator, but they are marked as potentially
-/// unused or incorrect. Use with caution — verify via traffic capture before
+/// unused or incorrect. Use with caution , verify via traffic capture before
 /// relying on them in production.
 pub mod msg_type {
     // Device info (read-only, no JSON payload needed)
@@ -164,13 +164,13 @@ pub mod msg_type {
 /// Packed binary representation of an IPC message header on the wire.
 ///
 /// Layout (16 bytes total, from Ghidra decompilation of FUN_140043ac0):
-///   - magic: u32 (offset 0)  — must be `MCPI_MAGIC` (0x4950434D)
+///   - magic: u32 (offset 0)  , must be `MCPI_MAGIC` (0x4950434D)
 ///   - src_id: u16 (offset 4)
 ///   - dst_id: u16 (offset 6)
-///   - type_lo: u16 (offset 8)  — low 16 bits of msg_type
-///   - routing: i16 (offset 10) — 0=normal, -1=broadcast
-///   - field: u16 (offset 12)  — sub-type/routing, 0 for normal
-///   - payload_len: u16 (offset 14) — total message size (header + payload)
+///   - type_lo: u16 (offset 8)  , low 16 bits of msg_type
+///   - routing: i16 (offset 10) , 0=normal, -1=broadcast
+///   - field: u16 (offset 12)  , sub-type/routing, 0 for normal
+///   - payload_len: u16 (offset 14) , total message size (header + payload)
 #[repr(C)]
 struct IpcWireHeader {
     magic: u32,
@@ -519,7 +519,7 @@ fn encrypt_wifi_password(password: &str) -> Result<String, String> {
 /// That pipe speaks `{"op":...}` JSON, not the 16-byte binary MCPI frame
 /// header. Sending an MCPI header there wedges the single-threaded service
 /// (it waits for a `}` that never arrives), the app's recovery then finds the
-/// pipe busy and force-kills the service — which is what produced the
+/// pipe busy and force-kills the service , which is what produced the
 /// `7031 terminated unexpectedly` events. Never let the two protocols mix.
 pub fn is_json_ecram_pipe(path: &str) -> bool {
     #[cfg(windows)]
@@ -552,7 +552,7 @@ pub fn resolve_pipe_path() -> String {
     }
 }
 
-/// Rate limiter for IPC writes — max 100 writes per second.
+/// Rate limiter for IPC writes , max 100 writes per second.
 static IPC_WRITE_TIMES: Mutex<Vec<Instant>> = Mutex::new(Vec::new());
 const RATE_LIMIT_MAX_WRITES: usize = 100;
 const RATE_LIMIT_WINDOW: Duration = Duration::from_secs(1);
@@ -611,7 +611,7 @@ fn send_ipc_message(dst_id: u16, msg_type: u32, payload: &[u8]) -> Result<Vec<u8
             if is_json_ecram_pipe(&pipe_path) {
                 // Guard: this path is the binary MCPI broker. Speaking MCPI
                 // to the JSON ecram_service pipe wedges it (waits for a `}`
-                // that never arrives) and triggered the SCM 7031 kill cycle —
+                // that never arrives) and triggered the SCM 7031 kill cycle ,
                 // fail closed instead.
                 anyhow::bail!(
                     "Refusing to send an MCPI binary frame to the JSON ecram_service pipe ({pipe_path})"
@@ -787,7 +787,7 @@ fn read_exact_timeout(
 
     // Create an event for overlapped I/O
     // SAFETY: CreateEventW with null name creates an unnamed event.
-    // S67: RAII — the event is closed on EVERY exit path. Before, the
+    // S67: RAII , the event is closed on EVERY exit path. Before, the
     // `GetOverlappedResult(...)?` below returned WITHOUT CloseHandle,
     // leaking one event handle per failed overlapped read.
     let event_guard = crate::util::win_handle::OwnedEvent::new(unsafe {
@@ -850,7 +850,7 @@ fn read_exact_timeout(
             let wait_result = unsafe { WaitForSingleObject(event, timeout.as_millis() as u32) };
 
             if wait_result != WAIT_OBJECT_0 {
-                // Timeout — cancel the pending I/O
+                // Timeout , cancel the pending I/O
                 // SAFETY: handle is valid, overlapped is from the pending operation.
                 unsafe {
                     let _ = CancelIoEx(handle, Some(&overlapped as *const OVERLAPPED));
@@ -1337,7 +1337,7 @@ pub fn connect_wifi() -> HardwareResult<()> {
 /// With the original IoTService, the client sends power events to the service
 /// via the MCPI pipe. Our ecram_service IS the IoTService replacement and
 /// monitors power/EC events itself (via WMI/EC RAM), so when the EC pipe is
-/// active these notifications are already handled internally — we no-op to
+/// active these notifications are already handled internally , we no-op to
 /// avoid failing against a service that does not implement the MCPI pipe.
 pub fn notify_power_event(event: &PowerEvent) -> HardwareResult<()> {
     if ec_pipe_active() {
@@ -1623,7 +1623,7 @@ fn query_ec_wifi_count() -> HardwareResult<u32> {
 ///
 /// Reads the count, then iterates indices 0..count to collect all items.
 /// The connection status is fetched independently.  Individual failures are
-/// tolerated — the corresponding item is simply omitted from `networks`.
+/// tolerated , the corresponding item is simply omitted from `networks`.
 pub fn get_wifi_list() -> IotWifiList {
     let count = read_wifi_count().unwrap_or(0);
     let status = read_wifi_status().ok();
@@ -1740,7 +1740,7 @@ mod tests {
     #[test]
     fn test_charging_validation_only_values() {
         // Verify that only valid thresholds are accepted at the API level.
-        // We don't actually try the pipe — that would hang in CI.
+        // We don't actually try the pipe , that would hang in CI.
         const VALID: &[u8] = &[40, 50, 60, 70, 80, 100];
         for &v in VALID {
             assert!((40..=100).contains(&v));
@@ -1793,7 +1793,7 @@ mod tests {
 
     #[test]
     fn test_is_known_msg_type_returns_false_for_unknown_type() {
-        // 0x9999 is not a known message type — should be rejected.
+        // 0x9999 is not a known message type , should be rejected.
         assert!(!is_known_msg_type(0x9999));
     }
 

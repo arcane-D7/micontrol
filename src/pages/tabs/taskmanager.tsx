@@ -41,7 +41,7 @@ const fmtMb = (mb: number) => {
  *
  * There is no per-process network column: Windows only exposes per-PID byte
  * counters through an ETW kernel session (administrator) and the old field was
- * a hardcoded 0.0, so the column could only ever show "—" (audit F7.3). The
+ * a hardcoded 0.0, so the column could only ever show "," (audit F7.3). The
  * interface-level throughput is still shown in the summary strip.
  */
 function TaskManagerTab({ hw }: Props) {

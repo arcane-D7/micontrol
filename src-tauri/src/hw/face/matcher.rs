@@ -35,7 +35,7 @@ pub struct MatchResult {
     /// Best cosine similarity.
     pub similarity: f32,
     /// Best − best-different-profile similarity (f32::INFINITY when only one
-    /// profile exists — no ambiguity possible).
+    /// profile exists , no ambiguity possible).
     pub margin: f32,
 }
 
@@ -210,7 +210,7 @@ mod tests {
     #[test]
     fn same_name_templates_not_rivals() {
         // alice has 2 templates; bob has 1. Best is alice[0] (identical to
-        // probe). alice[1] is orthogonal to bob — but even if alice[1] were
+        // probe). alice[1] is orthogonal to bob , but even if alice[1] were
         // closer to bob, same-name templates must not count as rivals.
         let probe = vec![1.0f32, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
         let alice0 = probe.clone(); // identical → best (sim = 1)

@@ -12,14 +12,14 @@
 //! 2026-10-07 rotation, with no previous key kept anywhere.
 //!
 //! The fix keeps the audit sub-key *itself* on disk, next to the log:
-//! - `consent_audit.key`     — sub-key that signs new entries;
-//! - `consent_audit.key.old` — sub-key that signed entries before the last
+//! - `consent_audit.key`     , sub-key that signs new entries;
+//! - `consent_audit.key.old` , sub-key that signed entries before the last
 //!   rotation (written by [`pin_key_before_rotation`], called by
 //!   `auth::rotate_key` while the old master key is still on disk).
 //!
 //! Verification tries the current sub-key, then `.old`. An entry that no
 //! surviving key can verify is reported as **unverifiable (pre-rotation)** when
-//! it is older than the oldest key material we hold — it is not tampering, the
+//! it is older than the oldest key material we hold , it is not tampering, the
 //! signing key is simply gone. Entries newer than that are still reported as
 //! tampered, so the log keeps its purpose.
 
@@ -157,7 +157,7 @@ fn pin_key_files(current: &[u8; 32]) -> Result<(), String> {
 ///
 /// Must be called **before** the master key is replaced (`auth::rotate_key`).
 /// Deriving the sub-key needs the old master, which is exactly why the pin has
-/// to happen first — otherwise the history becomes permanently unverifiable,
+/// to happen first , otherwise the history becomes permanently unverifiable,
 /// as happened with the 2026-09-05 entries.
 pub fn pin_key_before_rotation() {
     match derive_audit_key() {
@@ -204,7 +204,7 @@ fn rotate_if_needed() {
 
     let size = match std::fs::metadata(&path) {
         Ok(meta) => meta.len(),
-        Err(_) => return, // File doesn't exist yet — nothing to rotate
+        Err(_) => return, // File doesn't exist yet , nothing to rotate
     };
 
     if size <= MAX_LOG_SIZE_BYTES {
@@ -285,7 +285,7 @@ pub fn log_consent_event(event: &str, policy_version: u32) {
         }),
         Err(e) => {
             log::error!("Failed to derive audit HMAC key: {e}");
-            // Write without HMAC if key is unavailable — better to log than to lose the entry
+            // Write without HMAC if key is unavailable , better to log than to lose the entry
             String::new()
         }
     };
@@ -336,7 +336,7 @@ pub fn read_audit_log() -> Vec<String> {
     }
 }
 
-/// Delete the audit log file (used by data deletion — GDPR Art.17).
+/// Delete the audit log file (used by data deletion , GDPR Art.17).
 pub fn purge_audit_log() {
     let path = audit_log_path();
     if path.exists() {
@@ -357,7 +357,7 @@ pub fn check_sentry_consent() -> bool {
     };
     match entry.get_password() {
         Ok(val) => {
-            // Handle plain string format (current — stored by setTelemetryConsent)
+            // Handle plain string format (current , stored by setTelemetryConsent)
             if val == "granted" {
                 return true;
             }
@@ -386,7 +386,7 @@ pub struct AuditVerification {
     pub unverifiable_pre_rotation: usize,
     /// Entries written without an HMAC tag (key unavailable at write time).
     pub unsigned: usize,
-    /// Entries that fail verification but are *not* pre-rotation — tampering or
+    /// Entries that fail verification but are *not* pre-rotation , tampering or
     /// on-disk corruption. One `Line N: …` message per failure.
     pub failures: Vec<String>,
 }
@@ -450,7 +450,7 @@ fn verify_entries(
         let stored_hmac = parts[1];
 
         if stored_hmac.is_empty() {
-            // Entry was written when the HMAC key was unavailable — it carries
+            // Entry was written when the HMAC key was unavailable , it carries
             // no signature, so there is nothing to verify or to distrust.
             report.unsigned += 1;
             continue;
@@ -466,7 +466,7 @@ fn verify_entries(
 
         // Neither the current nor the previous key verifies. If the entry is
         // older than every key we still hold, its signing key was rotated away
-        // before we started preserving it — unverifiable, not tampered.
+        // before we started preserving it , unverifiable, not tampered.
         let entry_ts = entry
             .split('\t')
             .next()
@@ -497,7 +497,7 @@ fn verify_entries(
 ///
 /// Returns `Ok(())` when nothing shows evidence of tampering. Entries that are
 /// merely unverifiable because they predate the preserved audit key are
-/// accepted (and logged) — see [`AuditVerification`].
+/// accepted (and logged) , see [`AuditVerification`].
 pub fn verify_audit_log() -> Result<(), String> {
     let report = verify_audit_log_report()?;
     match report.failures.first() {
@@ -569,7 +569,7 @@ mod tests {
     }
 
     /// Entries signed before a rotation must verify with the preserved `.old`
-    /// key — the exact failure in the audit (4/4 entries invalid after the
+    /// key , the exact failure in the audit (4/4 entries invalid after the
     /// 2026-10-07 rotation).
     #[test]
     fn entries_verify_against_current_or_previous_key() {
@@ -681,7 +681,7 @@ mod tests {
         }
     }
 
-    /// With no materialised key yet, the pin seeds both files from the master —
+    /// With no materialised key yet, the pin seeds both files from the master ,
     /// this is the case that was missing entirely in production.
     #[test]
     fn pin_key_files_seeds_old_when_no_current_key_exists() {
@@ -726,7 +726,7 @@ mod tests {
         assert!(content.contains("hmac="), "Log should contain HMAC tag");
 
         // The audit sub-key must be materialised next to the log, and the
-        // entry must verify against it — otherwise a later master-key rotation
+        // entry must verify against it , otherwise a later master-key rotation
         // orphans the signature (the production failure).
         let key_path = tmp.join("MiControl").join("consent_audit.key");
         let stored = read_key_file(&key_path).expect("consent_audit.key must be written");
@@ -780,7 +780,7 @@ mod tests {
         let tmp = std::env::temp_dir().join("micontrol_test_audit_rotate_none");
         std::env::set_var("LOCALAPPDATA", &tmp);
 
-        // No log file exists — rotation should be a no-op
+        // No log file exists , rotation should be a no-op
         rotate_if_needed();
 
         let log_path = tmp.join("MiControl").join("consent_audit.log");

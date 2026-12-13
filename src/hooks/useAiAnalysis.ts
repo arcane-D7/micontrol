@@ -35,7 +35,7 @@ export function useAiAnalysis(settings: AppSettings) {
     return result;
   }
 
-  /** Quick connectivity + auth test — sends a minimal prompt via backend. */
+  /** Quick connectivity + auth test , sends a minimal prompt via backend. */
   async function testConnection(): Promise<void> {
     // Check telemetry consent before sending any data to the API
     const consent = await getTelemetryConsent();

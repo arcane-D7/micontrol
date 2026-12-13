@@ -1,12 +1,12 @@
 /**
- * IoT Module panel — EC RAM access through the IoT driver.
+ * IoT Module panel , EC RAM access through the IoT driver.
  *
  * Shared by the System and Setup tabs (it used to be copy-pasted in both, and
  * the copies drifted). The honesty contract lives here:
  *
  *  - ERAM (0xFE0B0300) and SMA2 (0xFE0B0A00) are refused by the driver's
  *    address allowlist with 0x80070005 **even for SYSTEM**. That is this
- *    platform's EXPECTED state, so it renders as a calm "—" plus a hint —
+ *    platform's EXPECTED state, so it renders as a calm "," plus a hint ,
  *    never as an error banner. The backend classifies it
  *    (`blocked_kind: 'driver_blocked'`).
  *  - A missing/dead `ecram_service` (or any unclassified failure) IS a fault
@@ -167,7 +167,7 @@ export default function IotModulePanel({ hw }: { hw: HardwareInstance }) {
         );
       }
     } catch (e) {
-      // The map itself failed — that is never the expected state.
+      // The map itself failed , that is never the expected state.
       setError(errToString(e));
     } finally {
       setLoading(false);
@@ -240,7 +240,7 @@ export default function IotModulePanel({ hw }: { hw: HardwareInstance }) {
     return 'error';
   };
 
-  /** EC-derived value: real when the block is readable, "—" otherwise. */
+  /** EC-derived value: real when the block is readable, "," otherwise. */
   const ecValue = (value: string | number, unit = '') => (ecAvailable ? `${value}${unit}` : 'N/A');
 
   return (

@@ -100,7 +100,7 @@ static TRAY_HIDDEN_AT_MS: AtomicU64 = AtomicU64::new(0);
 
 /// Millisecond timestamp of when the tray popup was last shown.
 /// Guards against Windows giving focus back to the taskbar immediately after we call
-/// set_focus() — which fires Focused(false) and would auto-close the popup.
+/// set_focus() , which fires Focused(false) and would auto-close the popup.
 static TRAY_SHOWN_AT_MS: AtomicU64 = AtomicU64::new(0);
 
 #[derive(serde::Serialize)]
@@ -187,14 +187,14 @@ async fn open_main_window(app: tauri::AppHandle) -> Result<(), String> {
     // The context-menu path (`open_window_sync` via on_menu_event) already
     // runs there, which is why "Open MiControl" from the right-click menu
     // worked. This command, however, is invoked from the tray popup's
-    // WebView and lands on a tokio worker thread — calling win.show()/
+    // WebView and lands on a tokio worker thread , calling win.show()/
     // set_focus() from there silently no-ops (Win32 UI calls from the wrong
     // thread), so the hidden/minimized main window never appeared.
     // Fix: marshal the whole raise sequence onto the main thread.
     //
     // S55 FIX 15: do NOT hide the popup here. Hiding the popup from the
     // backend can race the in-flight invoke (the popup's WebView gets torn
-    // down while the call is still pending, cancelling it — observed as
+    // down while the call is still pending, cancelling it , observed as
     // "Open App does nothing"). The popup hides itself via its focus-loss
     // handler as soon as the main window takes focus.
     let app_for_main = app.clone();
@@ -206,7 +206,7 @@ async fn open_main_window(app: tauri::AppHandle) -> Result<(), String> {
 /// Build a webview window with the WebView2 UDF-lock retry.
 ///
 /// `tauri_runtime_wry` fails with `HRESULT(0x800700AA)` (`ERROR_BUSY`) while a
-/// previous `msedgewebview2.exe` still holds the WebView2 user-data folder —
+/// previous `msedgewebview2.exe` still holds the WebView2 user-data folder ,
 /// the exact failure logged twice in production (`22:19:16` / `22:19:40`,
 /// 63 s and 87 s after a crash relaunch). `build()` used to be called as
 /// `let _ = …build()`, so the error was dropped and the app carried on with no
@@ -499,7 +499,7 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             // When a second instance is launched, focus the existing window
             // instead. If the main window is GONE (WebView2 crashed and the
-            // window handle was destroyed — the zombie regression), rebuild it
+            // window handle was destroyed , the zombie regression), rebuild it
             // on the spot so the user's launch actually shows the UI again
             // (previously nothing happened because the window no longer
             // existed and nobody recreated it).
@@ -518,18 +518,18 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_shell::init());
 
-    // MCP Bridge plugin — enables AI assistants to inspect and interact
+    // MCP Bridge plugin , enables AI assistants to inspect and interact
     // with the Tauri app (screenshots, DOM, IPC calls, console logs).
     // S55 FIX 20: enabled in ALL builds behind the user-facing Settings →
     // "MCP Integration" toggle (persisted flag, OFF by default). It was
     // previously `#[cfg(debug_assertions)]`-only, which made the installed
-    // release build impossible to debug remotely — exactly when we need it.
+    // release build impossible to debug remotely , exactly when we need it.
     // The toggle gate (`start_socket_server`/bridge init) is the security
     // boundary, not the build profile.
     //
     // VAGA F4 (audit 2026-11-07 §7.1): the bare `init()` binds 0.0.0.0, i.e.
     // the WebSocket gives *any host on the LAN* screenshots/DOM/input control
-    // — and 0.0.0.0 is exactly what makes Windows raise the "Allow MiControl
+    // , and 0.0.0.0 is exactly what makes Windows raise the "Allow MiControl
     // to communicate on these networks" firewall dialog. The bridge now binds
     // 127.0.0.1 (util::mcp_config::bridge_config), which is enough for every
     // local MCP client and never triggers the prompt. The separate
@@ -547,15 +547,15 @@ pub fn run() {
         builder
     };
 
-    // P3GLEG tauri-plugin-mcp — MCP server (screenshots, DOM access,
+    // P3GLEG tauri-plugin-mcp , MCP server (screenshots, DOM access,
     // input simulation, IPC inspection, log querying). TCP localhost:4000.
     //
     // Availability (same capabilities in dev and in the installed app):
     //   - start_socket_server = MCP integration toggle (registry flag,
     //     persisted in Settings → "MCP Integration"). The socket server is a
     //     local backdoor that grants any same-user process arbitrary JS
-    //     execution — it MUST stay OFF unless the user explicitly enables it.
-    //   - allow_release_builds(true) — the plugin otherwise refuses to start
+    //     execution , it MUST stay OFF unless the user explicitly enables it.
+    //   - allow_release_builds(true) , the plugin otherwise refuses to start
     //     the socket server in release builds; the user-facing toggle needs it.
     //   - The frontend guest bindings (`setupPluginListeners`) run in all
     //     builds so query_page/click/read_text work identically in the
@@ -589,7 +589,7 @@ pub fn run() {
             get_battery_care,
             set_battery_care,
             get_perf_debug,
-            // P2-6: scenario rules (auto perf-mode on AC/DC) — HKCU config + status
+            // P2-6: scenario rules (auto perf-mode on AC/DC) , HKCU config + status
             get_scenario_rules,
             set_scenario_rules,
             get_ecram_map,
@@ -608,7 +608,7 @@ pub fn run() {
             get_iot_device_info,
             get_iot_wifi_list,
             iot_notify_event,
-            // IoT device control — no consolidated replacement exists for these,
+            // IoT device control , no consolidated replacement exists for these,
             // so they stay registered even though the UI does not call them yet.
             iot_connect_wifi,
             iot_write_wifi_item,
@@ -637,7 +637,7 @@ pub fn run() {
             wifi_disconnect,
             // System info
             get_system_info,
-            // Overview — identity + specs (NPU, memory modules, storage, panel)
+            // Overview , identity + specs (NPU, memory modules, storage, panel)
             get_overview_snapshot,
             // Battery
             get_battery_info,
@@ -728,49 +728,49 @@ pub fn run() {
             // MCP integration toggle (Settings → "MCP Integration")
             mcp_get_enabled,
             mcp_set_enabled,
-            // Data export — GDPR Art.20 (S19-16)
+            // Data export , GDPR Art.20 (S19-16)
             export_user_data,
             reveal_in_explorer,
             open_external_url,
-            // Cross-device (MIOT-04+) — BLE presence
+            // Cross-device (MIOT-04+) , BLE presence
             commands::crossdevice::get_presence_status,
             commands::crossdevice::get_presence_config,
             commands::crossdevice::set_presence_config,
             commands::crossdevice::scan_presence_now,
             commands::crossdevice::ble_discover,
-            // Cross-device — BLE advertising (PC discoverability)
+            // Cross-device , BLE advertising (PC discoverability)
             commands::crossdevice::ble_advertise_config,
             commands::crossdevice::set_ble_advertise_config,
             commands::crossdevice::ble_advertise_status,
-            // Cross-device (MIOT-06) — LocalSend LAN file transfer
+            // Cross-device (MIOT-06) , LocalSend LAN file transfer
             commands::crossdevice::localsend_discover,
             commands::crossdevice::localsend_send_files,
             commands::crossdevice::localsend_receiver_start,
             commands::crossdevice::localsend_receiver_stop,
             commands::crossdevice::localsend_receiver_status,
-            // Cross-device (MIOT-06) — LocalSend consent + receiver settings
+            // Cross-device (MIOT-06) , LocalSend consent + receiver settings
             commands::crossdevice::localsend_respond_consent,
             commands::crossdevice::localsend_config,
             commands::crossdevice::localsend_set_auto_accept,
             commands::crossdevice::localsend_set_max_upload_mb,
-            // Cross-device (MIOT-07) — scrcpy phone-camera webcam
+            // Cross-device (MIOT-07) , scrcpy phone-camera webcam
             commands::crossdevice::scrcpy_status,
             commands::crossdevice::scrcpy_start,
             commands::crossdevice::scrcpy_stop,
             commands::crossdevice::scrcpy_install,
-            // Cross-device (MIOT-08) — on-device transcription via sherpa-onnx
+            // Cross-device (MIOT-08) , on-device transcription via sherpa-onnx
             commands::crossdevice::transcription_status,
             commands::crossdevice::transcription_download_model,
             commands::crossdevice::transcription_install_binary,
             commands::crossdevice::transcribe_audio,
-            // Cross-device (MIOT-10) — KDE Connect discovery + ping MVP
+            // Cross-device (MIOT-10) , KDE Connect discovery + ping MVP
             commands::crossdevice::kde_discover,
             commands::crossdevice::kde_ping,
-            // Cross-device (MIOT-11) — NFC pairing guidance + custom tag payload
+            // Cross-device (MIOT-11) , NFC pairing guidance + custom tag payload
             commands::crossdevice::nfc_guidance,
             commands::crossdevice::nfc_build_custom,
             commands::crossdevice::nfc_open_link,
-            // Cross-device (MIOT-12) — Syncthing REST status + folder toggle
+            // Cross-device (MIOT-12) , Syncthing REST status + folder toggle
             commands::crossdevice::syncthing_status,
             commands::crossdevice::syncthing_set_folder,
             // WMAA / WMI MiInterface (elevated bridge)
@@ -879,7 +879,7 @@ pub fn run() {
         ])
         .setup(|app| {
             // S26-006: `--minimized` start (autostart / watchdog relaunch):
-            // begin tray-only — hide the main window right away.
+            // begin tray-only , hide the main window right away.
             if std::env::args().any(|a| a == "--minimized") {
                 if let Some(main_win) = app.get_webview_window("main") {
                     let _ = main_win.hide();
@@ -911,7 +911,7 @@ pub fn run() {
                 }
             });
 
-            // Hardware discovery — load cached profile or scan on first run
+            // Hardware discovery , load cached profile or scan on first run
             let data_dir = app
                 .path()
                 .app_data_dir()
@@ -977,8 +977,8 @@ pub fn run() {
             //
             // Post-reboot self-heal for the MiControlFace auth service runs
             // AFTER the bridge: it crashes ~60 min after boot (0xc0000005 in
-            // FrameServerClient.dll_unloaded — MSMF camera in a Session-0
-            // SYSTEM service) and — lacking SCM failure actions — stays
+            // FrameServerClient.dll_unloaded , MSMF camera in a Session-0
+            // SYSTEM service) and , lacking SCM failure actions , stays
             // STOPPED-1067 forever, breaking Face Unlock after every reboot.
             // Serializing the two ensures the autonomous bridge (preferred
             // channel, no UAC) is up to carry the face command instead of the
@@ -1013,7 +1013,7 @@ pub fn run() {
             crate::health_supervisor::start();
 
             // P8 (audit 2026-11-07): one-time summary of every elevated command
-            // that failed during the first two minutes — command, elapsed and
+            // that failed during the first two minutes , command, elapsed and
             // reason. Background commands never prompt for UAC (MIOT-38), so
             // without this summary their failures were silent.
             crate::elev_bridge::spawn_boot_summary();
@@ -1074,7 +1074,7 @@ pub fn run() {
             // → SCM restart → health check redispatch → crash again). The
             // unreachable elevated branch behind it (`restore_sys_opt_all` +
             // `sys_opt::restore_all`) was removed in the 2026-11 audit cleanup
-            // — no command or frontend path ever dispatched it. Every tweak is
+            // , no command or frontend path ever dispatched it. Every tweak is
             // persisted in the registry and the user can re-apply any of them
             // individually from the Debloater UI. Reinstate a sweep only
             // alongside a crash-proof, observable implementation.
@@ -1102,13 +1102,13 @@ pub fn run() {
             #[cfg(windows)]
             crate::hw::charging::start_charge_hold_supervisor();
 
-            // MIOT-01: IoT event listener — synthesizes power/charging/low-
+            // MIOT-01: IoT event listener , synthesizes power/charging/low-
             // battery events into native OSD notifications. Reads config from
             // HKCU\SOFTWARE\MiControl\IotEvents; fully isolated from other HW.
             // MIOT-02: the hook now applies user scenario rules (auto perf-mode
             // on AC/battery). P2-6 (audit 2026-11-07): the rules ride the
-            // elevated dispatcher — the previous in-process call died on the
-            // HKLM ACL — and the HKCU config key is created up front so the
+            // elevated dispatcher , the previous in-process call died on the
+            // HKLM ACL , and the HKCU config key is created up front so the
             // feature has a durable configuration instead of "no rules".
             #[cfg(windows)]
             {
@@ -1119,13 +1119,13 @@ pub fn run() {
                 crate::hw::iot_events::start_iot_event_listener();
             }
 
-            // MIOT-03: IoT pipe watchdog — if the ecram/MCPI pipe disappears
+            // MIOT-03: IoT pipe watchdog , if the ecram/MCPI pipe disappears
             // (crash, update, service stop) the recovery path reinstalls and
             // restarts the ecram service. Runs on a 30 s cycle with cooldown.
             #[cfg(windows)]
             crate::hw::iot_watchdog::start_iot_watchdog();
 
-            // MIOT-04: BLE phone presence — starts only if the user enabled it
+            // MIOT-04: BLE phone presence , starts only if the user enabled it
             // in the registry; the monitor is a no-op otherwise.
             #[cfg(windows)]
             if crate::hw::ble_presence::get_presence_status().enabled {
@@ -1135,7 +1135,7 @@ pub fn run() {
             // MIOT-38: BLE advertising. The publisher lives on its own COM
             // thread and does not survive a restart, so a persisted
             // `BleAdvertise\Enabled=1` was silently ignored until the user
-            // toggled it again — while the UI claimed "advertising active".
+            // toggled it again , while the UI claimed "advertising active".
             // Re-arm it here and let the UI read `ble_advertise_status` for
             // the real state.
             #[cfg(windows)]
@@ -1157,16 +1157,16 @@ pub fn run() {
             // S39-003: bounded periodic OS Turbo measurement worker. Idempotent;
             // the worker self-gates on the persisted enabled flag, so starting it
             // while OS Turbo is disabled is a no-op. It only reads back process
-            // state and, on drift, dispatches a bridge-only reapply — never EC/
+            // state and, on drift, dispatches a bridge-only reapply , never EC/
             // fan/power-limit writes, never UAC or scheduled-task fallback.
             crate::hw::os_turbo::start_worker();
 
-            // S32-005: Heartbeat — the SYSTEM bridge watchdog uses this to
+            // S32-005: Heartbeat , the SYSTEM bridge watchdog uses this to
             // distinguish a healthy UI from a frozen zombie. Write the first
             // one NOW (setup has finished, tray+main window exist) and keep
             // refreshing it on a ticker. The app handle lets the heartbeat
-            // probe real UI liveness (main window alive) — not just the
-            // process — so a WebView2 crash without a handler cannot keep a
+            // probe real UI liveness (main window alive) , not just the
+            // process , so a WebView2 crash without a handler cannot keep a
             // fresh heartbeat while the UI is dead.
             crate::hw::crash_recovery::set_app_handle(app.handle().clone());
             crate::hw::crash_recovery::write_heartbeat();
@@ -1206,7 +1206,7 @@ pub fn run() {
                 .on_tray_icon_event(|tray, event| {
                     if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, position, .. } = event {
                         // NOTE: on_tray_icon_event fires on the main thread in Tauri v2 (Windows
-                        // message pump).  Call toggle_tray_popup directly — do NOT wrap in
+                        // message pump).  Call toggle_tray_popup directly , do NOT wrap in
                         // run_on_main_thread, that would deadlock the message pump.
                         let app = tray.app_handle();
                         toggle_tray_popup(app, &position);
@@ -1218,7 +1218,7 @@ pub fn run() {
             // WebView2 initialisation takes 2-5 s; doing it eagerly at startup avoids
             // that cold-start delay when the user first clicks the tray icon.
             // `build_tray_popup` retries the transient WebView2 UDF lock
-            // (0x800700AA) — otherwise the popup exists but never initialises and
+            // (0x800700AA) , otherwise the popup exists but never initialises and
             // reports 0×0 on the first click.
             match build_tray_popup(app.handle()) {
                 Ok(_) => log::info!("[tray] pre-created tray popup OK"),
@@ -1271,14 +1271,14 @@ pub fn run() {
                     // A popup that was never shown has no show-age to protect.
                     if crate::util::log_fields::elapsed_since(now, shown_at).unwrap_or(u64::MAX) < 500
                     {
-                        return; // too soon after show — ignore this focus-loss
+                        return; // too soon after show , ignore this focus-loss
                     }
                     TRAY_HIDDEN_AT_MS.store(now_ms(), Ordering::Relaxed);
                     window.hide().ok();
                 }
                 tauri::WindowEvent::Destroyed if window.label() == "main" => {
                     // S38: The main window (and its WebView2) was destroyed
-                    // without the process exiting — e.g. a webview/tray crash
+                    // without the process exiting , e.g. a webview/tray crash
                     // that killed the browser process but left the Tauri
                     // process alive. Previously this produced a zombie: the
                     // app kept running (tray + heartbeat) but clicking "Open
@@ -1303,7 +1303,7 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building MiControl")
         .run(|_app_handle, event| {
-            // P4: every clean shutdown funnels through `RunEvent::Exit` —
+            // P4: every clean shutdown funnels through `RunEvent::Exit` ,
             // tray Quit, `app.exit(0)` from any command, and the dev-mode
             // window close. Log the lifecycle marker and persist it so the
             // next start can tell "clean" from "crash/kill".
@@ -1322,7 +1322,7 @@ async fn resize_tray_popup(app: tauri::AppHandle, height: f64) -> Result<(), Str
     let height = height.clamp(MIN_H, MAX_H);
     if let Some(window) = app.get_webview_window("tray") {
         // S64: resolve the scale from the window's monitor, not from
-        // `window.scale_factor()` — the latter is stale for a hidden window.
+        // `window.scale_factor()` , the latter is stale for a hidden window.
         let scale = popup_scale(&window, None);
         let pos = window.outer_position().map_err(|e| e.to_string())?;
         let cur = window.inner_size().map_err(|e| e.to_string())?;
@@ -1370,13 +1370,13 @@ async fn resize_tray_popup(app: tauri::AppHandle, height: f64) -> Result<(), Str
         let new_h_phys = (height * scale).round() as u32;
         let new_y = (bottom_phys - new_h_phys as i32).max(0);
         // S63: never trust the current width. A hidden/pre-created popup window can
-        // report (or get clamped to) a wrong inner_size — observed live as a width
+        // report (or get clamped to) a wrong inner_size , observed live as a width
         // collapse from 300 to 171 px, which this resizer then preserved forever,
         // clipping the right side of the popup. The CSS content width is fixed at
         // POPUP_W, so enforce it on every resize. This also self-heals a corrupted
         // window on the first ResizeObserver tick after show.
         let new_w_phys = (POPUP_W * scale).round() as u32;
-        // Apply — size first, then position so there's no flicker
+        // Apply , size first, then position so there's no flicker
         window
             .set_size(tauri::PhysicalSize::new(new_w_phys, new_h_phys))
             .map_err(|e| e.to_string())?;
@@ -1401,7 +1401,7 @@ fn now_ms() -> u64 {
 /// `window.scale_factor()` is unreliable for a HIDDEN or just-shown popup: it
 /// caches the scale from the monitor the window was last associated with, so a
 /// display-scaling change (or a move between monitors with different DPI) makes
-/// it report a stale value — observed live as `scale=1.75` on one call and
+/// it report a stale value , observed live as `scale=1.75` on one call and
 /// `scale=1.00` on the very next call within the same show, with a physical
 /// size (525x1365) left over from the 1.75 era. The resulting mismatch put the
 /// popup at the top of the screen (`y≈19`) with a stale physical size.
@@ -1474,7 +1474,7 @@ fn open_window_sync(app: &tauri::AppHandle) {
 }
 
 /// True when the popup window handle exists but has never been given a client
-/// area — the signature of a WebView2 that failed to initialise (observed in
+/// area , the signature of a WebView2 that failed to initialise (observed in
 /// production: `[tray] popup physical size looks stale (0x0 px …)` right after
 /// `failed to create webview: HRESULT(0x800700AA)`). `set_size` cannot revive
 /// such a window: only a fresh WebView2 host window can.
@@ -1490,7 +1490,7 @@ fn popup_is_uninitialised(window: &tauri::WebviewWindow) -> bool {
 /// The old heal path only forced 300×460 with `set_size` and carried on, so a
 /// 0×0 popup stayed 0×0: it "opened" invisible while Tauri reported
 /// `is_visible=true`, and the next tray click took the toggle-off branch. A
-/// WebView2 that never initialised cannot be resized back to life — recreate it.
+/// WebView2 that never initialised cannot be resized back to life , recreate it.
 fn ensure_tray_popup(app: &tauri::AppHandle) -> Option<tauri::WebviewWindow> {
     if let Some(popup) = app.get_webview_window("tray") {
         if !popup_is_uninitialised(&popup) {
@@ -1611,7 +1611,7 @@ fn toggle_tray_popup(app: &tauri::AppHandle, click_pos: &tauri::PhysicalPosition
         // handler that fired when the user clicked the tray icon (mouse-down on
         // tray area steals focus before mouse-up fires the TrayIconEvent::Click).
         // If hidden less than 300 ms ago, treat this click as a toggle-off and
-        // do NOT re-show — the popup should stay closed.
+        // do NOT re-show , the popup should stay closed.
         // P6: real duration (or `unset` when the popup was never hidden).
         let now = now_ms();
         let hidden_at = TRAY_HIDDEN_AT_MS.load(Ordering::Relaxed);
@@ -1624,7 +1624,7 @@ fn toggle_tray_popup(app: &tauri::AppHandle, click_pos: &tauri::PhysicalPosition
             return;
         }
     }
-    // Exists but hidden long enough ago (or missing) — position and show.
+    // Exists but hidden long enough ago (or missing) , position and show.
     // `show_tray_popup` recreates the window when the webview never initialised.
     show_tray_popup(app, Some(click_pos));
 }
@@ -1732,7 +1732,7 @@ fn position_popup_at_tray(window: &tauri::WebviewWindow) {
     // click point) instead of the stale `window.scale_factor()`.
     let scale = popup_scale(window, None);
     let pw = POPUP_W * scale;
-    // S63/S64: same stale-size heal as position_popup — see `heal_popup_size`.
+    // S63/S64: same stale-size heal as position_popup , see `heal_popup_size`.
     let ph = heal_popup_size(window, scale);
     let gap = POPUP_GAP * scale;
 
@@ -1830,7 +1830,7 @@ fn redact_unc_path(s: &str) -> String {
                 result = result.replacen(&unc_prefix, "\\\\[REDACTED_PATH]", 1);
             }
         } else {
-            // \\server with no share — just redact what we have
+            // \\server with no share , just redact what we have
             let unc_prefix = result[start..].to_string();
             result = result.replacen(&unc_prefix, "\\\\[REDACTED_PATH]", 1);
         }

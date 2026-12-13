@@ -1,7 +1,7 @@
 //! Lifecycle markers for the application log.
 //!
 //! Finding **P4** of the 2026-11-07 audit: the log went silent for **30 h 44
-//! min** with no shutdown marker at all — there was no way to tell a clean exit
+//! min** with no shutdown marker at all , there was no way to tell a clean exit
 //! from a crash, a `TerminateProcess` or a power loss.
 //!
 //! This module keeps a tiny `session.marker` file next to the log:
@@ -24,7 +24,7 @@
 //! Installer-initiated shutdown
 //! ────────────────────────────
 //! An update or uninstall kills the app with `KillProcess`/`taskkill`, which
-//! can never run the `RunEvent::Exit` handler — the marker stays at
+//! can never run the `RunEvent::Exit` handler , the marker stays at
 //! `state=running` and the next start would report a phantom
 //! "possible crash/kill" (audit 2026-11-08: the installer's KillAppProcess was
 //! the source of those false alarms).
@@ -32,9 +32,9 @@
 //! The installer therefore *announces* the intentional kill first, in two
 //! places:
 //!
-//! * `<log_dir>\session.marker` with `state=installer-shutdown` — correct when
+//! * `<log_dir>\session.marker` with `state=installer-shutdown` , correct when
 //!   the user runs the installer themselves (UAC elevation keeps the profile);
-//! * `%ProgramData%\MiControl\installer-shutdown.marker` — the machine-wide
+//! * `%ProgramData%\MiControl\installer-shutdown.marker` , the machine-wide
 //!   copy, because the bridge launches the installer as SYSTEM, where
 //!   `%LOCALAPPDATA%` is the system profile and not the user's log dir.
 //!
@@ -47,12 +47,12 @@
 //! start emits:
 //!
 //! ```text
-//! [WARN ] applog: previous session ended without shutdown marker — possible crash/kill
+//! [WARN ] applog: previous session ended without shutdown marker , possible crash/kill
 //! ```
 //!
 //! Writes are best effort: a failure to write the marker must never affect the
 //! application. The marker lives in the same directory as the log and is
-//! human-readable on purpose — no registry, no binary format, no new deps.
+//! human-readable on purpose , no registry, no binary format, no new deps.
 
 use std::fs;
 use std::io::{self, Write};
@@ -78,7 +78,7 @@ pub enum SessionState {
     /// The process panicked; the panic hook recorded it.
     Panic,
     /// The installer/uninstaller announced the kill before terminating us.
-    /// Intentional termination — not a crash.
+    /// Intentional termination , not a crash.
     InstallerShutdown,
     /// A state written by a newer build / unknown value.
     Unknown(String),
@@ -130,7 +130,7 @@ pub enum PreviousSession {
     None,
     /// The previous session recorded a clean shutdown.
     Clean { clean_at: Option<String> },
-    /// `state=running` survived — the process never reached its shutdown path.
+    /// `state=running` survived , the process never reached its shutdown path.
     Running { started_at: Option<String> },
     /// The panic hook fired and the marker was never upgraded to `clean`.
     Panic { at: Option<String> },
@@ -210,7 +210,7 @@ pub struct InstallerAnnouncement {
 ///
 /// `log_dir` is the directory holding `session.marker`; its mtime is the start
 /// of the last session. The announcement is only considered to belong to that
-/// session when it was written **after** the session started — a leftover
+/// session when it was written **after** the session started , a leftover
 /// marker from an older install can never mask a real crash.
 pub fn read_installer_announcement(
     log_dir: &Path,

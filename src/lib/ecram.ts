@@ -12,7 +12,7 @@ export const ECRAM_NO_DATA = 'N/A';
  * `get_ecram_map` falls back to `partial_eram_map_from_wmi()` when the IoT
  * driver denies the ERAM read on this platform: every numeric field is 0 and
  * `raw_hex` is the literal `"UNAVAILABLE"`. Those zeros are absence of data,
- * not "0 W" / "0 mV" / "0 °C" — rendering them as measurements tells the user
+ * not "0 W" / "0 mV" / "0 °C" , rendering them as measurements tells the user
  * the hardware is idle at 0 V while the PC is on the charger.
  *
  * Prefers the backend's explicit `ecram_available` flag when it exists and
@@ -27,7 +27,7 @@ export function isEcramAvailable(map: EramMap | null | undefined): boolean {
 
 /**
  * Format one EC value: `value` + optional unit when the map is trustworthy,
- * `—` otherwise. Every reader of `EramMap` must go through this so a blocked
+ * `,` otherwise. Every reader of `EramMap` must go through this so a blocked
  * ERAM never renders as a reading.
  */
 export function ecramText(

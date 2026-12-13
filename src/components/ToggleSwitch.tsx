@@ -9,7 +9,7 @@ interface ToggleSwitchProps {
 }
 
 /**
- * ToggleSwitch — o mesmo `Switch`, sem a linha label+descrição.
+ * ToggleSwitch , o mesmo `Switch`, sem a linha label+descrição.
  * Existe para não partir as chamadas que já usam este nome; os dois donos do
  * mesmo controlo passam a ser um só (`ui/switch`).
  */

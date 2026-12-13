@@ -10,19 +10,19 @@
 //! This module is only reachable through `elevated::dispatch()`, i.e. from the
 //! two sanctioned elevation paths:
 //!
-//! * `MiControlBridge` — the autonomous service, running as
+//! * `MiControlBridge` , the autonomous service, running as
 //!   `NT AUTHORITY\SYSTEM` (pipe path);
-//! * `MiControlElevated` — the scheduled task, `RunLevel=HighestAvailable` on
+//! * `MiControlElevated` , the scheduled task, `RunLevel=HighestAvailable` on
 //!   the interactive user's token (command-file path).
 //!
 //! Both carry an administrator token, which is what `wevtutil` needs. The task
-//! path is *not* SYSTEM — it is the user's own elevated token — so nothing
+//! path is *not* SYSTEM , it is the user's own elevated token , so nothing
 //! here may assume SYSTEM-only privileges (e.g. it must not resolve paths
 //! through `%USERPROFILE%`, which would be the service profile on the pipe
 //! path and the user's profile on the task path).
 //!
 //! Verified on this host: `wevtutil gl Application` reports channel access
-//! `(A;;0x7;;;BA)(A;;0x3;;;IU)` — interactive users may read/append (0x1|0x2)
+//! `(A;;0x7;;;BA)(A;;0x3;;;IU)` , interactive users may read/append (0x1|0x2)
 //! but only Builtin Administrators (0x7, which includes 0x4 = clear),
 //! SYSTEM (0xf0007) and Server Operators may clear the channel.
 //!
@@ -95,7 +95,7 @@ pub fn archive_event_log() -> Result<ArchiveOutcome, String> {
     )
 }
 
-/// `%PROGRAMDATA%\MiControl` — the machine-wide state directory shared with
+/// `%PROGRAMDATA%\MiControl` , the machine-wide state directory shared with
 /// the bridge/watchdog logs.
 fn program_data_dir() -> PathBuf {
     std::env::var_os("ProgramData")
@@ -203,7 +203,7 @@ fn check_channel(channel: &str) -> Result<(), String> {
 /// `Application-YYYYMMDD-HHMMSS.evtx` in UTC.
 ///
 /// Zero-padded and fixed-width, so lexicographic order equals chronological
-/// order — the retention pass relies on that instead of file mtimes.
+/// order , the retention pass relies on that instead of file mtimes.
 fn archive_file_name(now: u64) -> String {
     let (y, mo, d, h, mi, s) = utc_parts(now);
     format!("{ARCHIVE_PREFIX}{y:04}{mo:02}{d:02}-{h:02}{mi:02}{s:02}{ARCHIVE_EXT}")
@@ -241,7 +241,7 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
 /// `Some(seconds_remaining)` when the last archival is inside the window.
 ///
 /// A latch timestamp in the future (clock moved backwards) counts as "just
-/// now" — conservative, never a free extra run.
+/// now" , conservative, never a free extra run.
 fn too_soon(last: u64, now: u64) -> Option<u64> {
     let elapsed = now.saturating_sub(last);
     if elapsed < MIN_INTERVAL_SECS {

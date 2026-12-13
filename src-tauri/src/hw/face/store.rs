@@ -1,4 +1,4 @@
-//! Face gallery store — encrypted on-disk persistence of feature vectors.
+//! Face gallery store , encrypted on-disk persistence of feature vectors.
 //!
 //! Port of the reference `face_hello/store.py` approach:
 //! - Stores **feature vectors only** (no photos).
@@ -172,7 +172,7 @@ mod dpapi {
         };
         let mut out_blob = CRYPT_INTEGER_BLOB::default();
         // SAFETY: valid pointers; out_blob allocated by DPAPI (we intentionally
-        // do not free — small, process-lifetime blobs).
+        // do not free , small, process-lifetime blobs).
         let hr = unsafe {
             CryptProtectData(
                 &in_blob,

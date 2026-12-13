@@ -41,7 +41,7 @@ interface Props {
   hw: Hardware;
 }
 
-// ── Smart brightness model — honest status ──────────────────────────────────
+// ── Smart brightness model , honest status ──────────────────────────────────
 //
 // The learned model is only applied when the adaptive loop runs in "smart"
 // mode. Production currently holds 295,919 samples across 201 mature buckets
@@ -247,7 +247,7 @@ function SystemTab({ hw }: Props) {
         )}
       </div>
 
-      {/* Smart brightness model — what is actually in effect */}
+      {/* Smart brightness model , what is actually in effect */}
       <SmartModelStatusCard hw={hw as unknown as HardwareInstance} />
 
       <EcLogDiagnosticsCard />

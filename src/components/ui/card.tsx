@@ -1,12 +1,12 @@
 /**
- * Card — superfície hairline: 1 px, raio 12, **zero sombra** (spec §2.4/§3.1).
+ * Card , superfície hairline: 1 px, raio 12, **zero sombra** (spec §2.4/§3.1).
  *
  * Sem `style={{}}`: a regra da vaga 1 é que nada em `components/ui/` escreve
  * estilos inline. O título é `h2` real (a app hoje tem `h1=h2=h3=0`).
  *
  * `icon`/`meta`/`footer`/`selectable`/`selected`/`loading` vêm da API do
  * theme-core e ficam para não deixar consumidores sem cartão. Só se desenham
- * quando pedidos — o cartão da bateria continua a usar `title`+`action`.
+ * quando pedidos , o cartão da bateria continua a usar `title`+`action`.
  */
 
 import type { ReactNode } from 'react';
@@ -26,7 +26,7 @@ export interface CardProps {
   selected?: boolean;
   loading?: boolean;
   className?: string;
-  /** Marca o card como "sem leitura" — hairline superior passa a `--warning`. */
+  /** Marca o card como "sem leitura" , hairline superior passa a `--warning`. */
   stale?: boolean;
   id?: string;
   onClick?: () => void;

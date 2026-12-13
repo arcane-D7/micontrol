@@ -1,5 +1,5 @@
 /**
- * usePowerProfiles — lifecycle tests for the app-level Power Profiles hook.
+ * usePowerProfiles , lifecycle tests for the app-level Power Profiles hook.
  *
  * Regression target (audit 2026-11-07, P2-6): the AC/DC auto-switch used to be
  * a `useEffect` inside `PerformanceTab`, which `MainWindow` remounts on every

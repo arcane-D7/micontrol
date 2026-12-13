@@ -1,5 +1,5 @@
 /**
- * Bateria — bloco 2..5 (herói, barra com marca do limite, fase de carga,
+ * Bateria , bloco 2..5 (herói, barra com marca do limite, fase de carga,
  * fonte/potência/tempo) e bloco 9 (detalhes).
  *
  * Os três estados de leitura da spec §5.5 vivem aqui:
@@ -13,7 +13,7 @@
  * não têm tradução em classe.
  *
  * Merge f4/battery-poc × f4/tabs-cognitive: a estrutura é a do POC aprovado, e
- * o texto mantém o glossário do tabs-cognitive — "Faltam para os 80%" diz a que
+ * o texto mantém o glossário do tabs-cognitive , "Faltam para os 80%" diz a que
  * nível a estimativa se refere (um tempo sem alvo não responde a nada).
  */
 
@@ -89,7 +89,7 @@ export function chargePhaseMessage(
   }
 }
 
-/** Banda de saúde explícita — um número sem escala não significa nada. */
+/** Banda de saúde explícita , um número sem escala não significa nada. */
 export function healthBand(pct: number): {
   key: StringKey;
   tone: 'success' | 'warning' | 'danger';
@@ -103,7 +103,7 @@ export interface BatteryInfoProps {
   battery: BatteryData | null;
   /** Limite configurado (0–100); 100 = sem limite. */
   threshold?: number;
-  /** Alias antigo de `threshold` — aceite para os chamadores da tab cognitiva. */
+  /** Alias antigo de `threshold` , aceite para os chamadores da tab cognitiva. */
   limit?: number;
   /** null = ainda não se sabe (a ler `get_battery_care`). */
   care?: boolean | null;
@@ -342,7 +342,7 @@ export interface BatteryDetailsProps {
   battery: BatteryData;
 }
 
-/** Bloco 9 — as 5 linhas de "a bateria está boa?". */
+/** Bloco 9 , as 5 linhas de "a bateria está boa?". */
 export function BatteryDetails({ battery }: BatteryDetailsProps) {
   const band = healthBand(battery.health_percent);
   const healthPct = battery.designed_capacity_mwh

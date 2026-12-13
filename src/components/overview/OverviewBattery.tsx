@@ -1,11 +1,11 @@
 /**
- * Bateria — o resumo que a tab Bateria tem em detalhe.
+ * Bateria , o resumo que a tab Bateria tem em detalhe.
  *
  * O que o Overview mostrava antes era só "carregador ligado". Aqui entram
  * nível, fase de carga, saúde, desgaste, capacidade real vs. de fábrica,
  * ciclos, potência do adaptador, tensão, tempo estimado, limite e modo care.
  *
- * A fase e a banda de saúde vêm de `lib/batteryState` e de `BatteryInfo` — as
+ * A fase e a banda de saúde vêm de `lib/batteryState` e de `BatteryInfo` , as
  * mesmas funções que a tab Bateria usa, para os dois ecrãs nunca dizerem coisas
  * diferentes sobre o mesmo estado.
  *

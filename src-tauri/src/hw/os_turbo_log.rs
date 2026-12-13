@@ -278,8 +278,8 @@ impl ActionRecord {
 
     /// Attach how many processes the action covered.
     ///
-    /// A count is not identifying — the record still has no name, pid, path or
-    /// error text — but it is the difference between "something happened" and
+    /// A count is not identifying , the record still has no name, pid, path or
+    /// error text , but it is the difference between "something happened" and
     /// "three background processes were throttled".
     pub fn with_affected(mut self, count: u32) -> Self {
         self.processes_affected = Some(count);

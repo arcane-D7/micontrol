@@ -1,15 +1,15 @@
 /**
- * System log — o sítio próprio dos erros (a sidebar NÃO é um log).
+ * System log , o sítio próprio dos erros (a sidebar NÃO é um log).
  *
  * Substitui o banner vermelho permanente da sidebar: o botão discreto do
  * rodapé da sidebar (`IconButton` 32 px, glifo `alert-triangle`, rótulo
- * "System log") abre este painel com as últimas entradas de erro — o
+ * "System log") abre este painel com as últimas entradas de erro , o
  * `hardware.error` vivo do hook de hardware + o `errors.log` real escrito
  * pelo backend, lido pelo comando existente `read_error_log` (formato
  * `{rfc3339} [{target}] ERROR: {message}`, retenção de 7 dias).
  *
  * Cada linha tem timestamp, severidade e um botão Copy. Sem emojis, sem
- * texto de erro permanente na navegação — o estado na sidebar é um botão de
+ * texto de erro permanente na navegação , o estado na sidebar é um botão de
  * 32 px em tinta neutra que só ganha a tinta de aviso quando há um erro vivo.
  */
 
@@ -31,11 +31,11 @@ interface LogEntry {
 export interface SystemLogPanelProps {
   open: boolean;
   onClose: () => void;
-  /** `hardware.error` — o erro vivo do hook, sempre a entrada mais recente. */
+  /** `hardware.error` , o erro vivo do hook, sempre a entrada mais recente. */
   currentError?: string | null;
 }
 
-/** `{rfc3339} [{target}] ERROR: {message}` — ver `util/error_log.rs`. */
+/** `{rfc3339} [{target}] ERROR: {message}` , ver `util/error_log.rs`. */
 const LINE_RE = /^(\S+)\s+\[([^\]]+)\]\s+([A-Z]+):\s(.*)$/;
 const MAX_LINES = 100;
 
@@ -53,7 +53,7 @@ export function parseErrorLog(raw: string): LogEntry[] {
     .reverse(); // mais recente primeiro
 }
 
-/** O erro vivo entra no topo — a menos que o log já o tenha (sem duplicado). */
+/** O erro vivo entra no topo , a menos que o log já o tenha (sem duplicado). */
 export function mergeCurrentError(entries: LogEntry[], currentError: string | null): LogEntry[] {
   if (!currentError) return entries;
   if (entries.some((e) => e.message === currentError)) return entries;
@@ -65,7 +65,7 @@ async function copyText(text: string): Promise<void> {
     await navigator.clipboard.writeText(text);
   } catch {
     // Fallback para contextos sem Clipboard API (o fallback também pode
-    // falhar — o estado "Copiado" só aparece quando a cópia não rejeitou).
+    // falhar , o estado "Copiado" só aparece quando a cópia não rejeitou).
     const area = document.createElement('textarea');
     area.value = text;
     area.setAttribute('readonly', '');

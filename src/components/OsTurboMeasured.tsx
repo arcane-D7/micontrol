@@ -3,7 +3,7 @@ import { t } from '../hooks/useI18n';
 /**
  * Truthful readback counts from the OS Turbo worker, as returned by
  * `get_os_turbo`. Every number comes from a real `GetProcessInformation`
- * readback in the backend — nothing here is estimated or extrapolated.
+ * readback in the backend , nothing here is estimated or extrapolated.
  *
  * - `inspected`: allowlisted background processes examined in the last sweep
  * - `applied`: of those, verified throttled (EcoQoS)

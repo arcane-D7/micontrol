@@ -50,7 +50,7 @@ pub async fn get_battery_info() -> Result<BatteryInfo, ErrorResponse> {
 
     // S48-001: The in-process (unprivileged) WMAA adapter-power read is
     // denied on this platform (same 0x80041003 pattern as the thermal WMI
-    // classes). The elevated bridge (SYSTEM) CAN read it — the dedicated
+    // classes). The elevated bridge (SYSTEM) CAN read it , the dedicated
     // `wmi_ec_read_adapter_power` command already proves it works. When the
     // local read inside get_battery_info came back None but the machine is
     // plugged in, re-probe via the elevated bridge so the UI gets a real
@@ -59,7 +59,7 @@ pub async fn get_battery_info() -> Result<BatteryInfo, ErrorResponse> {
     // P2 (corrected): this goes through `hw::adapter_power`, which now uses a
     // *time-bounded* gate instead of a permanent latch. `0x80041002` is a
     // degraded-provider hiccup on this machine (18 451 successful reads on
-    // 2026-11-02…06), so a failure pauses the probe for 60 s and then retries —
+    // 2026-11-02…06), so a failure pauses the probe for 60 s and then retries ,
     // it never hides the wattage for the rest of the session.
     let mut result = result;
     if let Ok(info) = &mut result {
@@ -127,7 +127,7 @@ pub async fn set_brightness(level: u8) -> Result<(), ErrorResponse> {
     // If auto-brightness is active, record the delta so the adaptive loop
     // uses the user's chosen value as the new shifted baseline rather than
     // reverting to the pure lux-based calculation.
-    // S26-007: Wrap in run_blocking — hw_get_ai_cfg() does sync registry I/O.
+    // S26-007: Wrap in run_blocking , hw_get_ai_cfg() does sync registry I/O.
     let cfg = run_blocking(move || Ok(hw_get_ai_cfg()))
         .await
         .map_err(ErrorResponse::from)?;
@@ -143,7 +143,7 @@ pub async fn set_brightness(level: u8) -> Result<(), ErrorResponse> {
 #[tauri::command]
 pub async fn set_hdr(enabled: bool) -> Result<(), ErrorResponse> {
     // DisplayConfigSetDeviceInfo operates on the current user's interactive
-    // session and does NOT require administrator privileges — call directly.
+    // session and does NOT require administrator privileges , call directly.
     run_blocking(move || hw_set_hdr(enabled))
         .await
         .map_err(ErrorResponse::from)
@@ -165,7 +165,7 @@ pub async fn set_ai_brightness(enabled: bool) -> Result<(), ErrorResponse> {
 
 #[tauri::command]
 pub async fn get_ai_brightness_config() -> Result<AiBrightnessConfig, ErrorResponse> {
-    // S24-013: Wrap in run_blocking — hw_get_ai_cfg() does sync registry I/O.
+    // S24-013: Wrap in run_blocking , hw_get_ai_cfg() does sync registry I/O.
     run_blocking(move || Ok(hw_get_ai_cfg()))
         .await
         .map_err(ErrorResponse::from)
@@ -286,7 +286,7 @@ pub async fn get_touchpad_info() -> Result<TouchpadInfo, ErrorResponse> {
     // S64: this read is registry-only (HKCU\SOFTWARE\MI\Touchpad) plus an
     // in-memory profile lookup, so it can never legitimately need 15 s. A
     // timeout here means the blocking pool itself is saturated by hung WMI
-    // tasks (the battery/WMI contention), not that this read is slow — the
+    // tasks (the battery/WMI contention), not that this read is slow , the
     // default 15 s budget only made the UI wait for a slot. A short budget
     // surfaces the real cause quickly and lets the next poll succeed.
     //
@@ -429,10 +429,10 @@ pub async fn set_refresh_rate(hz: u32) -> Result<(), ErrorResponse> {
 
 #[tauri::command]
 pub async fn set_adaptive_refresh_rate(enabled: bool) -> Result<(), ErrorResponse> {
-    // Writes HKLM registry key — requires elevation.
+    // Writes HKLM registry key , requires elevation.
     // The value only reaches the panel on the next boot (the Intel driver reads
     // it at start-up), and there is no API to observe the switching, so record
-    // the write here (user hive, so the UI can say "applied — takes effect after
+    // the write here (user hive, so the UI can say "applied , takes effect after
     // reboot" until the machine restarts) instead of pretending it is live.
     elev_bridge::run_elevated(
         "set_adaptive_refresh_rate",
@@ -458,7 +458,7 @@ pub async fn set_autostart(enabled: bool) -> Result<(), ErrorResponse> {
         .await
         .map_err(ErrorResponse::from)?;
     // S26-005b: Keep the SYSTEM bridge watchdog in sync with the user's
-    // autostart preference — no autostart ⇒ no watchdog auto-relaunch.
+    // autostart preference , no autostart ⇒ no watchdog auto-relaunch.
     crate::hw::crash_recovery::set_watchdog_enabled(enabled);
     Ok(())
 }
@@ -491,7 +491,7 @@ pub async fn get_startup_items(refresh: Option<bool>) -> Result<StartupSnapshot,
 /// Run keys and Startup-folder shortcuts are switched through the same
 /// `StartupApproved` blob Task Manager writes; scheduled tasks through the
 /// Task Scheduler API. Machine-wide entries go through the elevated bridge
-/// (`startup_toggle`) with an enum-only payload — no arbitrary paths.
+/// (`startup_toggle`) with an enum-only payload , no arbitrary paths.
 #[tauri::command]
 pub async fn set_startup_item(id: String, enabled: bool) -> Result<(), ErrorResponse> {
     let plan = run_blocking(move || hw_plan_startup_toggle(&id))
@@ -702,7 +702,7 @@ pub async fn set_os_turbo(
     // the worker's measured slot so the periodic worker and reads agree, then
     // ensure the worker is running (disabled-state no-op on disable). On
     // disable, cancel the worker: the loop observes the stop flag at its next
-    // tick and a running sweep finishes its bounded work first — no overlap,
+    // tick and a running sweep finishes its bounded work first , no overlap,
     // no leaked tasks.
     crate::hw::os_turbo::note_user_action(&result);
     if enabled {
@@ -713,7 +713,7 @@ pub async fn set_os_turbo(
     Ok(result)
 }
 
-// ── System Optimization (S53 — debloat/telemetry, all HKLM → elevated) ──────
+// ── System Optimization (S53 , debloat/telemetry, all HKLM → elevated) ──────
 
 /// List all System Optimization tweaks and their applied state.
 #[tauri::command]
@@ -725,7 +725,7 @@ pub async fn get_sys_opt_status() -> Result<Vec<crate::hw::sys_opt::SysOptStatus
 }
 
 /// Apply/restore one System Optimization tweak (goes through the elevated
-/// bridge — every tweak writes HKLM policies, services or scheduled tasks).
+/// bridge , every tweak writes HKLM policies, services or scheduled tasks).
 #[tauri::command]
 pub async fn set_sys_opt_tweak(id: String, enabled: bool) -> Result<(), ErrorResponse> {
     elev_bridge::run_elevated(
@@ -839,7 +839,7 @@ pub async fn get_defender_status() -> Result<crate::hw::security_scan::DefenderS
 /// Get threat detection history.
 ///
 /// Runs a PowerShell child process (Defender cmdlets), which is slower than a
-/// WMI query — give it a wider budget than the 15 s default so a busy Defender
+/// WMI query , give it a wider budget than the 15 s default so a busy Defender
 /// does not turn into a spurious error in the UI.
 #[tauri::command]
 pub async fn get_threat_history() -> Result<crate::hw::security_scan::ThreatHistory, ErrorResponse>
@@ -977,15 +977,15 @@ pub struct AppliedColorProfile {
     pub installed_path: String,
     pub sha256: String,
     pub bytes: u64,
-    /// `local` — the file was already in the system directory;
-    /// `installed` — copied there by the elevated helper just now.
+    /// `local` , the file was already in the system directory;
+    /// `installed` , copied there by the elevated helper just now.
     pub source: String,
 }
 
 /// Install (when needed) and apply a catalogue profile to one display.
 ///
 /// Downloads are copied into the system colour directory by the authenticated
-/// bridge service (`install_icc_profile`) — never through a UAC prompt — and
+/// bridge service (`install_icc_profile`) , never through a UAC prompt , and
 /// then applied by the unprivileged process via
 /// `AssociateColorProfileWithDeviceW` (`hw::color_calibration::load_icc_profile`).
 #[tauri::command]
@@ -1004,7 +1004,7 @@ pub async fn apply_color_profile(
         }
         IccKind::Download => {
             // Already installed by a previous session? Re-use it when the bytes
-            // still match the pin — no pointless re-download.
+            // still match the pin , no pointless re-download.
             let installed_path = icc_catalog::system_profiles_dir().join(entry.file_name());
             if icc_catalog::installed_profile_matches(entry, &icc_catalog::system_profiles_dir()) {
                 let info = icc_catalog::validate_local_profile(&installed_path)
@@ -1097,7 +1097,7 @@ pub async fn get_audio_effects(
 // These three write a per-user preference under HKEY_CURRENT_USER. They must
 // NOT go through `elev_bridge::run_elevated`: its service runs as LocalSystem,
 // so an `HKCU` write lands in `HKU\S-1-5-18` while `get_audio_effects` reads the
-// signed-in user's hive — the toggle appeared to do nothing (always "off").
+// signed-in user's hive , the toggle appeared to do nothing (always "off").
 #[tauri::command]
 pub async fn set_mic_noise_canceling(enabled: bool) -> Result<(), ErrorResponse> {
     run_blocking(move || crate::hw::audio_effects::set_mic_noise_canceling(enabled))
@@ -1125,7 +1125,7 @@ pub async fn set_voice_focus(enabled: bool) -> Result<(), ErrorResponse> {
 ///
 /// Deleting ~1.5 GB across 8k+ files legitimately exceeds the 15 s hardware
 /// query budget used elsewhere. The job is idempotent, so a timeout only means
-/// the UI stops waiting — never that the deletion is undone.
+/// the UI stops waiting , never that the deletion is undone.
 const CLEANUP_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(180);
 
 #[tauri::command]
@@ -1280,7 +1280,7 @@ pub async fn install_update(installer_path: String) -> Result<serde_json::Value,
 /// unelevated (the "Access is denied" perMachine update bug).
 ///
 /// The plugin writes to `%TEMP%\<app>-<version>-updater-<random>\` and the
-/// downloaded file name is the last URL segment — either the legacy NSIS
+/// downloaded file name is the last URL segment , either the legacy NSIS
 /// setup (`<app>-<version>-installer.exe`) or the decoupled payload
 /// (`MiControl_<version>_payload.zip`). That name does NOT always match the
 /// S50 release-pattern gate, so we COPY the signature-verified file to
@@ -1399,7 +1399,7 @@ pub fn get_auto_update_config() -> Result<crate::util::auto_update::AutoUpdateCo
     Ok(crate::util::auto_update::config())
 }
 
-/// Persist the auto-update master switch (off by default — opt-in).
+/// Persist the auto-update master switch (off by default , opt-in).
 #[tauri::command]
 pub fn set_auto_update_enabled(enabled: bool) -> Result<(), ErrorResponse> {
     crate::util::auto_update::set_enabled(enabled);
@@ -1407,7 +1407,7 @@ pub fn set_auto_update_enabled(enabled: bool) -> Result<(), ErrorResponse> {
 }
 
 /// Persist the hidden dev beta feed URL. Pass `Some("")` (or omit) to clear.
-/// This is the CLI/MCP hook for "instalar a versão beta que queremos" —
+/// This is the CLI/MCP hook for "instalar a versão beta que queremos" ,
 /// the value is stored in HKCU and consumed by the bridge's `auto-update`
 /// mode at trigger time.
 #[tauri::command]
@@ -1475,7 +1475,7 @@ pub async fn trigger_auto_update(
         .map_err(|e| ErrorResponse::from(anyhow::anyhow!("Read bytes: {e}")))?;
 
     if !filename.to_lowercase().ends_with(".exe") {
-        // Enforce .exe — the bridge refuses anything else.
+        // Enforce .exe , the bridge refuses anything else.
         return Err(ErrorResponse::from(anyhow::anyhow!(
             "Downloaded file is not an .exe installer: {filename}"
         )));

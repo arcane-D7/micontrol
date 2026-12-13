@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 pub const PIPE_NAME: &str = r"\\.\pipe\micontrol_face";
 
 /// Pipe open-mode flag: fail if an instance with this name already exists
-/// (anti-squatting — prevents a malicious process from pre-creating the pipe).
+/// (anti-squatting , prevents a malicious process from pre-creating the pipe).
 pub const FILE_FLAG_FIRST_PIPE_INSTANCE: u32 = 0x0008_0000;
 
 /// Where the face gallery, logs and runtime data live.
@@ -21,7 +21,7 @@ pub const DATA_DIR: &str = r"C:\ProgramData\MiControl\face";
 #[cfg(windows)]
 pub const MODELS_DIR: &str = r"C:\Program Files\MiControl\resources\face_models";
 
-/// LSA Secret name prefix — the sign-in password secret is `L$FaceHello_<user>`.
+/// LSA Secret name prefix , the sign-in password secret is `L$FaceHello_<user>`.
 pub const LSA_SECRET_PREFIX: &str = "L$FaceHello_";
 
 /// Embedding dimensionality for ArcFace (InsightFace w600k_r50).
@@ -58,7 +58,7 @@ pub struct FaceSettings {
     pub lockout_seconds: u32,
     /// Reject if 2+ faces in frame (optional multi-person protection).
     pub multi_face_protection_enabled: bool,
-    /// Master switch — hide tile entirely when disabled.
+    /// Master switch , hide tile entirely when disabled.
     pub face_unlock_enabled: bool,
     /// Show tile at boot/sign-in.
     pub face_unlock_logon_enabled: bool,

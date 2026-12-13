@@ -8,7 +8,7 @@
 //! The 2026-11-07 audit found 15 physically corrupted lines in `tauri-app.log`:
 //! the desktop app and the 3 728 short-lived elevated helpers were appending to
 //! the **same** file from different processes, and their writes interleaved
-//! (`…00.115Z2026-11-06T22:21:04.592Z [WARN ]` — two records on one line).
+//! (`…00.115Z2026-11-06T22:21:04.592Z [WARN ]` , two records on one line).
 //!
 //! The helper now logs to its own file, with its own rotation:
 //!
@@ -21,7 +21,7 @@
 //!
 //! Everything else (the bridge and watchdog logs under `%PROGRAMDATA%`) is
 //! already process-private. Records are written with a single `write_all` on an
-//! append handle — see `util::log_rotation` for the whole-line guarantee.
+//! append handle , see `util::log_rotation` for the whole-line guarantee.
 //!
 //! ## Repeat suppression
 //!
@@ -100,7 +100,7 @@ pub fn dev_log_path() -> Option<&'static std::path::Path> {
     DEV_LOG_PATH.get().map(PathBuf::as_path)
 }
 
-/// Same as `dev_log_path()` — semantic alias used by the frontend to expose
+/// Same as `dev_log_path()` , semantic alias used by the frontend to expose
 /// the persistent log location in the installed app.
 pub fn log_file_path() -> Option<&'static std::path::Path> {
     dev_log_path()
@@ -120,7 +120,7 @@ pub fn init_logging() -> Result<()> {
     };
 
     // Lifecycle marker: report how the previous session ended. Only the app
-    // owns the marker — a helper process must not overwrite the app's session.
+    // owns the marker , a helper process must not overwrite the app's session.
     //
     // `cfg(not(test))`: the crate's unit tests call `init_logging()`, and they
     // must not overwrite the developer's real `session.marker` (that would make
@@ -155,12 +155,12 @@ fn is_tauri_dev() -> bool {
         || std::env::var_os("VITE_DEV_SERVER_URL").is_some()
 }
 
-/// (Dev) file logger — used by `cargo tauri dev`.
+/// (Dev) file logger , used by `cargo tauri dev`.
 fn init_dev_file_logger() -> Result<()> {
     let log_dir = resolve_log_dir()?;
     // The log dir can become unreadable if a previous elevated instance left
     // an ACL that denies the current user (e.g. after an admin relaunch or a
-    // Windows profile permission change). Do NOT fail the whole app for this —
+    // Windows profile permission change). Do NOT fail the whole app for this ,
     // fall back to console-only logging instead (after a best-effort ACL fix).
     if !ensure_log_dir_writable(&log_dir) {
         eprintln!(
@@ -171,7 +171,7 @@ fn init_dev_file_logger() -> Result<()> {
     }
 
     let log_path = log_dir.join(log_file_name(true));
-    // S64: same size-based rotation as the release logger — the trace log was
+    // S64: same size-based rotation as the release logger , the trace log was
     // the file called out by `docs/stability-report-2026-06-24.md` as growing
     // without bound (it reached 39 MB in one dev cycle).
     let log_file = match open_rotating_log(&log_path) {
@@ -214,7 +214,7 @@ fn init_dev_file_logger() -> Result<()> {
     Ok(())
 }
 
-/// (Release / installed app) file logger — same persistent file logging as
+/// (Release / installed app) file logger , same persistent file logging as
 /// dev mode, but without thread names and at Info level. The app MUST keep a
 /// persistent, human-readable log in the final installed build.
 fn init_release_file_logger() -> Result<()> {
@@ -236,7 +236,7 @@ fn init_release_file_logger() -> Result<()> {
     let log_file = match open_rotating_log(&log_path) {
         Ok(f) => Some(f),
         Err(e) => {
-            // The file cannot be created — the dir may exist with a broken
+            // The file cannot be created , the dir may exist with a broken
             // ACL (e.g. created long ago by an elevated instance). Repair the
             // ACL if possible, then retry once.
             let _ = repair_log_dir_acl(&log_dir);
@@ -345,7 +345,7 @@ fn emit_record_with(
         use crate::util::log_ratelimit::Decision;
 
         let signature = crate::util::log_ratelimit::signature(level as u8, record.target(), &body);
-        // `try_lock` — never block or deadlock (the panic hook logs too).
+        // `try_lock` , never block or deadlock (the panic hook logs too).
         // If the limiter is busy the record is emitted unfiltered.
         let decision = match limiter.try_lock() {
             Ok(mut guard) => guard.check(signature, now_ms()),
@@ -433,7 +433,7 @@ fn ensure_log_dir_writable(log_dir: &std::path::Path) -> bool {
                 return true;
             }
             Err(_) => {
-                // Dir exists but not writable — try to repair the ACL.
+                // Dir exists but not writable , try to repair the ACL.
                 return repair_log_dir_acl(log_dir) && std::fs::File::create(&probe).is_ok() && {
                     let _ = std::fs::remove_file(&probe);
                     true
@@ -447,7 +447,7 @@ fn ensure_log_dir_writable(log_dir: &std::path::Path) -> bool {
 /// Best-effort repair of the log dir ACL when it is not writable.
 /// Uses `icacls` to grant the current user Full Control (the dir may have a
 /// broken ACL from a previous elevated instance). This can only succeed if we
-/// are elevated or own the folder — otherwise we report failure and the
+/// are elevated or own the folder , otherwise we report failure and the
 /// caller falls back to console-only logging.
 fn repair_log_dir_acl(log_dir: &std::path::Path) -> bool {
     use crate::util::process_spawn;
@@ -521,7 +521,7 @@ mod tests {
 
     /// Private limiter per test (leaked: a handful of bytes). The production
     /// limiter is process-global, and `emit_record` intentionally bypasses it
-    /// when it is busy — which is correct for a logger but would make exact
+    /// when it is busy , which is correct for a logger but would make exact
     /// assertions racy while the test binary runs its 500+ tests in parallel.
     fn test_limiter() -> &'static Mutex<crate::util::log_ratelimit::RateLimiter> {
         Box::leak(Box::new(Mutex::new(
@@ -675,7 +675,7 @@ mod tests {
     #[test]
     fn test_init_logging_does_not_panic() {
         // init_logging may fail if the logger is already initialized
-        // (e.g., when running multiple tests). That's OK — we just want
+        // (e.g., when running multiple tests). That's OK , we just want
         // to verify it doesn't panic.
         let _ = init_logging();
     }

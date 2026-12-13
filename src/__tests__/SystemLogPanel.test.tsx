@@ -4,7 +4,7 @@ import { setLanguage } from '../hooks/useI18n';
 import { SystemLogPanel } from '../components/SystemLogPanel';
 
 /**
- * Painel "System log" — o sítio próprio dos erros (a sidebar não é um log).
+ * Painel "System log" , o sítio próprio dos erros (a sidebar não é um log).
  * Contrato fixado: abre/fecha por teclado (Escape), `role=dialog` com nome
  * acessível e `aria-modal`, entradas com timestamp + severidade + Copy, o
  * erro vivo do hook entra no topo sem duplicar, e log vazio tem estado próprio.
@@ -91,7 +91,7 @@ describe('SystemLogPanel: entradas', () => {
     );
 
     await screen.findByText(/SMA2 could not be read/);
-    // Uma só entrada com essa mensagem — e nenhuma "Now": a sobrevivente é a
+    // Uma só entrada com essa mensagem , e nenhuma "Now": a sobrevivente é a
     // do log, que tem timestamp.
     expect(screen.getAllByText(/SMA2 could not be read/)).toHaveLength(1);
     expect(screen.queryAllByText('Now')).toHaveLength(0);

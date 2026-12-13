@@ -1,14 +1,14 @@
 /**
- * Temperatura — CPU, GPU, SSD e ambiente, com a fonte à vista.
+ * Temperatura , CPU, GPU, SSD e ambiente, com a fonte à vista.
  *
  * As temperaturas de CPU/GPU vêm do `get_fan_info` (ESIF/DPTF via ponte
- * elevada), que já é lido a cada 2 s pelo `useHardware` — este cartão não abre
+ * elevada), que já é lido a cada 2 s pelo `useHardware` , este cartão não abre
  * nenhuma leitura nova. O cartão mostra a **fonte** em vez de a esconder: uma
  * leitura ESIF e uma leitura ACPI não valem o mesmo, e o utilizador tem o
  * direito de saber qual está a ver.
  *
  * O SSD não é legível sem elevação: `MSFT_StorageReliabilityCounter` responde
- * `0x80041003` a um processo normal (medido). Fica em `—` com a razão, porque
+ * `0x80041003` a um processo normal (medido). Fica em `,` com a razão, porque
  * uma temperatura de disco inventada é pior do que a sua ausência.
  */
 

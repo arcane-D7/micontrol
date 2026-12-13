@@ -20,7 +20,7 @@
 //! certificates (fingerprint = device identity). This MVP is **non-TLS
 //! plaintext JSON only**: it can discover devices and reach permissive
 //! debug/`pairing: false` peers, but a stock KDE Connect device will refuse
-//! unauthenticated plugin messages. This is intentional — wiring the TLS
+//! unauthenticated plugin messages. This is intentional , wiring the TLS
 //! cert/fingerprint trust store is out of scope for this sprint and is
 //! isolated here so nothing else in MiControl is affected.
 
@@ -53,7 +53,7 @@ pub struct KdeIdentityBody {
     pub incoming_capabilities: Vec<String>,
     #[serde(default)]
     pub outgoing_capabilities: Vec<String>,
-    /// When present (e.g. `false`) a peer accepts unpaired plugin messages —
+    /// When present (e.g. `false`) a peer accepts unpaired plugin messages ,
     /// this MVP relies on that for ping, otherwise TLS pairing is required.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pairing: Option<bool>,
@@ -85,7 +85,7 @@ pub struct KdeDevice {
 }
 
 /// Stable per-process device id (kept inside the UDP payload, like LocalSend's
-/// fingerprint — prevents us from "discovering" our own broadcast echo).
+/// fingerprint , prevents us from "discovering" our own broadcast echo).
 fn device_id() -> &'static str {
     DEVICE_ID.get_or_init(|| {
         let mut bytes = [0u8; 16];
@@ -144,7 +144,7 @@ pub fn parse_identity_payload(payload: &[u8], src: SocketAddr) -> Result<KdeDevi
         return Err("self packet".into());
     }
 
-    // Modern KDE Connect UDP identity does not carry the TCP port — callers
+    // Modern KDE Connect UDP identity does not carry the TCP port , callers
     // fall back to the well-known 1716 (see discover_devices).
     Ok(KdeDevice {
         device_id: body.device_id,
@@ -159,7 +159,7 @@ pub fn parse_identity_payload(payload: &[u8], src: SocketAddr) -> Result<KdeDevi
 }
 
 // NOTE: KDE Connect's UDP identity does NOT carry a TCP port field in modern
-// versions — the TCP port is discovered via the handshake. We therefore keep
+// versions , the TCP port is discovered via the handshake. We therefore keep
 // `tcp_port` discoverable via the TCP identity exchange, defaulting to the
 // well-known 1716 when a peer does not negotiate otherwise.
 
@@ -248,7 +248,7 @@ pub async fn send_ping(device: &KdeDevice, timeout: Duration) -> Result<bool, St
     let mut stream = stream;
 
     // Non-TLS MVP: try an identity handshake first so permissive peers accept
-    // the plugin traffic (pairing:false); failures are non-fatal — the ping
+    // the plugin traffic (pairing:false); failures are non-fatal , the ping
     // alone is enough for peers that skip the handshake.
     let identity = serde_json::to_vec(&build_identity()).unwrap_or_default();
     let _ = stream.write_all(&identity).await;
@@ -381,7 +381,7 @@ mod tests {
             incoming_capabilities: vec![],
             pairing_optional: false,
         };
-        // Must return a Result (Err is fine) — no hang, no panic.
+        // Must return a Result (Err is fine) , no hang, no panic.
         let _ = rt.block_on(send_ping(&dev, Duration::from_millis(500)));
     }
 }

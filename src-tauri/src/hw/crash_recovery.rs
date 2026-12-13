@@ -34,7 +34,7 @@ const ABNORMAL_RESTART_VALUE: &str = "AbnormalRestartDetected";
 /// The bridge service runs as LOCAL SYSTEM and cannot reliably read the
 /// interactive user's HKCU hive. Instead of registry, the app writes this
 /// machine-wide sentinel on intentional quit; the watchdog treats its mere
-/// presence as "user quit — do NOT restart" (indefinitely). The app removes
+/// presence as "user quit , do NOT restart" (indefinitely). The app removes
 /// the sentinel at its own startup, re-arming the watchdog for that session.
 #[cfg(windows)]
 const USER_QUIT_SENTINEL_REL: &str = r"MiControl\watchdog_user_quit";
@@ -44,7 +44,7 @@ const USER_QUIT_SENTINEL_REL: &str = r"MiControl\watchdog_user_quit";
 ///
 /// S32-005: The SYSTEM bridge watchdog uses this to distinguish a HEALTHY
 /// process from a "zombie" that is alive in the process table but never
-/// completed (or lost) its UI — the exact symptom the user reported on the
+/// completed (or lost) its UI , the exact symptom the user reported on the
 /// watchdog-relaunched instance ("volta travada, não consigo abrir a UI").
 /// If the process exists but the heartbeat is stale, the watchdog force-kills
 /// it and relaunches a fresh one (bounded retries) instead of leaving a dead
@@ -56,7 +56,7 @@ const HEARTBEAT_REL: &str = r"MiControl\heartbeat";
 /// the bridge watchdog by writing [`STARVATION_MARKER`].
 ///
 /// One probe takes up to 5 s and the heartbeat ticker sleeps 10 s, so 10
-/// consecutive failures ≈ 2.5 minutes of a wedged tokio runtime — long enough
+/// consecutive failures ≈ 2.5 minutes of a wedged tokio runtime , long enough
 /// to rule out a brief thread-pool spike, short enough to matter (the 06-Nov
 /// incident lasted 2 h 46 min because `ui_ok` had no consumer).
 pub const STARVATION_ESCALATE_FAILS: u32 = 10;
@@ -66,7 +66,7 @@ pub const STARVATION_ESCALATE_FAILS: u32 = 10;
 /// Written by this module when the async runtime has been starved for
 /// [`STARVATION_ESCALATE_FAILS`] consecutive probes; read by the SYSTEM
 /// bridge watchdog, which force-restarts the app. Format:
-/// `"<epoch_ms>\n<pid>\n<fails>\n"` — same shape as the heartbeat, so a
+/// `"<epoch_ms>\n<pid>\n<fails>\n"` , same shape as the heartbeat, so a
 /// human reading either file sees the same fields.
 pub const STARVATION_MARKER: &str = "runtime_starved";
 
@@ -250,7 +250,7 @@ fn check_abnormal_restart() -> bool {
 
         let key = match RegKeyGuard::open_read(HKEY_CURRENT_USER, RECOVERY_REG_KEY) {
             Ok(Some(k)) => k,
-            _ => return false, // First run — no abnormal restart
+            _ => return false, // First run , no abnormal restart
         };
 
         // If AbnormalRestartDetected is 1, the previous session crashed
@@ -273,7 +273,7 @@ fn abnormal_restart_from_flag(flagged: bool, installer_announced: bool) -> bool 
     flagged && !installer_announced
 }
 
-/// Mark the current session as "running" — if the process dies without
+/// Mark the current session as "running" , if the process dies without
 /// calling `mark_clean_exit()`, the next launch will detect the abnormal restart.
 fn mark_session_running() {
     #[cfg(windows)]
@@ -282,7 +282,7 @@ fn mark_session_running() {
         use windows::Win32::System::Registry::HKEY_CURRENT_USER;
 
         if let Ok(key) = RegKeyGuard::create_write(HKEY_CURRENT_USER, RECOVERY_REG_KEY) {
-            // Set abnormal flag to 1 — it will be cleared on clean exit
+            // Set abnormal flag to 1 , it will be cleared on clean exit
             let _ = key.write_u32(ABNORMAL_RESTART_VALUE, 1);
         }
     }
@@ -326,7 +326,7 @@ fn read_last_clean_exit() -> Option<u64> {
 /// Fixed in v0.1.20:
 /// - Flags are now `0` (restart on crash AND hang). The previous code passed
 ///   `RESTART_NO_CRASH | RESTART_NO_HANG`, which told Windows to NOT restart
-///   on the exact failure modes we care about (a crash) — and, per MS docs,
+///   on the exact failure modes we care about (a crash) , and, per MS docs,
 ///   passing `PCWSTR::null()` as the command line *removes* any previously
 ///   registered restart command. So before this fix the registration was
 ///   effectively a no-op for crash recovery.
@@ -334,7 +334,7 @@ fn read_last_clean_exit() -> Option<u64> {
 ///   restart boots straight into the tray (no window popping onto the user's
 ///   screen), matching the autostart behavior.
 ///
-/// NOTE: `RegisterApplicationRestart` alone is a *best-effort* mechanism —
+/// NOTE: `RegisterApplicationRestart` alone is a *best-effort* mechanism ,
 /// Windows shows a WER-style dialog and asks the user for consent in some
 /// configurations. The durable "never stop unless the user quit" guarantee is
 /// provided by the MiControlBridge watchdog, which relaunches the app even if
@@ -345,7 +345,7 @@ fn register_restart_manager() -> bool {
         use windows::Win32::System::Recovery::RegisterApplicationRestart;
 
         // Command line for the restarted instance: start minimized (tray-only).
-        // Empty command line would unregister — we must pass a real value.
+        // Empty command line would unregister , we must pass a real value.
         let cmdline = windows::core::w!("--minimized");
         // flags = 0 → restart on crash, hang, or unexpected termination.
         // (RESTART_NO_CRASH would opt OUT of restarting after a crash.)
@@ -385,7 +385,7 @@ fn register_restart_manager() -> bool {
 /// `HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\<exact
 /// process image name>` with DumpFolder, DumpType, and DumpCount values.
 ///
-/// S66-006: the key MUST match the process image name EXACTLY — the binary
+/// S66-006: the key MUST match the process image name EXACTLY , the binary
 /// is `micontrol.exe` (lowercase). The previous key `MiControl.exe` never
 /// matched, so 9,718 crashes (2026-10-20..23) produced ZERO dumps. Both key
 /// spellings are now written (the old one kept for compatibility with any
@@ -417,7 +417,7 @@ fn register_wer() -> bool {
         // S66-006: ensure the user can READ the dumps even when the folder
         // was first created by the SYSTEM helper (its default ACL denied
         // user listing). icacls grants the current user modify rights; best
-        // effort — failure is logged, not fatal.
+        // effort , failure is logged, not fatal.
         {
             let mut cmd = std::process::Command::new("whoami.exe");
             let whoami = process_spawn::run_capture(&mut cmd, ACL_SPAWN_TIMEOUT)
@@ -439,7 +439,7 @@ fn register_wer() -> bool {
             }
         }
 
-        // Write WER LocalDumps registry settings — BOTH process-name
+        // Write WER LocalDumps registry settings , BOTH process-name
         // spellings (S66-006: exact-match requirement).
         let dump_dir_str = dump_dir.to_string_lossy().to_string();
         for key_name in ["micontrol.exe", "MiControl.exe"] {
@@ -509,14 +509,14 @@ fn should_escalate(fails: u32) -> bool {
 
 /// Should this failure be logged?
 ///
-/// The 06-Nov starvation produced 666 identical ERROR lines in 2 h 46 min —
+/// The 06-Nov starvation produced 666 identical ERROR lines in 2 h 46 min ,
 /// the log became useless and nothing acted on it. Log the first two failures
 /// (so a short spike is diagnosable) and then only at escalation boundaries.
 fn should_log_failure(fails: u32) -> bool {
     fails <= 2 || should_escalate(fails)
 }
 
-/// Write/refresh the escalation marker. Best effort — a read-only ProgramData
+/// Write/refresh the escalation marker. Best effort , a read-only ProgramData
 /// only degrades to "no escalation", never a panic.
 #[cfg(windows)]
 fn write_starvation_marker(fails: u32) {
@@ -681,13 +681,13 @@ static ASYNC_PROBE_DONE: std::sync::atomic::AtomicBool = std::sync::atomic::Atom
 ///
 /// The counter also drives escalation: at [`STARVATION_ESCALATE_FAILS`] the
 /// app writes [`STARVATION_MARKER`] for the bridge watchdog. Before 2026-11-07
-/// this counter only produced one ERROR log line per tick — 666 lines over
+/// this counter only produced one ERROR log line per tick , 666 lines over
 /// 2 h 46 min with no action.
 static ASYNC_PROBE_FAILS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
 /// Is the tokio runtime (the one Tauri commands and poll loops run on) still
 /// scheduling tasks? S56 FIX (2026-09-13 UI freeze): the async runtime can
-/// starve — e.g. every worker parked behind a stuck IGCL mutex — while the
+/// starve , e.g. every worker parked behind a stuck IGCL mutex , while the
 /// process, this heartbeat thread (plain OS thread) and even the main window
 /// all look perfectly healthy. The watchdog then sees heartbeat=fresh,
 /// ui_ok=1 and never restarts a UI that no longer responds to any invoke.
@@ -737,7 +737,7 @@ fn async_runtime_alive() -> bool {
 /// Is the UI (main window) currently alive AND is the async runtime still
 /// scheduling? Probing the WebviewWindow is cheap (a handle + visibility
 /// check) and fails fast when the window was destroyed by a WebView2 runtime
-/// crash — the exact "zombie" state that previously kept the process alive
+/// crash , the exact "zombie" state that previously kept the process alive
 /// with a fresh heartbeat but no UI. The runtime probe (S56) covers the other
 /// freeze mode: window alive but every invoke stuck on starved workers.
 ///
@@ -780,7 +780,7 @@ const WEBVIEW2_PROCESS: &str = "msedgewebview2.exe";
 /// How long after the first heartbeat a missing renderer is tolerated.
 ///
 /// The renderer spawns during WebView2 setup, which can trail the first
-/// heartbeat by a second or two — this window is deliberately generous because
+/// heartbeat by a second or two , this window is deliberately generous because
 /// a false `ui_ok=0` costs a restart.
 #[cfg(windows)]
 const WEBVIEW_STARTUP_GRACE_MS: u64 = 90_000;
@@ -810,7 +810,7 @@ fn renderer_uptime_ms() -> u64 {
 
 /// Number of `msedgewebview2.exe` processes whose parent is this process.
 ///
-/// `None` when the toolhelp snapshot could not be taken — see
+/// `None` when the toolhelp snapshot could not be taken , see
 /// [`renderer_state_is_alive`] for why that must not look like a crash.
 #[cfg(windows)]
 fn webview2_child_count() -> Option<usize> {
@@ -901,7 +901,7 @@ pub fn write_heartbeat() {
 /// multi-thread runtime blocks a worker for tens of seconds (e.g. an
 /// elevated-bridge retry storm, WMI probes, synchronous file IO). When the
 /// runtime starved, the heartbeat stopped being refreshed while the process
-/// (and the UI!) stayed perfectly alive — the SYSTEM bridge watchdog then
+/// (and the UI!) stayed perfectly alive , the SYSTEM bridge watchdog then
 /// read the stale heartbeat, declared the app a zombie and force-killed it,
 /// producing the visible "app closes and reopens" loop every ~3.5 minutes.
 /// A dedicated OS thread is immune to tokio starvation: it always wakes on

@@ -108,9 +108,9 @@ export interface HdrDisplayState {
   device: string;
   /** Monitor friendly name when Windows exposes one. */
   label: string;
-  /** `advancedColorSupported` — the display can do HDR / wide colour gamut. */
+  /** `advancedColorSupported` , the display can do HDR / wide colour gamut. */
   supported: boolean;
-  /** `advancedColorEnabled` — HDR is currently on for this display. */
+  /** `advancedColorEnabled` , HDR is currently on for this display. */
   enabled: boolean;
 }
 
@@ -124,9 +124,9 @@ export interface DisplayInfo {
   refresh_rate_hz: number;
   /** All Hz values supported at the current resolution. */
   available_refresh_rates: number[];
-  /** True when current Hz is the max — Windows 11 DRR activates automatically. */
+  /** True when current Hz is the max , Windows 11 DRR activates automatically. */
   dynamic_refresh_rate_capable: boolean;
-  /** Intel PSR2 DRRS — driver-level automatic 60↔120 Hz switching. */
+  /** Intel PSR2 DRRS , driver-level automatic 60↔120 Hz switching. */
   adaptive_refresh_rate: boolean;
   /**
    * The DRRS value was written during this boot: the registry holds the new
@@ -154,14 +154,14 @@ export interface DisplayInfo {
 export interface FanInfo {
   mode: 'auto' | 'fixed' | 'off';
   /**
-   * Measured fan RPM. `null` when the platform exposes no RPM sensor — which is
+   * Measured fan RPM. `null` when the platform exposes no RPM sensor , which is
    * the normal state here (`Win32_Fan.DesiredSpeed` is empty and every EC RAM
    * read is denied). Deliberately not `0`: "0 RPM" means the fan is stopped.
    */
   speed_rpm: number | null;
   /**
    * Measured fan speed as a percentage, derived from `speed_rpm`. `null` when
-   * there is no RPM reading — the stored value is a request, not a measurement,
+   * there is no RPM reading , the stored value is a request, not a measurement,
    * and must never be drawn as a gauge.
    */
   speed_percent: number | null;
@@ -173,7 +173,7 @@ export interface FanInfo {
   cpu_temp_celsius: number | null;
   /**
    * Ambient/chassis temperature (ACPI `TZ00`). This is the only reading that
-   * zone is allowed to contribute — it is never used as the CPU temperature.
+   * zone is allowed to contribute , it is never used as the CPU temperature.
    */
   ambient_temp_celsius: number | null;
   /** System package power from RAPL (\\Power Meter(_Total)\\Power). Null for ~1.5 s after launch. */
@@ -182,7 +182,7 @@ export interface FanInfo {
   temp_source: 'esif' | 'acpi' | 'ecram' | 'unavailable';
   /**
    * The EC's **active** performance mode, read back from the firmware. This is
-   * the machine's real mode — never confuse it with `mode`, which is the stored
+   * the machine's real mode , never confuse it with `mode`, which is the stored
    * preference. `null` when the elevated read failed.
    *
    * Only five values can be named: the ACPI read path collapses every other EC
@@ -212,7 +212,7 @@ export type EcActiveMode =
 
 /**
  * What `set_fan_mode` actually did. `applied` does not mean the fan speed
- * changed — `rpm_control` says whether RPM were really pinned, and `warning`
+ * changed , `rpm_control` says whether RPM were really pinned, and `warning`
  * carries the honest caveat to show next to the result.
  */
 export interface FanModeResult {
@@ -329,7 +329,7 @@ export interface MissingDriver {
   bundled_inf: string | null;
 }
 
-/** Derived capability flags — what the hardware can actually do. */
+/** Derived capability flags , what the hardware can actually do. */
 export interface HardwareCapabilities {
   has_vhf_performance: boolean;
   has_touchpad_hid: boolean;
@@ -358,12 +358,12 @@ export interface HardwareProfile {
 export type IotRegionName = 'ERAM' | 'SMA2' | 'IOT_STATUS' | 'IOT_SENSORS';
 
 /**
- * Why an ECRAM region is unreadable — mirrors `RegionBlockKind` in
+ * Why an ECRAM region is unreadable , mirrors `RegionBlockKind` in
  * `src-tauri/src/hw/errors.rs`.
  *
  * `driver_blocked` is this platform's EXPECTED state (the IoT driver refuses
  * ERAM/SMA2 by address with 0x80070005 even for SYSTEM) and must render as a
- * calm "—" with a hint. `service_unavailable`/`unknown` are real faults and
+ * calm "," with a hint. `service_unavailable`/`unknown` are real faults and
  * keep the error banner.
  */
 export type EramBlockKind = 'driver_blocked' | 'service_unavailable' | 'unknown';
@@ -407,7 +407,7 @@ export interface EramMap {
   blocked_regions: string[];
   /** Driver/pipe error explaining why the map is unavailable. */
   blocked_reason: string | null;
-  /** Classified cause of the block — `driver_blocked` is expected (calm "—"),
+  /** Classified cause of the block , `driver_blocked` is expected (calm ","),
    *  anything else is a real fault (error banner). */
   blocked_kind?: EramBlockKind | null;
   /** True when `perf_profile` was read via WMI instead of ERAM (real value
@@ -507,7 +507,7 @@ export type LaptopStatus = 'win_ready' | 'suspending' | 'shutting';
 /**
  * Unified IoT event for `iot_notify_event`.
  *
- * Tagged union — the `kind` field determines which variant is present.
+ * Tagged union , the `kind` field determines which variant is present.
  */
 export type IotEvent =
   | { kind: 'power'; event: PowerEvent }
@@ -646,7 +646,7 @@ export interface ThermalZoneInfo {
 // ── Overview snapshot (identity + specs) ───────────────────────────────────
 //
 // Mirrors `src-tauri/src/hw/overview.rs`. Every optional field is `null` when
-// the platform does not expose it — the UI renders "—" with a hint and never a
+// the platform does not expose it , the UI renders "," with a hint and never a
 // substituted zero. `null` on `npu` means *no neural accelerator detected*.
 
 export interface OverviewDeviceSpec {
@@ -662,7 +662,7 @@ export interface OverviewCpuSpec {
   name: string;
   cores: number;
   threads: number;
-  /** Rated clock from SMBIOS — not a live frequency. */
+  /** Rated clock from SMBIOS , not a live frequency. */
   base_clock_mhz: number | null;
   l3_cache_mb: number | null;
   socket: string | null;

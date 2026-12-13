@@ -1,7 +1,7 @@
 //! LocalSend protocol v2.2 (MIOT-06).
 //!
 //! A self-contained implementation of the LocalSend wire protocol for LAN
-//! peer discovery and file transfer — no external server required.
+//! peer discovery and file transfer , no external server required.
 //!
 //! ```text
 //!   UDP multicast discovery  224.0.0.167:53317
@@ -349,7 +349,7 @@ fn collect_file_meta(path: &Path) -> Result<(LocalSendFile, PathBuf), String> {
     ))
 }
 
-/// Build the base URL for a peer ("http://1.2.3.4" — IPv6 gets brackets).
+/// Build the base URL for a peer ("http://1.2.3.4" , IPv6 gets brackets).
 fn peer_base_url(peer: &LocalSendPeer) -> String {
     let host = match peer.addr {
         IpAddr::V6(v6) => format!("[{v6}]"),
@@ -422,7 +422,7 @@ pub async fn send_files(peer: &LocalSendPeer, paths: &[String]) -> Result<SendRe
         // NOTE: the sender still reads the file into memory (`fs::read`). The
         // receiver is the bounded path (see `UploadSink`); streaming the sender
         // would mean chunked encoding or an exact `size_hint`, and this
-        // receiver — like the LocalSend protocol's own — frames uploads by
+        // receiver , like the LocalSend protocol's own , frames uploads by
         // `Content-Length`. Tracked as a follow-up, not a silent compromise.
         let bytes = std::fs::read(path).map_err(|e| format!("Cannot read '{}': {e}", meta.name))?;
         let up = client

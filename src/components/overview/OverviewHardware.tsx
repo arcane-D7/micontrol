@@ -1,5 +1,5 @@
 /**
- * Hardware — identidade da máquina + CPU + GPU + NPU.
+ * Hardware , identidade da máquina + CPU + GPU + NPU.
  *
  * É o bloco que faltava: a app sabia o uso de CPU mas não o modelo do
  * processador, o cache, o driver gráfico nem que existe uma NPU. Tudo aqui vem
@@ -7,7 +7,7 @@
  *
  * A NPU é a peça "sempre esquecida": o Windows 11 expõe-na como classe de
  * dispositivo `ComputeAccelerator`, e é essa a fonte. Os **TOPS não são
- * observáveis** por API nenhuma — ficam em `—` com a razão, nunca com o número
+ * observáveis** por API nenhuma , ficam em `,` com a razão, nunca com o número
  * do datasheet, que mudaria com o modelo e mentiria sem aviso.
  */
 
@@ -150,7 +150,7 @@ export function OverviewHardware({ snapshot, loading }: Props) {
   );
 }
 
-/** Memória e armazenamento — o que o resumo ainda não dizia sobre 32 GB e o NVMe. */
+/** Memória e armazenamento , o que o resumo ainda não dizia sobre 32 GB e o NVMe. */
 export function OverviewMemoryStorage({ snapshot, loading }: Props) {
   const memory = snapshot?.memory;
   const storage = snapshot?.storage;

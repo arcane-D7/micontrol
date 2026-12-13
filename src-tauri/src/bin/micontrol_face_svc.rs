@@ -1,4 +1,4 @@
-//! MiControl Face Auth Service — LocalSystem Windows service.
+//! MiControl Face Auth Service , LocalSystem Windows service.
 //!
 //! Provides the lock-screen face authentication backend for miControl's
 //! "Face Unlock" feature (Windows Hello-style, RGB webcam):
@@ -8,7 +8,7 @@
 //! - Serves the named pipe `\\.\pipe\micontrol_face` (DACL SYSTEM + Admins,
 //!   message mode, single instance) to the Credential Provider DLL.
 //! - Protocol: `ping` / `auth_start` / `auth_poll` (JSON).
-//! - The sign-in password is read by the CP from the LSA Secret — it never
+//! - The sign-in password is read by the CP from the LSA Secret , it never
 //!   crosses this pipe.
 //!
 //! Build/install (elevated):
@@ -253,7 +253,7 @@ fn run_auth_once(runner: &Arc<AuthRunner>) {
 }
 
 /// Synthetic pipeline (no camera/models): open-eye frames with no embedding
-/// → yields "no_face" (or gallery empty) — good enough for dev smoke tests.
+/// → yields "no_face" (or gallery empty) , good enough for dev smoke tests.
 #[cfg(not(feature = "face"))]
 fn run_auth_synthetic(
     session: &mut micontrol_lib::hw::face::service::AuthSession,
@@ -265,7 +265,7 @@ fn run_auth_synthetic(
         session.feed(0.10, 0.0, None);
         session.feed(0.30, 0.0, None);
     } else {
-        // liveness disabled or already gated — feed one open frame.
+        // liveness disabled or already gated , feed one open frame.
         session.feed(0.30, 0.0, None);
     }
     Ok(())
@@ -298,7 +298,7 @@ fn run_auth_camera(
         let frame = match cam.read() {
             Ok(f) => f,
             Err(e) => {
-                // transient read error — keep trying briefly
+                // transient read error , keep trying briefly
                 log::warn!("[svc] frame read error: {e}");
                 std::thread::sleep(std::time::Duration::from_millis(120));
                 continue;
@@ -334,7 +334,7 @@ fn run_auth_camera(
 
         // Estimate eye-aspect-ratio + yaw from SCRFD keypoints
         // (kps: [0]=right eye, [1]=left eye, [2]=nose). Approximation for
-        // the MediaPipe precision — documented limitation.
+        // the MediaPipe precision , documented limitation.
         let (ear, yaw) = estimate_pose_metrics(&face);
 
         // Only run recognition while in the Recognize phase or as the embed
@@ -384,7 +384,7 @@ fn estimate_pose_metrics(face: &micontrol_lib::hw::face::models::DetectedFace) -
     let yaw = ((nose[0] - mid_x) / inter_eye).clamp(-0.9, 0.9);
     // EAR proxy: ratio of the vertical eye opening estimate to the inter-eye
     // span. SCRFD doesn't track eyelid height, so use a conservative open-eye
-    // default when the face is frontal (yaw small) — records a "blink" only
+    // default when the face is frontal (yaw small) , records a "blink" only
     // when yaw magnitude spikes (likely occlusion), keeping liveness usable.
     let ear = if yaw.abs() < 0.15 { 0.28 } else { 0.12 };
     (ear, yaw)
@@ -556,7 +556,7 @@ fn main() {
             );
             match existing {
                 Ok(service) => {
-                    // Stop if running — but service stop is ASYNC: the SCM
+                    // Stop if running , but service stop is ASYNC: the SCM
                     // returns once the stop is accepted, not once the process
                     // exited. A subsequent start() within that window fails
                     // with 1056 (ERROR_SERVICE_ALREADY_RUNNING) and panics.
@@ -579,7 +579,7 @@ fn main() {
                     // slow MSMF camera teardown in Session-0), kill any
                     // stragglers so the SCM doesn't hold the exe path open.
                     // This mirrors what the installer's KillFaceServiceProcess
-                    // does BEFORE invoking us — but re-armed AFTER the stop,
+                    // does BEFORE invoking us , but re-armed AFTER the stop,
                     // catching processes that respawned in between.
                     if !stopped {
                         eprintln!("MiControlFace did not stop within 10 s — proceeding anyway");
@@ -595,7 +595,7 @@ fn main() {
 
                     // Point the existing service at the new executable. This
                     // can fail with ERROR_SERVICE_MARKED_FOR_DELETE / 1056 if a
-                    // stale handle raced the stop — retry a few times before
+                    // stale handle raced the stop , retry a few times before
                     // giving up so installer upgrades (which the hook now also
                     // deletes-then-recreates) stay robust.
                     let mut configured = false;
@@ -627,7 +627,7 @@ fn main() {
                         return;
                     }
 
-                    // Start — tolerate 1056 (already running): the SCM may have
+                    // Start , tolerate 1056 (already running): the SCM may have
                     // auto-restarted the service (failure actions) or the stop
                     // raced. If it is already running, the new config is live.
                     match service.start(&Vec::<std::ffi::OsString>::new()) {
@@ -642,7 +642,7 @@ fn main() {
                         }
                         Err(e) => {
                             eprintln!("restart MiControlFace service: {e}");
-                            // Service exists and config is updated — the start
+                            // Service exists and config is updated , the start
                             // failure alone must not abort an installer run.
                             // The post-install verification step reports the
                             // real state; log and continue.
@@ -729,7 +729,7 @@ fn main() {
 /// Rationale: MiControlFace periodically crashes with 0xc0000005 in
 /// FrameServerClient.dll_unloaded (MSMF webcam inside a Session-0 SYSTEM
 /// service). The SCM only restarts crashed services when `sc failure` actions
-/// are configured (RESTART …), which MiControlBridge / IoTSvc already have —
+/// are configured (RESTART …), which MiControlBridge / IoTSvc already have ,
 /// MiControlFace was the only one missing it, which is why it was found
 /// STOPPED after reboot while the others kept running.
 ///
@@ -737,7 +737,7 @@ fn main() {
 /// actions are best-effort self-heal hardening.
 fn configure_failure_actions() {
     use micontrol_lib::util::win_service::FailureAction;
-    // Restart 5/10/30 s with a 24 h reset — identical to the old
+    // Restart 5/10/30 s with a 24 h reset , identical to the old
     // `sc failure MiControlFace reset= 86400 actions= restart/5000/...`.
     let actions = [
         FailureAction::restart(5000),

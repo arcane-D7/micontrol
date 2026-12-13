@@ -1,4 +1,4 @@
-//! Audio effects — user preferences with real WASAPI application.
+//! Audio effects , user preferences with real WASAPI application.
 //!
 //! ## What this module does
 //!
@@ -40,7 +40,7 @@
 //! reason instead of faking success.
 //!
 //! * `HKCU\...\CurrentVersion\AudioControls\NoiseSuppression` (written by older
-//!   builds) is invented — no Windows component reads it. That write has been
+//!   builds) is invented , no Windows component reads it. That write has been
 //!   removed; the stale value is left untouched because deleting a value under
 //!   a Windows-owned key is riskier than leaving an unread DWORD behind.
 
@@ -53,7 +53,7 @@ const AUDIO_EFFECTS_REG_KEY: &str = r"SOFTWARE\MiControl\AudioEffects";
 
 /// Legacy store left behind by pre-fix builds: the setters were elevated, so
 /// the same relative path was created under the SYSTEM profile hive
-/// (`HKU\S-1-5-18`). Read-only here — never written again.
+/// (`HKU\S-1-5-18`). Read-only here , never written again.
 #[cfg(any(windows, test))]
 const LEGACY_SYSTEM_SUBKEY: &str = r"S-1-5-18\SOFTWARE\MiControl\AudioEffects";
 
@@ -174,7 +174,7 @@ fn has_device_instance(subkeys: &[String]) -> bool {
 
 /// Decide which legacy values still need copying into the user's hive.
 ///
-/// Rule: an existing user value always wins — a legacy value only fills a gap
+/// Rule: an existing user value always wins , a legacy value only fills a gap
 /// the user has never written. That is what makes the migration safe to retry
 /// on every launch: turning a toggle off writes an explicit `0` which a stale
 /// SYSTEM `1` can never overwrite.
@@ -773,7 +773,7 @@ fn windows_build_number() -> Option<u32> {
 /// Whether any device of the `ComputeAccelerator` class is installed.
 ///
 /// Scans `HKLM\SYSTEM\CurrentControlSet\Control\Class` for the class key, then
-/// requires at least one device instance (`0000`, `0001`, …) — an empty class
+/// requires at least one device instance (`0000`, `0001`, …) , an empty class
 /// key only means the OS knows the class, not that an NPU is present.
 #[cfg(windows)]
 fn npu_present() -> bool {
@@ -964,7 +964,7 @@ mod tests {
 
     // ── Live registry probes (read-only) ─────────────────────────────────────
 
-    /// Proves the `CurrentBuildNumber` read path works against a real hive —
+    /// Proves the `CurrentBuildNumber` read path works against a real hive ,
     /// the previous detection looked up a key that never existed.
     #[cfg(windows)]
     #[test]

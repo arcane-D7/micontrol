@@ -1,8 +1,8 @@
 /**
- * Badge — pastel de superfície + tinta legível (spec §3.6, regra 1).
+ * Badge , pastel de superfície + tinta legível (spec §3.6, regra 1).
  *
  * `--x-soft` pinta o fundo, `--x` pinta a palavra. O pastel nunca é texto:
- * nenhum pastel atinge 4,5:1 sobre fundo claro — é aritmética, não gosto.
+ * nenhum pastel atinge 4,5:1 sobre fundo claro , é aritmética, não gosto.
  *
  * `dot` acrescenta o ponto de estado; a palavra continua obrigatória
  * (regra 6: cor nunca sozinha). `icon`/`count` vêm da API do theme-core.

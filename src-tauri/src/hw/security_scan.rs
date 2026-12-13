@@ -192,7 +192,7 @@ pub fn get_defender_status() -> HardwareResult<DefenderStatus> {
         }
         // Fallback: registry-based status with corrected semantics.
         // A missing DisableAntiVirus/DisableAntiSpyware value means the protection
-        // is ENABLED (default) — NOT disabled as the old code assumed.
+        // is ENABLED (default) , NOT disabled as the old code assumed.
         let rt = read_defender_registry_bool("DisableRealtimeMonitoring")
             .map(|v| !v) // 1 = monitoring disabled, 0 = enabled
             .unwrap_or(true); // key absent = real-time protection enabled
@@ -229,7 +229,7 @@ pub fn get_defender_status() -> HardwareResult<DefenderStatus> {
 /// Read Defender status from the WMI `MSFT_MPComputerStatus` class.
 ///
 /// NOTE: This provider rejects `SELECT <columns> FROM` queries with
-/// `WBEM_E_INVALID_QUERY` (0x80041017) — it only accepts `SELECT *`. That is
+/// `WBEM_E_INVALID_QUERY` (0x80041017) , it only accepts `SELECT *`. That is
 /// why we select all columns and extract the fields we need.
 #[cfg(windows)]
 fn get_defender_status_wmi() -> HardwareResult<DefenderStatus> {
@@ -276,7 +276,7 @@ fn get_defender_status_wmi() -> HardwareResult<DefenderStatus> {
         real_time_protection: rt,
         definitions_updated: wmi_datetime("AntivirusSignatureLastUpdated"),
         // F4.6: `MSFT_MPComputerStatus` exposes AMEngineVersion/AMProductVersion
-        // — the old `EngineVersion`/`ProductVersion` names do not exist on the
+        // , the old `EngineVersion`/`ProductVersion` names do not exist on the
         // class, so both fields were always null in the UI.
         engine_version: crate::util::wmi_extract::extract_string(&status, "AMEngineVersion"),
         product_version: crate::util::wmi_extract::extract_string(&status, "AMProductVersion"),
@@ -395,7 +395,7 @@ try {
 
 /// Get threat detection history from Windows Defender.
 ///
-/// Returns `Err` when the history cannot be read — never an empty list. The
+/// Returns `Err` when the history cannot be read , never an empty list. The
 /// UI renders an empty list as "✓ no threats", so silence would be a lie.
 pub fn get_threat_history() -> HardwareResult<ThreatHistory> {
     let output = no_window_command("powershell.exe")

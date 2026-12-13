@@ -3,7 +3,7 @@ import { t } from '../hooks/useI18n';
 import { Accordion } from './ui/accordion';
 
 /**
- * EdgeSlideGuide — o "onde tocar e como" do Edge Slide.
+ * EdgeSlideGuide , o "onde tocar e como" do Edge Slide.
  *
  * O toggle sozinho não ensina nada: a banda tem 16 % da largura, o pré-rolo
  * de 8 mm não dá feedback nenhum e o cursor fica preso a meio do gesto. Quem
@@ -22,7 +22,7 @@ export default function EdgeSlideGuide() {
   const padY = 8;
   const padW = 344;
   const padH = 196;
-  const bandW = Math.round((padW * 16) / 100); // 16 % de x_max — a banda real de arranque
+  const bandW = Math.round((padW * 16) / 100); // 16 % de x_max , a banda real de arranque
   const leftCx = padX + bandW / 2;
   const rightCx = padX + padW - bandW / 2;
 

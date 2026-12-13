@@ -16,7 +16,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 /**
- * Button — 32 px de altura, raio 8, 1 px hairline, press de 3%.
+ * Button , 32 px de altura, raio 8, 1 px hairline, press de 3%.
  * Primário é TINTA (`--ink`), não accent: o accent só pinta estado.
  */
 export function Button({

@@ -1,12 +1,12 @@
 /* ─────────────────────────────────────────────────────────────────────────────
-   MiControl · Primitivos hairline (POC Bateria — vaga 2)
+   MiControl · Primitivos hairline (POC Bateria , vaga 2)
 
    Gramática: 1 px hairline, **zero sombra**, um accent só para interacção,
    rails 24, números tabulares, skeleton com a forma do conteúdo.
 
    ── COORDENAÇÃO COM O THEME-CORE ────────────────────────────────────────────
    Os tokens abaixo são EXACTAMENTE os de `audit-202607/ui-audit/
-   theme-migration.md` §3.4/§3.7 — mesmos nomes, mesmos valores. Estão
+   theme-migration.md` §3.4/§3.7 , mesmos nomes, mesmos valores. Estão
    scoped a `.mc-hairline` (a raiz da tab Bateria) e não a `:root` por uma
    razão: enquanto o f4/theme-core não aterrar, promover os tokens a `:root`
    mudaria a cara das outras 22 tabs neste branch.
@@ -34,14 +34,14 @@
   --ink-muted: oklch(38% 0.005 250);
   --ink-dim: oklch(50% 0.005 250);
 
-  /* accent — interacção */
+  /* accent , interacção */
   --accent: oklch(62% 0.13 268);
   --accent-ink: oklch(46% 0.15 268);
   --accent-soft: oklch(92% 0.035 268);
   --accent-on: oklch(22% 0.006 250);
   --ring: var(--accent);
 
-  /* funcionais — tinta legível + pastel de superfície */
+  /* funcionais , tinta legível + pastel de superfície */
   --success: oklch(44% 0.115 152);
   --success-soft: oklch(92% 0.05 152);
   --warning: oklch(46% 0.105 75);
@@ -67,7 +67,7 @@
   --s-7: 48px;
   --rail: 24px;
 
-  /* tipo — 7 tamanhos, 3 pesos */
+  /* tipo , 7 tamanhos, 3 pesos */
   --t-label: 11px;
   --t-meta: 12px;
   --t-body: 13px;
@@ -192,7 +192,7 @@
 }
 
 /* Estado 3 (leitura falhada): a hairline superior passa a `--warning`.
-   Os valores ficam — nunca se apaga o que se leu. */
+   Os valores ficam , nunca se apaga o que se leu. */
 .mc-card--stale {
   border-top: 1px solid var(--warning);
 }
@@ -1024,7 +1024,7 @@
 
 /* ═══ Accordion (details/summary) ═════════════════════════════════════════
    A ajuda que se abre. Gramática hairline: 1 px de separação, zero sombra,
-   nenhum plano novo — o corpo vive na mesma `--surface` do cartão. */
+   nenhum plano novo , o corpo vive na mesma `--surface` do cartão. */
 .mc-accordion {
   border: var(--hair, 1px) solid var(--hairline);
   border-radius: var(--r-control, 8px);
@@ -1100,7 +1100,7 @@
 
 /* ═══ InfoHint ════════════════════════════════════════════════════════════
    O "i" ao lado de um controlo cuja semântica não cabe no rótulo. Abre por
-   clique OU por foco de teclado — nunca só por hover (o Tooltip é que é
+   clique OU por foco de teclado , nunca só por hover (o Tooltip é que é
    hover-first; este é o par acessível para texto longo). */
 .mc-infohint {
   position: relative;
@@ -1193,7 +1193,7 @@
   display: none;
 }
 
-/* ═══ Overview — resumo da aplicação ═══════════════════════════════════════
+/* ═══ Overview , resumo da aplicação ═══════════════════════════════════════
    Um cartão = um bloco do resumo. Os grupos dentro do cartão (Processador,
    Gráficos, NPU…) separam-se por hairline, nunca por sombra nem por caixa.
    `.mc-lead` é o nome completo do componente (CPU/GPU/NPU): vai em linha
@@ -1248,7 +1248,7 @@
   color: var(--ink-dim);
 }
 
-/* Atalhos "Ir para…" — pílulas hairline, sem sombra, accent só no foco. */
+/* Atalhos "Ir para…" , pílulas hairline, sem sombra, accent só no foco. */
 .mc-jump {
   display: flex;
   flex-wrap: wrap;
@@ -1321,7 +1321,7 @@
 
 /* ═══ Diagrama do Edge Slide ══════════════════════════════════════════════
    O desenho do touchpad: banda de arranque + setas. Só `currentColor` e
-   tokens — nada de cores literais, nada de sombras. */
+   tokens , nada de cores literais, nada de sombras. */
 .mc-touchdiagram {
   display: block;
   width: 100%;
@@ -1365,7 +1365,7 @@
 }
 
 /* Listas e subtítulos dentro de um accordion: o corpo é texto de ajuda, não
-   prosa — por isso o espaço é curto e o número é tabular. */
+   prosa , por isso o espaço é curto e o número é tabular. */
 .mc-accordion__body ol,
 .mc-accordion__body ul {
   margin: 0 0 var(--s-2);
@@ -1423,7 +1423,7 @@
 }
 
 /* ═══ Dialog ═══════════════════════════════════════════════════════════════ */
-/* ui/dialog.tsx — véu da própria cor do fundo (sem blur), painel sobe de
+/* ui/dialog.tsx , véu da própria cor do fundo (sem blur), painel sobe de
    6 px, 1 px hairline, raio 12, ZERO sombra. Fallbacks como no `.mc-card`:
    o diálogo vive fora do scope `.mc-hairline` (portal em `document.body`). */
 .mc-dialog-backdrop {
@@ -1538,7 +1538,7 @@
   flex: none;
 }
 
-/* ═══ Overview — tiles do consumo vivo ═════════════════════════════════════ */
+/* ═══ Overview , tiles do consumo vivo ═════════════════════════════════════ */
 .mc-tile {
   display: flex;
   flex-direction: column;

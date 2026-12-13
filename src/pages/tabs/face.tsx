@@ -57,7 +57,7 @@ const DEFAULT_SETTINGS: FaceSettings = {
   language: 'en',
 };
 
-/** Tauri invoke errors arrive as `{code, message}` — render the message,
+/** Tauri invoke errors arrive as `{code, message}` , render the message,
  *  not "[object Object]". */
 function getFriendlyErr(e: unknown): string {
   if (e && typeof e === 'object') {
@@ -73,11 +73,11 @@ type EnrollStep = 'user' | 'hello' | 'password' | 'camera';
  * Single-flow enrollment wizard:
  *  1. Pick the Windows account (dropdown of local users).
  *  2. Confirm identity with Windows Hello (PIN / fingerprint / face).
- *  3. Provide the Windows sign-in password ONCE (stored in LSA, elevated) —
+ *  3. Provide the Windows sign-in password ONCE (stored in LSA, elevated) ,
  *     only shown after Hello passes.
  *  4. Camera capture.
  */
-// @TODO: Reassess login process later — Gap between Windows Hello (PIN/fingerprint)
+// @TODO: Reassess login process later , Gap between Windows Hello (PIN/fingerprint)
 // auth and camera unlock: Windows does not expose Hello/NGC credentials to third-party
 // lock-screen components, so camera unlock requires the account password stored once
 // (sealed in LSA). Evaluate whether a PIN-based unlock (e.g. via a dedicated provider
@@ -237,7 +237,7 @@ function EnrollWizard({ onClose, onEnrolled }: { onClose: () => void; onEnrolled
     setBusy(true);
     setMsg(null);
     try {
-      // Free the camera first — the preview thread holds the capture lock.
+      // Free the camera first , the preview thread holds the capture lock.
       if (timerRef.current !== null) {
         window.clearInterval(timerRef.current);
         timerRef.current = null;
@@ -839,7 +839,7 @@ export default function FaceUnlockTab() {
   const modelsInstalled = !!modelsStatus && (modelsStatus.installed || modelsStatus.staged);
   const modelsKnown = modelsStatus !== null;
 
-  // Setup journey phase — drives the hero card.
+  // Setup journey phase , drives the hero card.
   const enabled = settings.face_unlock_enabled;
   const svcInstalled = !!status?.service_installed;
   const svcRunning = !!status?.service_running;
@@ -889,7 +889,7 @@ export default function FaceUnlockTab() {
     setDirty(true);
   };
 
-  // Step 1 — download the ONNX models inline (no modal), with progress.
+  // Step 1 , download the ONNX models inline (no modal), with progress.
   const downloadModels = async () => {
     setDownloading(true);
     setDownloadProgress(0);
@@ -911,7 +911,7 @@ export default function FaceUnlockTab() {
     }
   };
 
-  // Step 2 — install the service if missing, otherwise self-heal (sc failure +
+  // Step 2 , install the service if missing, otherwise self-heal (sc failure +
   // restart) after a crash. No UAC prompt through the bridge.
   const doServiceAction = async () => {
     setBusy(true);
@@ -971,7 +971,7 @@ export default function FaceUnlockTab() {
     <div className="page">
       <PageHeader title={t('face.title')} subtitle={t('face.subtitle')} />
 
-      {/* Hero — single source of truth for where the user is in the journey */}
+      {/* Hero , single source of truth for where the user is in the journey */}
       <div className="card" style={{ padding: '24px 26px' }}>
         <div style={{ display: 'flex', gap: 18, alignItems: 'flex-start', flexWrap: 'wrap' }}>
           <span
@@ -1116,7 +1116,7 @@ export default function FaceUnlockTab() {
         </div>
       </div>
 
-      {/* Journey checklist — 3 compact steps with current state */}
+      {/* Journey checklist , 3 compact steps with current state */}
       <div
         className="card"
         style={{
@@ -1312,7 +1312,7 @@ export default function FaceUnlockTab() {
         </div>
       )}
 
-      {/* Settings — grouped, ready-first */}
+      {/* Settings , grouped, ready-first */}
       <div className="card">
         <div
           style={{
@@ -1536,7 +1536,7 @@ export default function FaceUnlockTab() {
           </div>
         </div>
 
-        {/* Advanced — collapsed by default, stays out of the way */}
+        {/* Advanced , collapsed by default, stays out of the way */}
         <button
           className="btn btn-ghost"
           onClick={() => setShowAdvanced((v) => !v)}
@@ -1696,7 +1696,7 @@ export default function FaceUnlockTab() {
         )}
       </div>
 
-      {/* Maintenance — tucked away */}
+      {/* Maintenance , tucked away */}
       <button
         className="btn btn-ghost"
         onClick={() => setShowMaintenance((v) => !v)}
@@ -1787,7 +1787,7 @@ export default function FaceUnlockTab() {
         </div>
       )}
 
-      {/* Enroll wizard modal — single modal left in the flow */}
+      {/* Enroll wizard modal , single modal left in the flow */}
       {enrollOpen && (
         <EnrollWizard
           onClose={() => setEnrollOpen(false)}
@@ -1815,7 +1815,7 @@ function TemplateList({ compact = false }: { compact?: boolean }) {
       );
       setProfiles(r.profiles);
     } catch {
-      /* camera/models not built — leave empty */
+      /* camera/models not built , leave empty */
     }
   }, []);
 

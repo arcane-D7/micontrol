@@ -1,4 +1,4 @@
-//! WMI MiInterface — direct EC/hardware access via ACPI WMAA method.
+//! WMI MiInterface , direct EC/hardware access via ACPI WMAA method.
 //!
 //! This module provides access to hardware sensors and controls through the
 //! WMI `MICommonInterface.MiInterface` method in the `ROOT\WMI` namespace.
@@ -102,11 +102,11 @@ fn make_buffer(fun1: u16, fun2: u16, fun3: u16, fun4: u32) -> [u8; BUFFER_SIZE] 
 
 /// WMAA `FUN2=0x0800` write-profile IDs (`FUN3`).
 ///
-/// PITFALL — these names are the ones this app has always used, but they are
+/// PITFALL , these names are the ones this app has always used, but they are
 /// **not** the EC's mode register values. The ACPI write branch treats them
 /// differently (decoded from `ssdt24.dsl`):
 ///
-/// * `2/3/4/9/0x0A` write `QFAN` (EC RAM `0x68`) — the register the read path
+/// * `2/3/4/9/0x0A` write `QFAN` (EC RAM `0x68`) , the register the read path
 ///   reports. These are the only values whose effect is readable back.
 /// * `5..=8` write `SMMT`/`SMMD` (EC RAM `0x4A`/`0x4B`) plus a DPTF OEM
 ///   variable and never touch `QFAN`. On this firmware they are DPTF power
@@ -166,16 +166,16 @@ impl EcPerformanceMode {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EcActiveMode {
-    /// QFAN 0x02 — the SSDB "Turbo" profile.
+    /// QFAN 0x02 , the SSDB "Turbo" profile.
     Turbo,
-    /// QFAN 0x03 — the SSDB "Decepticon" profile.
+    /// QFAN 0x03 , the SSDB "Decepticon" profile.
     Decepticon,
-    /// QFAN 0x04 — hidden DPTF profile ODV1=4.
+    /// QFAN 0x04 , hidden DPTF profile ODV1=4.
     Overdrive,
-    /// QFAN 0x09 — SMMT-driven adaptive profile (the EC feeds NTDP dynamically
+    /// QFAN 0x09 , SMMT-driven adaptive profile (the EC feeds NTDP dynamically
     /// while on AC). This is the value the owner's machine sat at.
     SmartAdaptive,
-    /// QFAN 0x0A — the SSDB "Smart" profile.
+    /// QFAN 0x0A , the SSDB "Smart" profile.
     Smart,
     /// Any other QFAN value: the read path collapses them all to 0, so the
     /// exact mode is unknown from this channel alone.
@@ -207,7 +207,7 @@ impl EcActiveMode {
         }
     }
 
-    /// `false` only for [`EcActiveMode::Unreported`] — the case where the EC is
+    /// `false` only for [`EcActiveMode::Unreported`] , the case where the EC is
     /// in a mode the WMAA read cannot name.
     pub fn is_reported(self) -> bool {
         self != Self::Unreported
@@ -275,7 +275,7 @@ mod imp {
         WBEM_GENERIC_FLAG_TYPE,
     };
 
-    // VT_ARRAY is 0x2000 — not available in windows::core::imp, so we define it.
+    // VT_ARRAY is 0x2000 , not available in windows::core::imp, so we define it.
     const VT_ARRAY_VAL: u16 = 0x2000;
     // VT_UI1 from imp is u16 (17).
     const VT_UI1_VAL: u16 = windows::core::imp::VT_UI1;
@@ -356,7 +356,7 @@ mod imp {
                 let get_result =
                     unsafe { instance.Get(path_name, 0, &mut path_var, Some(&mut cim_type), None) };
                 if get_result.is_err() {
-                    // __Path not available — try __RELPATH
+                    // __Path not available , try __RELPATH
                     let mut relpath_var = VARIANT::new();
                     let mut cim_type2: i32 = 0;
                     let relpath_name = pcwstr("__RELPATH");
@@ -370,7 +370,7 @@ mod imp {
                         )
                     };
                     if get_result2.is_err() {
-                        // __RELPATH also not available — construct from InstanceName
+                        // __RELPATH also not available , construct from InstanceName
                         let mut inst_var = VARIANT::new();
                         let mut cim_type3: i32 = 0;
                         let inst_name = pcwstr("InstanceName");
@@ -460,7 +460,7 @@ mod imp {
                     params
                 }
                 Err(ref e) => {
-                    // GetObject failed — use fallback: spawn instance from the
+                    // GetObject failed , use fallback: spawn instance from the
                     // queried instance and set InData directly.
                     log::debug!(target: "hw::wmi_ec", "GetObject(MICommonInterface) failed: {e}, using SpawnInstance fallback");
                     let params = unsafe { instance.SpawnInstance(0)? };
@@ -654,12 +654,12 @@ mod imp {
 }
 
 // ═══════════════════════════════════════════════════════════════════════
-// WORKING FORM — DO NOT MODIFY
+// WORKING FORM , DO NOT MODIFY
 //
 // wmi_read and wmi_write are the core WMI MiInterface callers. They use
 // wmi_cache::with_wmi() which holds a RefCell borrow for the duration of
 // the WMI call. Callers MUST NOT nest these calls inside another
-// with_wmi() closure — doing so will panic with "RefCell already borrowed".
+// with_wmi() closure , doing so will panic with "RefCell already borrowed".
 //
 // The WMAA buffer format:
 //   FUN1=0xFA00 (read) / 0xFB00 (write)
@@ -693,11 +693,11 @@ pub(crate) const PATIENT_READ_BACKOFF_MS: u64 = 250;
 
 /// Is this error the provider stall that must be retried?
 ///
-/// ONLY `0x80041002` (WBEM_E_NOT_FOUND) — on this provider that HRESULT is
+/// ONLY `0x80041002` (WBEM_E_NOT_FOUND) , on this provider that HRESULT is
 /// raised while it rebuilds its method parameters and the next call succeeds.
 /// `0x80041010` (WBEM_E_INVALID_CLASS) is the opposite: a class that is really
 /// absent, where retrying only wastes time. Never widen this predicate to
-/// "any WMI error" — a permission failure must fail fast.
+/// "any WMI error" , a permission failure must fail fast.
 pub(crate) fn is_transient_provider_stall(message: &str) -> bool {
     message.contains("0x80041002")
 }
@@ -774,7 +774,7 @@ pub fn wmi_read(fun2: u16, fun3: u16) -> HardwareResult<WmaaResponse> {
 /// Only for registers that are polled rarely and whose loss is visible: the
 /// charge-limit reconciler reads `0x1000/0x02` once per 5 min and a blank
 /// read-back makes the hold phase fall back to `unknown`. Never use this on a
-/// hot poll path — a stalled provider would hold the caller ~2.5 s.
+/// hot poll path , a stalled provider would hold the caller ~2.5 s.
 #[cfg(windows)]
 pub fn wmi_read_patient(fun2: u16, fun3: u16) -> HardwareResult<WmaaResponse> {
     with_transient_retry_config(
@@ -795,7 +795,7 @@ pub fn wmi_write(fun2: u16, fun3: u16, fun4: u32) -> HardwareResult<WmaaResponse
 
 /// Read the current performance mode from the EC.
 ///
-/// WORKING FORM — DO NOT MODIFY: Uses wmi_read(FUN2_EC_FUNC=0x0800, FUN3=0).
+/// WORKING FORM , DO NOT MODIFY: Uses wmi_read(FUN2_EC_FUNC=0x0800, FUN3=0).
 /// This reads the EC performance mode via the ACPI WMAA method through
 /// the MICommonInterface WMI class. Does NOT require IoTDriver.
 pub fn get_performance_mode() -> HardwareResult<EcPerformanceMode> {
@@ -842,7 +842,7 @@ pub fn read_active_mode() -> HardwareResult<(u16, EcActiveMode)> {
 
 /// Set the performance mode via the EC.
 ///
-/// WORKING FORM — DO NOT MODIFY: Uses wmi_write(FUN2_EC_FUNC=0x0800, mode, 0).
+/// WORKING FORM , DO NOT MODIFY: Uses wmi_write(FUN2_EC_FUNC=0x0800, mode, 0).
 /// This sets the EC performance mode via the ACPI WMAA method through
 /// the MICommonInterface WMI class. Does NOT require IoTDriver.
 /// Modes: Performance=5, Balanced=6, Quiet=7, SuperQuiet=8, UltraPerformance=9, Extreme=0x0A
@@ -851,7 +851,7 @@ pub fn read_active_mode() -> HardwareResult<(u16, EcActiveMode)> {
 /// `FUN3` in this branch, including values the AML never acts on. Modes
 /// `5..=8` write SMMT/SMMD + a DPTF variable and **leave QFAN untouched**, so
 /// a readback cannot confirm them; only `2/3/4/9/0x0A` land in QFAN and are
-/// readable back. Use [`qfan_write_verified`] — never trust `Ok(())` here.
+/// readable back. Use [`qfan_write_verified`] , never trust `Ok(())` here.
 pub fn set_performance_mode(mode: EcPerformanceMode) -> HardwareResult<()> {
     #[cfg(windows)]
     {
@@ -900,7 +900,7 @@ pub fn read_sensor_data() -> HardwareResult<EcSensorData> {
 
 /// Read the battery state of health (0-100).
 ///
-/// WORKING FORM — DO NOT MODIFY: Uses wmi_read(FUN2_SENSOR=0x1000, FUN3=0x01).
+/// WORKING FORM , DO NOT MODIFY: Uses wmi_read(FUN2_SENSOR=0x1000, FUN3=0x01).
 /// Reads battery SoH via ACPI WMAA method. Does NOT require IoTDriver.
 pub fn read_battery_health() -> HardwareResult<u32> {
     #[cfg(windows)]
@@ -922,14 +922,14 @@ pub fn read_battery_health() -> HardwareResult<u32> {
 
 /// Read the AC adapter power in watts (ADPW).
 ///
-/// WORKING FORM — DO NOT MODIFY: Uses wmi_read(FUN2_SENSOR=0x1000, FUN3=0x06).
+/// WORKING FORM , DO NOT MODIFY: Uses wmi_read(FUN2_SENSOR=0x1000, FUN3=0x06).
 /// Reads AC adapter power via ACPI WMAA method. Does NOT require IoTDriver.
 /// IMPORTANT: This function calls wmi_cache::with_wmi() internally, so it
 /// MUST NOT be called from inside another with_wmi() closure.
 ///
 /// `0x80041002` (`WBEM_E_NOT_FOUND`) is retried once, immediately. On this
 /// provider that HRESULT is raised while building the method parameters
-/// (`params.Put(InData)`) when the provider is in a degraded state — the
+/// (`params.Put(InData)`) when the provider is in a degraded state , the
 /// production log shows it interleaved with successes for the *same* call
 /// (18 451 `ok=true` vs 1 337 failures on 2026-11-02…06), and the next attempt
 /// moments later always returned a value. A single retry therefore recovers
@@ -940,7 +940,7 @@ pub fn read_adapter_power() -> HardwareResult<u32> {
         // Measured on this machine (2026-11-08, bridge as SYSTEM): the first
         // WMAA call of a fresh WMI connection returns 0x80041002, and every
         // call after it returns the real wattage (65 W). So attempt a few
-        // times before giving up — the answer is there, the provider just
+        // times before giving up , the answer is there, the provider just
         // needs a warm-up call.
         const ATTEMPTS: u32 = 3;
         let mut last = None;
@@ -996,7 +996,7 @@ fn read_adapter_power_once() -> HardwareResult<u32> {
 
 /// Read the AC adapter power as a structured result.
 ///
-/// Only `WBEM_E_INVALID_CLASS` / invalid namespace — a real capability fact —
+/// Only `WBEM_E_INVALID_CLASS` / invalid namespace , a real capability fact ,
 /// is reported as `Ok(supported: false)`. `WBEM_E_NOT_FOUND` (`0x80041002`) is
 /// a degraded-provider hiccup on this machine and stays an `Err`, so the
 /// caller retries on the next poll instead of hiding the field forever.
@@ -1028,7 +1028,7 @@ pub fn read_adapter_power_status() -> HardwareResult<AdapterPowerReading> {
     }
 }
 
-// REMOVED — this pair is the charging-protection setter.
+// REMOVED , this pair is the charging-protection setter.
 //
 // WMAA `FUN2=0x1000, FUN3=0x02` writes `LONL`/`HBDA` (the battery limit), not
 // display brightness (`DBLL` lives at ERAM 0xAE and is not reachable through

@@ -1,8 +1,8 @@
 //! Rate limiting for repeated log messages.
 //!
-//! Problem this solves (audit 2026-11-07, P1): a single degraded condition —
+//! Problem this solves (audit 2026-11-07, P1): a single degraded condition ,
 //! the bridge service being considered "not available" because its named pipe
-//! was wedged — produced **597** identical INFO lines plus **4.298** identical
+//! was wedged , produced **597** identical INFO lines plus **4.298** identical
 //! "falling back to scheduled task path" warnings in 49 h. A log line that
 //! repeats every 90 s carries no extra information after the first one; it
 //! only buries the signals that matter.
@@ -33,12 +33,12 @@ struct Entry {
 /// static LIMITER: MessageRateLimiter = MessageRateLimiter::new(DEFAULT_WINDOW);
 ///
 /// if let Some(suppressed) = LIMITER.allow("bridge_install") {
-///     log::info!("bridge not available — installing{suffix}", suffix = ...);
+///     log::info!("bridge not available , installing{suffix}", suffix = ...);
 /// }
 /// ```
 pub struct MessageRateLimiter {
     window: Duration,
-    /// `None` until the first use — `HashMap::new()` is not a const fn on this
+    /// `None` until the first use , `HashMap::new()` is not a const fn on this
     /// toolchain, and this limiter must live in a `static`.
     state: Mutex<Option<HashMap<&'static str, Entry>>>,
 }
@@ -64,7 +64,7 @@ impl MessageRateLimiter {
         self.allow_at(key, Instant::now())
     }
 
-    /// Clock-injected variant of [`Self::allow`] — used by tests.
+    /// Clock-injected variant of [`Self::allow`] , used by tests.
     pub fn allow_at(&self, key: &'static str, now: Instant) -> Option<u32> {
         // A poisoned lock must never take down a logging path: recover the
         // inner map and keep going.

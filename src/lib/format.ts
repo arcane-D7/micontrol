@@ -5,7 +5,7 @@
  *  - vírgula decimal: `17,28 V`, nunca `17.28 V`;
  *  - espaço não separável entre número e unidade (o valor e a unidade nunca
  *    quebram para linhas diferentes);
- *  - `0` / `null` nunca produzem um número falso — devolvem string vazia ou `—`.
+ *  - `0` / `null` nunca produzem um número falso , devolvem string vazia ou `,`.
  *
  * O `Intl.NumberFormat` é a fonte, mas há um fallback manual: um Node/WebView
  * sem dados de locale cai para `en` e devolveria `17.28`. O teste fixa os dois.
@@ -36,7 +36,7 @@ export function formatDecimal(value: number, digits = 1): string {
   return value.toFixed(digits).replace('.', ',');
 }
 
-/** Milivolts → `17,28 V`. Devolve `—` quando não há leitura (<= 0). */
+/** Milivolts → `17,28 V`. Devolve `,` quando não há leitura (<= 0). */
 export function formatVoltage(mv: number | null | undefined): string {
   if (mv == null || mv <= 0) return NO_DATA;
   return `${formatDecimal(mv / 1000, 2)}${NBSP}V`;

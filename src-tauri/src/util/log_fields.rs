@@ -7,7 +7,7 @@
 //! ```
 //!
 //! `1794003580517` is the *current epoch* in milliseconds (2026-11-06
-//! 22:19:40.517Z), not a duration — 56.8 years. The timestamp slot was simply
+//! 22:19:40.517Z), not a duration , 56.8 years. The timestamp slot was simply
 //! never written (`0` sentinel) and `now - 0` was printed as an age.
 //!
 //! These helpers make that mistake impossible:
@@ -70,7 +70,7 @@ pub fn format_duration_ms(ms: u64) -> String {
 /// Render a log field such as `elapsed_since_hidden=1234ms (1.234s)`.
 ///
 /// When the timestamp was never recorded the field is rendered as
-/// `elapsed_since_hidden=unset` — never as a bogus epoch-sized age.
+/// `elapsed_since_hidden=unset` , never as a bogus epoch-sized age.
 pub fn duration_field(name: &str, now_ms: u64, since_ms: u64) -> String {
     match elapsed_since(now_ms, since_ms) {
         None => format!("{name}=unset"),

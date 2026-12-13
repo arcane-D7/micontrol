@@ -3,16 +3,16 @@
  *
  * O `useHardware` continua a ser a fonte do que é *vivo e partilhado* (uso de
  * CPU/GPU, temperaturas, bateria, ecrã). Este hook acrescenta o que só o
- * resumo mostra — identidade da máquina, especificações, NPU, memória, disco —
+ * resumo mostra , identidade da máquina, especificações, NPU, memória, disco ,
  * mais três leituras baratas de contexto (OS Turbo, WiFi, IoT).
  *
  * Cadência: uma leitura por montagem e um refrescamento a cada 60 s. O comando
  * de trás (`get_overview_snapshot`) devolve as especificações de um `OnceLock`
- * — a chamada repetida só relê espaço livre e o contador de uptime, por isso
+ * , a chamada repetida só relê espaço livre e o contador de uptime, por isso
  * 60 s não é polling agressivo; já o `get_iot_device_info` custa ~3,5 s na
  * ponte do IoT e é lido **uma única vez**, fora do caminho crítico.
  *
- * Cada leitura falha em silêncio para `null`: o cartão mostra `—` e continua a
+ * Cada leitura falha em silêncio para `null`: o cartão mostra `,` e continua a
  * mostrar o resto, em vez de derrubar o resumo inteiro.
  */
 
@@ -20,7 +20,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import type { IotDeviceInfo, OverviewSnapshot } from '../types/hardware';
 
-/** `get_os_turbo` — só os campos que o resumo desenha. */
+/** `get_os_turbo` , só os campos que o resumo desenha. */
 export interface OsTurboSummary {
   enabled: boolean;
   throttled_processes: number;
@@ -35,7 +35,7 @@ export interface WifiSummary {
   interface: string | null;
 }
 
-/** `get_health_status` — estado dos serviços internos. */
+/** `get_health_status` , estado dos serviços internos. */
 export interface ServiceHealthSummary {
   bridge: { state: string; reason?: string | null; consecutive_failures?: number } | null;
   iot: { state: string; reason?: string | null; consecutive_failures?: number } | null;

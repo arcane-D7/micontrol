@@ -2,7 +2,7 @@
  * AI prompt construction logic.
  *
  * Extracted from `src/hooks/useSettings.ts` (S28-004).
- * Pure functions — no React, no side effects.
+ * Pure functions , no React, no side effects.
  */
 
 import type { SystemContext, AnalysisLogEntry } from '../types/settings';

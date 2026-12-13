@@ -89,7 +89,7 @@ pub fn run() {
     // The app polls hardware every ~2 s (get_fan_info → thermal) and every
     // 15 s (perf/battery), each writing its own elev_cmd. The scheduled task
     // dispatches one helper process per /run, and that process must drain the
-    // whole queue — including set_performance_mode — or those requests starve
+    // whole queue , including set_performance_mode , or those requests starve
     // behind the newer thermal poll until their 15 s timeout expires.
     let pending_list = match select_all_pending_commands(&dir, wanted_request.as_deref()) {
         Ok(list) if list.is_empty() => {
@@ -128,18 +128,18 @@ pub fn run() {
 
     // S37-003: Flush nonces BEFORE the process ends, then return normally.
     // Using std::process::exit(0) here while COM/WMI state is alive triggered
-    // 0xc0000005 in combase.dll at shutdown — returning from main lets the
+    // 0xc0000005 in combase.dll at shutdown , returning from main lets the
     // runtime unwind properly.
     flush_nonces();
 
     // S66-001: returning from `main` turned out to be insufficient on
-    // combase 10.0.26100.9168 — the thread_local WMI cache (live IWbem
+    // combase 10.0.26100.9168 , the thread_local WMI cache (live IWbem
     // connections) is dropped during CRT teardown and faults in combase.dll
     // at a FIXED offset (0xd398d), 9,718 WER crashes observed between
     // 2026-10-20 and 2026-10-23 (~90-150/hour, one per helper invocation).
     // The result files are already written and flushed at this point, so
     // there is NOTHING left for teardown to do except destroy COM objects
-    // — the exact step that crashes. Terminate the process with exit code 0
+    // , the exact step that crashes. Terminate the process with exit code 0
     // WITHOUT running destructors: no CRT teardown, no COM Release storm,
     // no WER report. This is the same technique the Windows loader itself
     // uses for fast-path exits.
@@ -152,7 +152,7 @@ pub fn run() {
             let _ = TerminateProcess(GetCurrentProcess(), 0);
         }
         // Unreachable on success; fall through only if TerminateProcess
-        // itself failed (e.g. handle issue) — then exit the classic way.
+        // itself failed (e.g. handle issue) , then exit the classic way.
         std::process::exit(0);
     }
     #[cfg(not(windows))]
@@ -271,7 +271,7 @@ fn process_pending(pending: &PendingCommand) {
             log::warn!("Failed to write result file: {e}");
         }
     }
-    // Nonce persistence happens at the end of run() (S37-003) — this function
+    // Nonce persistence happens at the end of run() (S37-003) , this function
     // returns so run() can process the next pending command.
 }
 
@@ -303,7 +303,7 @@ fn save_nonces(nonces: &HashMap<String, u64>) {
                     log::warn!("Failed to restrict ACL on nonce store: {e}");
                 }
             } else {
-                // Rename failed — clean up the temp file to avoid littering.
+                // Rename failed , clean up the temp file to avoid littering.
                 let _ = std::fs::remove_file(&tmp_path);
                 log::warn!("Failed to atomically rename nonce store");
             }
@@ -481,7 +481,7 @@ fn dispatch(cmd: ElevCmd) -> Value {
             Err(e) => make_err(e.to_string()),
         },
 
-        // S53: System Optimization tweaks (debloat/telemetry) — HKLM writes,
+        // S53: System Optimization tweaks (debloat/telemetry) , HKLM writes,
         // services and scheduled tasks need the SYSTEM context.
         "set_sys_opt_tweak" => {
             let id: String = match serde_json::from_value(cmd.args["id"].clone()) {
@@ -512,7 +512,7 @@ fn dispatch(cmd: ElevCmd) -> Value {
 
         "clean_system_junk" => {
             // Audit F2.1: ONLY the machine-wide categories may be cleaned from
-            // this process — it runs as LocalSystem, where TEMP/LOCALAPPDATA
+            // this process , it runs as LocalSystem, where TEMP/LOCALAPPDATA
             // resolve to the service profile instead of the user's. The
             // function itself refuses user-owned categories, so a bad/injected
             // payload cannot turn this into a SYSTEM-profile cleanup.
@@ -527,24 +527,24 @@ fn dispatch(cmd: ElevCmd) -> Value {
             }
         }
 
-        // Event Log archival — the machine-wide `Application` channel has been
+        // Event Log archival , the machine-wide `Application` channel has been
         // at 100 % since 2026-10-22 and is dropping events. `wevtutil epl`
         // (export) and `wevtutil cl` (clear) both need an administrator token:
         // the channel ACL grants clear (0x4) only to BA / SY / SO. This
-        // dispatcher has it on both paths — `MiControlBridge` runs as
+        // dispatcher has it on both paths , `MiControlBridge` runs as
         // LocalSystem (`sc qc` → SERVICE_START_NAME: LocalSystem) and
         // `MiControlElevated` runs the interactive token at HighestAvailable
         // (`schtasks /query /v` → Run As User: <user>, Logon Mode:
         // Interactive only). The task path is therefore elevated-but-not-
         // SYSTEM, so the implementation resolves paths from %PROGRAMDATA%
-        // only — never the caller's profile.
+        // only , never the caller's profile.
         //
         // Protections:
         //   * the channel is a compile-time constant (`Application`) and this
         //     arm reads NO args, so a forged payload cannot retarget the
         //     export/clear at Security or System;
         //   * at most one archival per hour per machine (latch at
-        //     %PROGRAMDATA%\MiControl\logs\.archive_latch) — a second call
+        //     %PROGRAMDATA%\MiControl\logs\.archive_latch) , a second call
         //     returns an explicit `too soon` error instead of re-exporting;
         //   * the archive keeps only the newest 5 `.evtx` files;
         //   * returns { archived_to, cleared, size_bytes } (+ clear_error /
@@ -948,11 +948,11 @@ fn dispatch(cmd: ElevCmd) -> Value {
         // level before any user-mode hook can see it. These commands provide
         // two kernel/driver-level approaches to make the key visible:
         //
-        // 1. set_scancode_map — writes a Scancode Map registry binary that
+        // 1. set_scancode_map , writes a Scancode Map registry binary that
         //    remaps the Copilot key's scan code to a different key at the
         //    keyboard class driver level. Requires reboot but is permanent.
         //
-        // 2. disable_copilot_key — sets registry policies that prevent
+        // 2. disable_copilot_key , sets registry policies that prevent
         //    Windows Shell from intercepting the Copilot key, allowing it to
         //    pass through to WH_KEYBOARD_LL and Raw Input.
         "set_scancode_map" => {
@@ -966,17 +966,17 @@ fn dispatch(cmd: ElevCmd) -> Value {
 
                 // The Scancode Map binary format:
                 //   Bytes 0-3:  Signature (0x00000000)
-                //   Bytes 4-7:  Version (0x00000000 — but some docs say 0x00000100)
+                //   Bytes 4-7:  Version (0x00000000 , but some docs say 0x00000100)
                 //   Bytes 8-11: Number of mappings (little-endian u32)
                 //   Then N × 4-byte entries: [source_scan_lo, source_scan_hi, target_scan_lo, target_scan_hi]
                 //   Terminated by a 4-byte null entry.
                 //
                 // The Copilot key on Win11 24H2+ keyboards emits scan code 0x6E
-                // (E0 6E — extended). We remap it to Right Ctrl (scan 0x1D, E0 1D).
+                // (E0 6E , extended). We remap it to Right Ctrl (scan 0x1D, E0 1D).
                 //
                 // Args:
                 //   mappings: [[src_lo, src_hi, dst_lo, dst_hi], ...]
-                //   clear: bool — if true, delete the Scancode Map value instead
+                //   clear: bool , if true, delete the Scancode Map value instead
 
                 let clear: bool = cmd
                     .args
@@ -1513,7 +1513,7 @@ fn dispatch(cmd: ElevCmd) -> Value {
         "wmi_ec_read" => {
             let fun2 = cmd.args["fun2"].as_u64().unwrap_or(0) as u16;
             let fun3 = cmd.args["fun3"].as_u64().unwrap_or(0) as u16;
-            // S32-002: Allowlist check — only permit the exact (fun2, fun3)
+            // S32-002: Allowlist check , only permit the exact (fun2, fun3)
             // combinations the app uses. Arbitrary WMAA reads would expose
             // unvalidated hardware registers to a compromised webview.
             if !is_allowed_wmi_read(fun2, fun3) {
@@ -1531,7 +1531,7 @@ fn dispatch(cmd: ElevCmd) -> Value {
             let fun2 = cmd.args["fun2"].as_u64().unwrap_or(0) as u16;
             let fun3 = cmd.args["fun3"].as_u64().unwrap_or(0) as u16;
             let fun4 = cmd.args["fun4"].as_u64().unwrap_or(0) as u32;
-            // S32-002: Allowlist check — arbitrary (fun2, fun3, fun4) writes
+            // S32-002: Allowlist check , arbitrary (fun2, fun3, fun4) writes
             // could corrupt EC state (power limits, thermal, charging, fan).
             // Only the combinations used by the app's own set_* functions pass.
             if !is_allowed_wmi_write(fun2, fun3) {
@@ -1827,8 +1827,8 @@ fn dispatch(cmd: ElevCmd) -> Value {
         // S45-001: Install a MiControl update "while the user is away".
         //
         // Triggered by the app UI (About/Updates tab) and intended to be run by
-        // the autonomous MiControlBridge service (SYSTEM) — the "Ponte Elevada"
-        // the user asked for — so the update installs WITHOUT a UAC prompt and
+        // the autonomous MiControlBridge service (SYSTEM) , the "Ponte Elevada"
+        // the user asked for , so the update installs WITHOUT a UAC prompt and
         // even when nobody is sitting at the machine.
         //
         // The installer is the Tauri-produced NSIS setup (`MiControl_*.exe`).
@@ -1842,7 +1842,7 @@ fn dispatch(cmd: ElevCmd) -> Value {
         //             it does NOT touch $APPDATA config, does NOT create new
         //             shortcuts, keeps the MiControlElevated task, and the
         //             POSTINSTALL hook re-creates the MiControlBridge service
-        //             (sc create, sc failure, sc start) — so the bridge is
+        //             (sc create, sc failure, sc start) , so the bridge is
         //             SELF-HEALED by the installer itself after this process
         //             exits.
         //   /R      → relaunch MiControl as the interactive user after
@@ -1852,7 +1852,7 @@ fn dispatch(cmd: ElevCmd) -> Value {
         //
         // CRITICAL: the old MiControl.exe + old bridge are killed BY THE
         // INSTALLER (KillAppProcess / KillBridgeProcess in installer.nsi), so
-        // we must NOT wait for setup.exe to exit here — this elevated helper
+        // we must NOT wait for setup.exe to exit here , this elevated helper
         // process IS the app until the installer replaces it. We spawn the
         // installer detached, report the exit code it returned to us, and
         // return ok. The installer's own retry loops handle lock collisions
@@ -1894,7 +1894,7 @@ fn dispatch(cmd: ElevCmd) -> Value {
         },
 
         // Post-reboot self-heal: MiControlFace crashes ~60 min after boot
-        // (0xc0000005 in FrameServerClient.dll_unloaded — MSMF camera in a
+        // (0xc0000005 in FrameServerClient.dll_unloaded , MSMF camera in a
         // Session-0 SYSTEM service) and the SCM never restarts it because the
         // service has NO failure actions configured (unlike MiControlBridge /
         // IoTSvc which have RESTART 5/10/30s and therefore survive). This
@@ -1902,14 +1902,14 @@ fn dispatch(cmd: ElevCmd) -> Value {
         // (a) configures failure actions (RESTART 5/10/30s, reset 1 day) so the
         // SCM auto-restarts it after future crashes, and (b) starts it if it is
         // STOPPED. Runs via the autonomous MiControlBridge service or the
-        // MiControlElevated task — never a UAC prompt.
+        // MiControlElevated task , never a UAC prompt.
         "ensure_face_service" => match ensure_face_service() {
             Ok(status) => make_ok(serde_json::to_value(status).unwrap_or(Value::Null)),
             Err(e) => make_err(e.to_string()),
         },
 
         // S43-001: Store the Windows sign-in password in an LSA Secret. Requires
-        // `POLICY_CREATE_SECRET` (SYSTEM/elevated) — routed through the elevated
+        // `POLICY_CREATE_SECRET` (SYSTEM/elevated) , routed through the elevated
         // helper so the unprivileged app UI can save it once at enrollment time.
         // The password is wiped from memory by the caller-side SecureZeroMemory.
         "face_set_password" => {
@@ -1929,7 +1929,7 @@ fn dispatch(cmd: ElevCmd) -> Value {
 
         // S43-002: Check whether an LSA Secret exists for `user`. Read requires
         // `POLICY_GET_PRIVATE_INFORMATION` (SYSTEM/elevated), so this must run
-        // elevated too — but it should never prompt UAC (read-only probe).
+        // elevated too , but it should never prompt UAC (read-only probe).
         "face_password_configured" => {
             let user = cmd.args["user"].as_str().unwrap_or_default().to_string();
             if user.is_empty() {
@@ -1943,8 +1943,8 @@ fn dispatch(cmd: ElevCmd) -> Value {
         // staging directory (`%PROGRAMDATA%\MiControl\icc\downloads`) into
         // `%SystemRoot%\System32\spool\drivers\color`.
         //
-        // The file name is matched against the *bundled catalogue* — not merely
-        // sanitised — so a compromised webview cannot install an arbitrary ICC
+        // The file name is matched against the *bundled catalogue* , not merely
+        // sanitised , so a compromised webview cannot install an arbitrary ICC
         // profile by dropping one into staging. The bytes are re-validated and
         // the pinned sha256 re-checked here, and the result is verified by
         // reading the destination back. Installation is separate from applying:
@@ -1991,7 +1991,7 @@ fn install_bridge_service() -> Result<Value, String> {
 
     // ── S68 (bridge hot-upgrade): a NEWER bridge in %LOCALAPPDATA% wins ────
     // The S55 FIX 25 no-op guard below means a RUNNING service is never
-    // touched — correct for the pipe path (self-kill protection), but it also
+    // touched , correct for the pipe path (self-kill protection), but it also
     // made it impossible to deploy a fixed bridge to a live machine without
     // a full installer run (observed 2026-10-25: the TLS-crash fix sat in
     // LOCALAPPDATA while the crashing binary kept being restarted by the SCM).
@@ -1999,7 +1999,7 @@ fn install_bridge_service() -> Result<Value, String> {
     // Contract: when the candidate binary (LOCALAPPDATA, per find_bridge_exe's
     // priority 0) is STRICTLY NEWER than the installed Program Files copy,
     // this command stops the service, copies the new binary over, and starts
-    // it again. The pipe dies mid-flight when called THROUGH the pipe — the
+    // it again. The pipe dies mid-flight when called THROUGH the pipe , the
     // caller must tolerate that (the app already retries through the task
     // path). Called via the scheduled task (helper process, separate from the
     // service) it is a clean stop/copy/start.
@@ -2031,7 +2031,7 @@ fn install_bridge_service() -> Result<Value, String> {
                 );
                 // Stop (best-effort; a stopped service is fine too), then
                 // wait for STOPPED (bounded, 15 s) so the file is not locked
-                // — the exact loop the old `sc stop` + 30 x `sc query` poll
+                // , the exact loop the old `sc stop` + 30 x `sc query` poll
                 // performed.
                 let _ = crate::util::win_service::stop_request("MiControlBridge");
                 let stopped = crate::util::win_service::wait_for_state(
@@ -2077,12 +2077,12 @@ fn install_bridge_service() -> Result<Value, String> {
 
     // S55 FIX 25: if the bridge service is ALREADY installed and running, do
     // nothing. This command can arrive through the pipe itself (the app's
-    // health supervisor calls ensure_bridge_service when the pipe looks dead —
+    // health supervisor calls ensure_bridge_service when the pipe looks dead ,
     // including the C-01 case of a RUNNING service with a wedged accept loop,
     // which is also why the client-side decision no longer treats the pipe as
     // proof of absence: see elev_bridge::decide_bridge_action).
     // Without this guard the running service would run `micontrol_bridge.exe
-    // install`, whose first step is remove_service_wait — stopping and
+    // install`, whose first step is remove_service_wait , stopping and
     // DELETING the very service executing it. The pipe dies mid-request, the
     // app logs "No response from bridge service" every ~2.5 min, and the
     // service only recovers via its SCM failure actions. A no-op here is
@@ -2192,7 +2192,7 @@ fn install_bridge_service() -> Result<Value, String> {
 /// The installer kills the current micontrol.exe + micontrol_bridge.exe itself,
 /// replaces the binaries, and re-creates the MiControlBridge service via the
 /// installer-hooks POSTINSTALL macro. We therefore spawn it DETACHED (fire &
-/// forget) and return the spawn result — waiting for it would deadlock our own
+/// forget) and return the spawn result , waiting for it would deadlock our own
 /// process (the installer's KillAppProcess would kill us mid-wait) and would
 /// also be pointless because the installer restarts the app via /R.
 #[cfg(windows)]
@@ -2244,14 +2244,14 @@ fn install_update(installer: Option<Value>, paths: Option<Value>) -> Result<Valu
     // ── DECOUPLED INSTALLER: a .zip payload is applied by the static setup ──
     // shell (`<appdir>\setup\micontrol_setup.exe`). The shell is a permanent,
     // version-independent component: it kills the app + services, extracts
-    // the payload, re-applies every install point and relaunches the app —
+    // the payload, re-applies every install point and relaunches the app ,
     // WITHOUT ever replacing itself (the old NSIS flow had to kill the very
     // bridge service that launched it; that race class is now impossible).
     if installer_exe.to_ascii_lowercase().ends_with("_payload.zip") {
         let app_dir = current_app_dir();
         let shell = app_dir.join("setup").join("micontrol_setup.exe");
 
-        // ── S65-002: legacy installs (NSIS) have no shell — bootstrap it ──
+        // ── S65-002: legacy installs (NSIS) have no shell , bootstrap it ──
         // Download + Authenticode-verify the static shell binary from the
         // latest GitHub release before writing it into the install dir.
         // Config, user data, services and registry entries are all preserved;
@@ -2261,7 +2261,7 @@ fn install_update(installer: Option<Value>, paths: Option<Value>) -> Result<Valu
         //
         // VAGA F4 (audit 2026-11-08 §8.1): the previous gate was
         // `!shell.is_file()`, and a **0-byte** `setup\micontrol_setup.exe`
-        // deployed by a bad bundle resource IS a file — so the bootstrap was
+        // deployed by a bad bundle resource IS a file , so the bootstrap was
         // skipped, the 0-byte exe was spawned, and the update died with an
         // opaque "Failed to launch setup shell" (ERROR_BAD_EXE_FORMAT) after
         // the app had already begun shutting down. Validate the real size
@@ -2305,7 +2305,7 @@ fn install_update(installer: Option<Value>, paths: Option<Value>) -> Result<Valu
         // The bridge runs as SYSTEM, so netsh needs no further elevation.
         // This only suppresses the "Allow MiControl to communicate on these
         // networks" dialog (allow on private/domain, block on public); a
-        // failure must NEVER block an update — the app still works, it may
+        // failure must NEVER block an update , the app still works, it may
         // just prompt again.
         if let Err(e) = crate::util::firewall::apply(&app_dir) {
             log::warn!("[install_update] firewall rules not applied: {e}");
@@ -2365,7 +2365,7 @@ fn install_update(installer: Option<Value>, paths: Option<Value>) -> Result<Valu
     // binaries and /R relaunches the new version (~2–5 s later).
     // S55 FIX 26: /P (passive) makes the reinstall page auto-resolve instead
     // of leaving the same-version reinstall dialog in an undefined state in
-    // silent mode — the observed cause of "installer kills the app, updates
+    // silent mode , the observed cause of "installer kills the app, updates
     // nothing, aborts silently" on same-version update attempts.
     let child = Command::new(&installer_exe)
         .args(["/S", "/P", "/UPDATE", "/R"])
@@ -2488,7 +2488,7 @@ fn ensure_face_service() -> Result<Value, String> {
         // ── S66-003: the SCM entry vanished (observed 2026-10-23 16:48:
         // stop → start → stop, then 1060 forever) while the deployed binary
         // is still in Program Files. The old behavior returned `not_installed`
-        // and never recovered — the health supervisor called this every 30 s
+        // and never recovered , the health supervisor called this every 30 s
         // as a no-op (4,869 no-ops over 4 days) and Face Unlock stayed dead
         // until a manual reinstall. Reinstall through the idempotent
         // `install` command, rate-limited so a persistently-failing install
@@ -2503,7 +2503,7 @@ fn ensure_face_service() -> Result<Value, String> {
     // start_failed; the next supervisor cycle starts the service).
     let start_pending = info.state == ServiceState::Pending;
 
-    // ── 2. Configure failure actions (idempotent; replaces the whole list —
+    // ── 2. Configure failure actions (idempotent; replaces the whole list ,
     // the old `sc failure reset= 86400 actions= restart/5000/...`).
     let actions = [
         win_service::FailureAction::restart(5000),
@@ -2518,7 +2518,7 @@ fn ensure_face_service() -> Result<Value, String> {
         }
     };
 
-    // ── 3. Start if stopped (or pending — let it settle, report as started).
+    // ── 3. Start if stopped (or pending , let it settle, report as started).
     let mut action = "already_running".to_string();
     if stopped || start_pending {
         // 1056 = ERROR_SERVICE_ALREADY_RUNNING (benign), tolerated inside
@@ -2546,7 +2546,7 @@ fn ensure_face_service() -> Result<Value, String> {
 
 /// S66-003: reinstall the MiControlFace service when its SCM entry is gone
 /// but the deployed binary still exists. Rate-limited to one attempt per
-/// 10 minutes (the health supervisor probes every 30 s — without the limit
+/// 10 minutes (the health supervisor probes every 30 s , without the limit
 /// a persistently-failing install would spawn `micontrol_face_svc install`
 /// 120×/hour).
 #[cfg(windows)]
@@ -2680,7 +2680,7 @@ fn find_deployed_face_svc_exe() -> Option<PathBuf> {
 /// Locate the bundled `micontrol_bridge.exe`.
 #[cfg(windows)]
 fn find_bridge_exe() -> Option<PathBuf> {
-    // 0. %LOCALAPPDATA%\MiControl\micontrol_bridge.exe — an explicitly updated
+    // 0. %LOCALAPPDATA%\MiControl\micontrol_bridge.exe , an explicitly updated
     // copy the app can write to without admin (used to deploy a fixed bridge).
     if let Ok(base) = std::env::var("LOCALAPPDATA") {
         let candidate = PathBuf::from(base)
@@ -2797,7 +2797,7 @@ fn select_all_pending_commands(
     dir: &std::path::Path,
     wanted: Option<&str>,
 ) -> Result<Vec<PendingCommand>, String> {
-    // Fast path: explicit --request-id (UAC fallback) — exactly one command.
+    // Fast path: explicit --request-id (UAC fallback) , exactly one command.
     if let Some(request_id) = wanted {
         let cmd_path = cmd_path_for_request(request_id);
         if !cmd_path.exists() {
@@ -2870,7 +2870,7 @@ mod tests {
     /// fixed offset 0xd398d, 9,718 WER events 2026-10-20..23). We cannot call
     /// `run()` from a test (it would terminate the test process), so we assert
     /// the structural contract instead: after `flush_nonces()`, the exit is a
-    /// raw TerminateProcess — verified by the source marker below and by the
+    /// raw TerminateProcess , verified by the source marker below and by the
     /// dispatch-then-exit integration in `process_pending` (which must fully
     /// write the result file BEFORE any exit path is taken).
     #[test]
@@ -2891,12 +2891,12 @@ mod tests {
     }
 
     /// S66-001 corollary: `process_pending` must write the result file
-    /// atomically and completely BEFORE the process can exit — the exit
+    /// atomically and completely BEFORE the process can exit , the exit
     /// path skips destructors, so nothing may be left buffered. The
     /// atomic-write (tmp + rename) contract is already exercised by
     /// dispatch tests; here we verify the result JSON is complete and
     /// self-contained (request_id + ok + data/error + HMAC) even when the
-    /// dispatched command FAILS (degraded WMI provider, 0x80041002) —
+    /// dispatched command FAILS (degraded WMI provider, 0x80041002) ,
     /// the exact condition of the crash-looping helpers.
     #[test]
     fn s66_001_failed_dispatch_still_writes_complete_result() {
@@ -2992,7 +2992,7 @@ mod tests {
     /// S66-003 regression: `ensure_face_service_reinstall` must be wired into
     /// `ensure_face_service` for the "SCM entry missing" branch (the 2026-10-23
     /// incident: entry vanished, binary present, 4,869 no-op probes, Face
-    /// Unlock dead). Source-marker test — the function itself needs a live
+    /// Unlock dead). Source-marker test , the function itself needs a live
     /// SCM/binary, which unit tests cannot provide.
     #[test]
     fn s66_003_missing_scm_entry_routes_to_reinstall() {
@@ -3018,7 +3018,7 @@ mod tests {
             "created_at_ms": auth::now_ms(),
             "nonce": auth::generate_nonce(),
         });
-        // Do NOT sign the payload — simulate an attacker who wrote a command
+        // Do NOT sign the payload , simulate an attacker who wrote a command
         // file without knowing the key.
         let result = auth::verify_payload(&mut payload, key);
         assert!(
@@ -3228,7 +3228,7 @@ fn install_update(_installer: Option<Value>, _paths: Option<Value>) -> Result<Va
 ///
 /// The release bundle is named `MiControl_<version>[-<channel>]_x64-setup.exe`
 /// (e.g. `MiControl_0.2.9-beta_x64-setup.exe`). This is the authoritative gate
-/// used by the SYSTEM bridge before launching any installer — an arbitrary
+/// used by the SYSTEM bridge before launching any installer , an arbitrary
 /// `.exe` renamed to look like MiControl is rejected.
 pub fn is_micontrol_installer_name(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();

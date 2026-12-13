@@ -4,7 +4,7 @@
 //! and write physical memory regions of the Embedded Controller.
 //!
 //! ═══════════════════════════════════════════════════════════════════════════
-//! WORKING FORM — REVERSE ENGINEERING FINDINGS (DO NOT MODIFY)
+//! WORKING FORM , REVERSE ENGINEERING FINDINGS (DO NOT MODIFY)
 //! ═══════════════════════════════════════════════════════════════════════════
 //!
 //! IoTDriver.sys Security Check (confirmed by RE + live testing):
@@ -15,12 +15,12 @@
 //!   5. RtlCompareUnicodeString → checks filename == "IoTService.exe"
 //!
 //! IoTDriver.sys Allowed Physical Address Ranges (hardcoded at offset 0x140004370):
-//!   Range 1: 0xFE0B0F00, size 0x80  (128 bytes) — IoTDriver status + sensors
-//!   Range 2: 0xFE0B0AB8, size 0x08  (8 bytes)   — small status region
-//!   Range 3: 0xFE0B0E00, size 0x100 (256 bytes) — ECRAM sensor block
+//!   Range 1: 0xFE0B0F00, size 0x80  (128 bytes) , IoTDriver status + sensors
+//!   Range 2: 0xFE0B0AB8, size 0x08  (8 bytes)   , small status region
+//!   Range 3: 0xFE0B0E00, size 0x100 (256 bytes) , ECRAM sensor block
 //!
 //! NOT ACCESSIBLE VIA IoTDriver (returns STATUS_ACCESS_DENIED 0xC0000022):
-//!   ❌ ERAM (0xFE0B0300, 256 bytes) — contains ADPW, battery data
+//!   ❌ ERAM (0xFE0B0300, 256 bytes) , contains ADPW, battery data
 //!   ❌ SMA2 (0xFE0B0A00, 256 bytes)
 //!   Note: AC adapter wattage (ADPW) IS available via WMI (ACPI WMAA method),
 //!   not through the driver. See wmi_ec::read_adapter_power().
@@ -32,7 +32,7 @@
 //!   - CANNOT read ERAM/SMA2 (driver blocks these addresses)
 //!
 //! MiControl Strategy:
-//!   - Most features work via WMI (MICommonInterface) — no IoTDriver needed
+//!   - Most features work via WMI (MICommonInterface) , no IoTDriver needed
 //!   - ECRAM sensor data available via custom IoTService.exe pipe
 //!   - ERAM data (ADPW, battery details) NOT available through IoTDriver,
 //!     but AC adapter wattage IS available via WMI (wmi_ec::read_adapter_power)
@@ -42,32 +42,32 @@
 /// ECRAM (Embedded Controller RAM) reader via IoTDriver.sys
 ///
 /// IoTDriver.sys exposes physical ECRAM memory via two IOCTL codes:
-///   0x22E000 — READ:  input {phys_addr:u64, byte_count:u64, zeros[0x100]}
+///   0x22E000 , READ:  input {phys_addr:u64, byte_count:u64, zeros[0x100]}
 ///                     output {zeros[0x10], data[byte_count], zeros[...]}
-///   0x22E004 — WRITE: same layout, driver writes data into EC RAM
+///   0x22E004 , WRITE: same layout, driver writes data into EC RAM
 ///
 /// The driver device is enumerated with GUID {AB7924A1-3162-4010-B33B-837E87E25FBC}.
 /// Access requires both an elevated process (SeTokenIsAdmin) AND the calling
 /// process to be named "IoTService.exe" located in the DriverStore path.
 ///
 /// Known physical memory regions (discovered via DSDT + IoTService.exe RE):
-///   0xFE0B0300 [0x100 bytes] — ACPI ERAM (SystemMemory OperationRegion) — ❌ NOT ACCESSIBLE
+///   0xFE0B0300 [0x100 bytes] , ACPI ERAM (SystemMemory OperationRegion) , ❌ NOT ACCESSIBLE
 ///     Field map (subset of 219 total fields):
-///       +0x80 bit0: ACIN  — AC adapter connected bit
-///       +0x81:      ADPW  — AC adapter wattage (1 byte, in whole Watts, e.g. 65)
-///       +0x8C:      BTCT  — Battery current (u16 LE, mA)
-///       +0x8E:      BTPR  — Battery remaining capacity (u16 LE, mAh)
-///       +0x90:      BTVT  — Battery voltage (u16 LE, mV)
-///   0xFE0B0A00 [0x100 bytes] — ACPI SMA2 region — ❌ NOT ACCESSIBLE VIA IoTDriver
-///   0xFE0B0F00 [8 bytes]     — IoTDriver status block — ✅ ACCESSIBLE (allowed range 1)
-///   0xFE0B0F08 [0x78 bytes]  — IoTDevice state block — ✅ ACCESSIBLE (allowed range 1)
-///   0xFE0B0E00 [0x100 bytes] — ECRAM sensor block — ✅ ACCESSIBLE (allowed range 3)
+///       +0x80 bit0: ACIN  , AC adapter connected bit
+///       +0x81:      ADPW  , AC adapter wattage (1 byte, in whole Watts, e.g. 65)
+///       +0x8C:      BTCT  , Battery current (u16 LE, mA)
+///       +0x8E:      BTPR  , Battery remaining capacity (u16 LE, mAh)
+///       +0x90:      BTVT  , Battery voltage (u16 LE, mV)
+///   0xFE0B0A00 [0x100 bytes] , ACPI SMA2 region , ❌ NOT ACCESSIBLE VIA IoTDriver
+///   0xFE0B0F00 [8 bytes]     , IoTDriver status block , ✅ ACCESSIBLE (allowed range 1)
+///   0xFE0B0F08 [0x78 bytes]  , IoTDevice state block , ✅ ACCESSIBLE (allowed range 1)
+///   0xFE0B0E00 [0x100 bytes] , ECRAM sensor block , ✅ ACCESSIBLE (allowed range 3)
 ///
 /// AC adapter wattage (ADPW) is at physical address 0xFE0B0381 (ERAM + 0x81).
 /// Reading requires satisfying the IoTDriver security check (process name = IoTService.exe).
 /// Even with the security check passed, ERAM (0xFE0B0300) is NOT in the driver's
 /// allowed address ranges, so ADPW CANNOT be read through IoTDriver.
-/// However, AC adapter wattage IS available via WMI (ACPI WMAA method) —
+/// However, AC adapter wattage IS available via WMI (ACPI WMAA method) ,
 /// see `wmi_ec::read_adapter_power()`. This is the primary path used by MiControl.
 use crate::hw::errors::{HardwareError, HardwareResult, RegionBlockKind};
 use anyhow::Context;
@@ -87,7 +87,7 @@ pub const ERAM_SIZE: usize = 0x100;
 /// Byte offset within ERAM of the ADPW field (AC adapter wattage, 1 byte, in whole Watts).
 pub const ERAM_ADPW_OFFSET: usize = 0x81;
 
-/// Physical base of the IoTDevice state block (WiFi/bind status — not power data).
+/// Physical base of the IoTDevice state block (WiFi/bind status , not power data).
 pub const IOT_STATUS_BASE: u64 = 0xFE0B0F00;
 /// Physical base of the ACPI SMA2 region.
 pub const SMA2_BASE: u64 = 0xFE0B0A00;
@@ -168,7 +168,7 @@ pub fn get_eram_base() -> u64 {
 ///
 /// This reads the DSDT (Differentiated System Description Table) from the
 /// Windows registry to find the EC (Embedded Controller) region base address.
-/// If discovery fails, returns `None` — the caller should use the hardcoded
+/// If discovery fails, returns `None` , the caller should use the hardcoded
 /// fallback.
 fn discover_eram_base_from_dsdt() -> Option<u64> {
     log::info!(target: "hw::ecram", "Attempting DSDT-based ERAM address discovery...");
@@ -386,7 +386,7 @@ fn find_iot_device_path() -> anyhow::Result<String> {
         SP_DEVICE_INTERFACE_DATA, SP_DEVICE_INTERFACE_DETAIL_DATA_W,
     };
 
-    // SAFETY: SetupDiGetClassDevsW returns a valid HDEVINFO or fails with an error we check. SP_DEVICE_INTERFACE_DATA is zero-initialized via zeroed() and then cbSize is set — the standard pattern for SetupAPI structs. All pointer casts to SP_DEVICE_INTERFACE_DETAIL_DATA_W follow the documented two-call pattern (query size, allocate, fill).
+    // SAFETY: SetupDiGetClassDevsW returns a valid HDEVINFO or fails with an error we check. SP_DEVICE_INTERFACE_DATA is zero-initialized via zeroed() and then cbSize is set , the standard pattern for SetupAPI structs. All pointer casts to SP_DEVICE_INTERFACE_DETAIL_DATA_W follow the documented two-call pattern (query size, allocate, fill).
     unsafe {
         let dev_info = SetupDiGetClassDevsW(
             Some(&IOT_GUID),
@@ -452,7 +452,7 @@ fn find_iot_device_path() -> anyhow::Result<String> {
 
 #[cfg(windows)]
 fn read_ecram_inner(
-    // leak-check: audited — every exit path closes the handle explicitly (S67).
+    // leak-check: audited , every exit path closes the handle explicitly (S67).
     device_path: &str,
     phys_addr: u64,
     byte_count: usize,
@@ -538,7 +538,7 @@ fn read_ecram_inner(
 /// Validate that `bytes_returned` from an IOCTL read is at least `expected_size`.
 ///
 /// If the driver returned fewer bytes than requested, the output buffer may
-/// contain stale or uninitialized data — reject rather than returning garbage.
+/// contain stale or uninitialized data , reject rather than returning garbage.
 fn check_bytes_returned(bytes_returned: u32, expected_size: usize) -> HardwareResult<()> {
     if (bytes_returned as usize) >= expected_size {
         return Ok(());
@@ -571,7 +571,7 @@ fn validate_eram_index(index: usize) -> HardwareResult<()> {
 
 #[cfg(windows)]
 fn write_ecram_inner(device_path: &str, phys_addr: u64, data: &[u8]) -> anyhow::Result<()> {
-    // leak-check: audited — every exit path closes the handle explicitly (S67).
+    // leak-check: audited , every exit path closes the handle explicitly (S67).
     use std::ffi::OsStr;
     use std::os::windows::ffi::OsStrExt;
     use windows::{
@@ -591,7 +591,7 @@ fn write_ecram_inner(device_path: &str, phys_addr: u64, data: &[u8]) -> anyhow::
         .chain(Some(0))
         .collect();
 
-    // SAFETY: Same as read_ecram_inner — path_w is a valid null-terminated wide string; CreateFileW opens the device handle; DeviceIoControl sends a properly sized EcramBuf with the write IOCTL. In-buffer data is copied from the caller's bounded &[u8] (validated ≤ 0x100 bytes). The handle is closed after use.
+    // SAFETY: Same as read_ecram_inner , path_w is a valid null-terminated wide string; CreateFileW opens the device handle; DeviceIoControl sends a properly sized EcramBuf with the write IOCTL. In-buffer data is copied from the caller's bounded &[u8] (validated ≤ 0x100 bytes). The handle is closed after use.
     unsafe {
         let handle = CreateFileW(
             PCWSTR(path_w.as_ptr()),
@@ -646,11 +646,11 @@ fn write_ecram_inner(device_path: &str, phys_addr: u64, data: &[u8]) -> anyhow::
 //
 // These offsets correspond to harmless configuration bytes discovered via DSDT
 // and SvrCModule.dll analysis:
-//   0x1B — MISC flags (AILM, LBLM)
-//   0x40, 0x42 — touchpad config
-//   0x4A, 0x4B — Smart Mode Type/Data
-//   0x68 — QFAN mode
-//   0x96, 0xAE, 0xB2 — other config bytes
+//   0x1B , MISC flags (AILM, LBLM)
+//   0x40, 0x42 , touchpad config
+//   0x4A, 0x4B , Smart Mode Type/Data
+//   0x68 , QFAN mode
+//   0x96, 0xAE, 0xB2 , other config bytes
 const DEFAULT_SAFE_WRITE_OFFSETS: [u8; 11] = [
     0x1B, 0x40, 0x42, 0x4A, 0x4B, 0x68, 0x96, 0xA4, 0xA7, 0xAE, 0xB2,
 ];
@@ -879,14 +879,14 @@ pub fn read_named_region(region: &str) -> HardwareResult<Vec<u8>> {
 
     // Direct driver access works for IOT_STATUS/IOT_SENSORS and may work for
     // ERAM/SMA2 on some configurations. If it fails, fall back to the pipe
-    // broker, and report the region as blocked — returning zeros made the UI
+    // broker, and report the region as blocked , returning zeros made the UI
     // display "0 °C / 0 RPM / 0 mAh" as if they were real readings (the driver
     // returns 0x80070005 for ERAM/SMA2 even to SYSTEM).
     //
     // The two failures are NOT equivalent and must never be merged into one
     // sentence: the app process is refused when it opens the device (message
     // "Open IoT driver device") simply because the driver only admits its own
-    // DriverStore IoTService.exe — that is expected. The service's own answer
+    // DriverStore IoTService.exe , that is expected. The service's own answer
     // is the ground truth, so it is the one that classifies the failure.
     let direct_err = match read_ecram(addr, size) {
         Ok(bytes) => return Ok(bytes),
@@ -926,7 +926,7 @@ pub fn read_named_region(region: &str) -> HardwareResult<Vec<u8>> {
 ///
 /// `0x80070005` / "Access is denied" from `DeviceIoControl ECRAM_READ` means
 /// the service **did** open the driver device and the driver refused the
-/// *address* — the expected state for ERAM/SMA2 on this platform. A dead or
+/// *address* , the expected state for ERAM/SMA2 on this platform. A dead or
 /// busy pipe is a genuine fault that the UI must surface as an error.
 pub fn classify_region_block(reason: &str) -> RegionBlockKind {
     let lower = reason.to_ascii_lowercase();
@@ -946,7 +946,7 @@ pub fn classify_region_block(reason: &str) -> RegionBlockKind {
 /// Emit the "region blocked" diagnostic **once per process per region**.
 ///
 /// P2-5 (recheck 2026-11-11): `Region ERAM unavailable (DriverBlocked)` was
-/// logged at WARN on every map read — the frontend polls every ~4 s, so an
+/// logged at WARN on every map read , the frontend polls every ~4 s, so an
 /// *expected* platform condition (`IoTDriver.sys` refuses ERAM/SMA2 even for
 /// SYSTEM) produced 1 line/4 s of warning noise and pushed real warnings out
 /// of the tail. The first occurrence keeps the full explanation at INFO; later
@@ -984,7 +984,7 @@ fn log_region_blocked_once(region: &str, kind: RegionBlockKind, detail: &str) {
 #[cfg(windows)]
 pub fn is_process_elevated() -> bool {
     use windows::Win32::UI::Shell::IsUserAnAdmin;
-    // SAFETY: IsUserAnAdmin() is a simple Win32 check with no safety invariants — it always succeeds and returns a BOOL.
+    // SAFETY: IsUserAnAdmin() is a simple Win32 check with no safety invariants , it always succeeds and returns a BOOL.
     unsafe { IsUserAnAdmin().as_bool() }
 }
 
@@ -999,10 +999,10 @@ pub fn is_process_elevated() -> bool {
 /// and `SvrCModule.dll` string analysis.  Field names match ACPI DSDT names.
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub struct EramMap {
-    // ── Byte +0x00 — Miscellaneous flags 0 ───────────────────────────────────
+    // ── Byte +0x00 , Miscellaneous flags 0 ───────────────────────────────────
     /// Raw byte at offset 0x00 (MISC flags byte 0)
     pub misc0: u8,
-    // ── Byte +0x01 — Miscellaneous flags 1 ───────────────────────────────────
+    // ── Byte +0x01 , Miscellaneous flags 1 ───────────────────────────────────
     pub misc1: u8,
     /// Raw control byte at offset 0x1B.
     pub control_flags_1b: u8,
@@ -1020,13 +1020,13 @@ pub struct EramMap {
     pub fan2_rpm: u16,
     /// CPU power (Watts, 1 byte, offset +0x0A)
     pub cpu_power_w: u8,
-    /// SMMT — Smart Mode Type byte (offset +0x4A)
+    /// SMMT , Smart Mode Type byte (offset +0x4A)
     pub smart_mode_type: u8,
-    /// SMMD — Smart Mode Data byte (offset +0x4B)
+    /// SMMD , Smart Mode Data byte (offset +0x4B)
     pub smart_mode_data: u8,
     /// Derived human-readable meaning for the SMMT/SMMD pair when recognized.
     pub smart_mode_profile: Option<String>,
-    /// QFAN — fan/smart profile byte (offset +0x68)
+    /// QFAN , fan/smart profile byte (offset +0x68)
     pub qfan_mode: u8,
 
     // ── Performance mode ─────────────────────────────────────────────────────
@@ -1040,22 +1040,22 @@ pub struct EramMap {
     pub ac_flags: u8,
     /// ACIN bit derived from ac_flags
     pub ac_connected: bool,
-    /// ADPW — AC adapter rated wattage (Watts, 1 byte, offset +0x81)
+    /// ADPW , AC adapter rated wattage (Watts, 1 byte, offset +0x81)
     pub ac_adapter_w: u8,
-    /// BTCT — Battery charge/discharge current (mA, i16 LE, offset +0x8C)
+    /// BTCT , Battery charge/discharge current (mA, i16 LE, offset +0x8C)
     /// Positive = charging, negative = discharging
     pub battery_current_ma: i16,
-    /// BTPR — Battery remaining capacity (mAh, u16 LE, offset +0x8E)
+    /// BTPR , Battery remaining capacity (mAh, u16 LE, offset +0x8E)
     pub battery_capacity_mah: u16,
-    /// BTVT — Battery voltage (mV, u16 LE, offset +0x90)
+    /// BTVT , Battery voltage (mV, u16 LE, offset +0x90)
     pub battery_voltage_mv: u16,
     /// Charging threshold setting (%, offset +0x96)
     pub charge_threshold_pct: u8,
     /// Battery temperature (°C, 1 byte, offset +0x97)
     pub battery_temp_c: u8,
-    /// DBLL — display brightness level (7-bit, offset +0xAE)
+    /// DBLL , display brightness level (7-bit, offset +0xAE)
     pub display_brightness_level: u8,
-    /// KBLL — keyboard backlight level (7-bit, offset +0xB2)
+    /// KBLL , keyboard backlight level (7-bit, offset +0xB2)
     pub keyboard_backlight_level: u8,
 
     /// Raw full 256-byte ERAM dump (hex string, for debugging unmapped fields)
@@ -1063,19 +1063,19 @@ pub struct EramMap {
 
     /// `false` when the ERAM block could not be read at all (the IoT driver
     /// blocks 0xFE0B0300 with 0x80070005, even for SYSTEM). The numeric
-    /// fields above are then placeholders — never measured values.
+    /// fields above are then placeholders , never measured values.
     pub available: bool,
     /// Regions that could not be read for this map (e.g. `["ERAM", "SMA2"]`).
     pub blocked_regions: Vec<String>,
     /// Human-readable reason from the driver/pipe when `available == false`.
     pub blocked_reason: Option<String>,
     /// Why the ERAM block is unreadable, classified for the UI:
-    /// `driver_blocked` is this platform's EXPECTED state (render a calm "—"
+    /// `driver_blocked` is this platform's EXPECTED state (render a calm ","
     /// with a hint), `service_unavailable`/`unknown` are real faults (error
     /// banner). `None` while `available == true`.
     pub blocked_kind: Option<RegionBlockKind>,
     /// True when `perf_profile` came from WMI (ACPI MICommonInterface) instead
-    /// of ERAM — i.e. it is a real reading even while `available == false`.
+    /// of ERAM , i.e. it is a real reading even while `available == false`.
     #[serde(default)]
     pub perf_profile_from_wmi: bool,
 }
@@ -1236,7 +1236,7 @@ fn partial_eram_map_from_wmi(kind: RegionBlockKind, reason: &str) -> EramMap {
 
 // ── Pipe client for custom IoTService.exe ────────────────────────────────────
 //
-// WORKING FORM — This module communicates with our custom IoTService.exe
+// WORKING FORM , This module communicates with our custom IoTService.exe
 // (built from ecram_service.rs) via named pipe IPC.
 //
 // The custom IoTService.exe is placed in the driver's DriverStore directory
@@ -1247,8 +1247,8 @@ fn partial_eram_map_from_wmi(kind: RegionBlockKind, reason: &str) -> EramMap {
 //   ✅ IOT_STATUS (0xFE0B0F00, 8 bytes)
 //   ✅ IOT_SENSORS (0xFE0B0F08, 120 bytes)
 //   ✅ ECRAM sensor block (0xFE0B0E00, 256 bytes)
-//   ❌ ERAM (0xFE0B0300) — blocked by driver's address range check
-//   ❌ SMA2 (0xFE0B0A00) — blocked by driver's address range check
+//   ❌ ERAM (0xFE0B0300) , blocked by driver's address range check
+//   ❌ SMA2 (0xFE0B0A00) , blocked by driver's address range check
 
 /// Named pipe path for our custom IoTService.exe IPC broker.
 ///
@@ -1279,11 +1279,11 @@ pub enum PipeReadMode {
 /// The EC pipe server (`bin/ecram_service.rs`) historically creates the pipe
 /// with `PIPE_TYPE_BYTE | PIPE_READMODE_BYTE`. Asking a byte-mode pipe for
 /// `PIPE_READMODE_MESSAGE` fails with `ERROR_INVALID_PARAMETER (0x80070057)`
-/// — treating that as fatal broke **every** IoT query for months (the chip
+/// , treating that as fatal broke **every** IoT query for months (the chip
 /// was answering the whole time). The correct sequence is:
 ///
 /// 1. try `PIPE_READMODE_MESSAGE | PIPE_NOWAIT` (message-mode servers),
-/// 2. on failure, retry with `PIPE_NOWAIT` only — legal on byte-mode pipes
+/// 2. on failure, retry with `PIPE_NOWAIT` only , legal on byte-mode pipes
 ///    and enough to enforce our own deadline,
 /// 3. only if that also fails, leave the pipe in its default blocking mode.
 ///
@@ -1347,7 +1347,7 @@ struct PipeResponse {
 /// `ERROR_FILE_NOT_FOUND` (0x2) in the window where the serve thread has just
 /// closed the previous instance and `ecram_service::run_pipe_server` has not
 /// created the next one yet (it creates ONE instance per accept-loop
-/// iteration — `PIPE_UNLIMITED_INSTANCES` only lifts the cap, it does not
+/// iteration , `PIPE_UNLIMITED_INSTANCES` only lifts the cap, it does not
 /// pre-create instances). Both errors are transient: the listener is back
 /// within milliseconds.
 ///
@@ -1360,7 +1360,7 @@ struct PipeResponse {
 /// busy. (0x800700E7)
 /// ```
 ///
-/// — logged in the middle of a single `get_iot_device_info` run whose other
+/// , logged in the middle of a single `get_iot_device_info` run whose other
 /// five queries succeeded. The aggregate appeared healthy because it falls
 /// back to the cached model / registry values; the deprecated single-field
 /// wrappers propagated the error, which is why they measured 0/4 while the
@@ -1369,7 +1369,7 @@ struct PipeResponse {
 const PIPE_OPEN_RETRIES: u32 = 20;
 /// Wait between open attempts (20 × 50 ms = 1 s worst case).
 const PIPE_OPEN_BACKOFF_MS: u64 = 50;
-/// Shorter budget for liveness probes — a BUSY pipe still proves the service
+/// Shorter budget for liveness probes , a BUSY pipe still proves the service
 /// is running, only the accept-loop gap needs covering.
 #[cfg(windows)]
 const PIPE_PROBE_RETRIES: u32 = 4;
@@ -1387,7 +1387,7 @@ fn open_ecram_pipe_with_retry(
         CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
     };
 
-    // leak-check: the opened handle is handed to the caller on success —
+    // leak-check: the opened handle is handed to the caller on success ,
     // `send_pipe_request` adopts it into `OwnedHandle`, `is_pipe_broker_available`
     // closes it explicitly. No path here drops an open handle.
     for attempt in 0..=retries {
@@ -1447,7 +1447,7 @@ pub fn send_pipe_request(request: &str) -> Result<String, String> {
 
     let handle = open_ecram_pipe_with_retry(&path_w, PIPE_OPEN_RETRIES)?;
 
-    // S67: RAII — this function had three separate manual CloseHandle sites and
+    // S67: RAII , this function had three separate manual CloseHandle sites and
     // the `WriteFile(...).map_err(...)?` in the middle leaked the pipe handle on
     // every write failure. Owned by the guard now: closed on every exit path.
     let _pipe_guard = crate::util::win_handle::OwnedHandle::new(handle);
@@ -1455,7 +1455,7 @@ pub fn send_pipe_request(request: &str) -> Result<String, String> {
     // The service pipe can remain open but stop servicing requests after
     // resume. Non-wait mode lets us enforce a deadline instead of blocking
     // forever in ReadFile. A byte-mode server rejects PIPE_READMODE_MESSAGE
-    // with 0x80070057 — that is NOT fatal (see configure_pipe_read_mode).
+    // with 0x80070057 , that is NOT fatal (see configure_pipe_read_mode).
     // Only a pipe that refuses even NOWAIT must be rejected, otherwise a
     // missing response would hang the blocking task forever.
     if configure_pipe_read_mode(handle) == PipeReadMode::Blocking {
@@ -1511,7 +1511,7 @@ pub fn send_pipe_request(request: &str) -> Result<String, String> {
         if bytes_read == 0 {
             // PIPE_NOWAIT byte-mode reads can report success with zero bytes
             // while the server is still processing the EC command. Only a
-            // closed pipe (an error above) is EOF — retry until the deadline.
+            // closed pipe (an error above) is EOF , retry until the deadline.
             if Instant::now() < deadline {
                 std::thread::sleep(Duration::from_millis(10));
                 continue;
@@ -1617,13 +1617,13 @@ pub fn read_ecram_via_pipe_result(phys_addr: u64, byte_count: usize) -> Result<V
 /// Check if the custom IoTService.exe pipe broker is available.
 ///
 /// An `ERROR_PIPE_BUSY` answer means the service IS running (all instances are
-/// connected to clients) — the old code reported `false` for that, which sent
+/// connected to clients) , the old code reported `false` for that, which sent
 /// callers down the MCPI path whose broker does not exist on this install.
 /// The probe therefore retries the transient accept-loop window instead of
 /// mistaking a busy service for an absent one.
 #[cfg(windows)]
 pub fn is_pipe_broker_available() -> bool {
-    // leak-check: audited — the helper hands back an owned handle and every
+    // leak-check: audited , the helper hands back an owned handle and every
     // exit path closes it explicitly.
     use std::os::windows::ffi::OsStrExt;
 
@@ -1655,7 +1655,7 @@ pub fn read_ecram_via_pipe_result(_phys_addr: u64, _byte_count: usize) -> Result
 
 #[cfg(not(windows))]
 pub fn is_pipe_broker_available() -> bool {
-    // leak-check: audited — every exit path closes the handle explicitly (S67).
+    // leak-check: audited , every exit path closes the handle explicitly (S67).
     false
 }
 
@@ -1709,7 +1709,7 @@ mod tests {
     fn check_bytes_returned_ok() {
         // Exact match
         assert!(check_bytes_returned(256, 256).is_ok());
-        // More returned than expected (still valid — buffer is large enough)
+        // More returned than expected (still valid , buffer is large enough)
         assert!(check_bytes_returned(272, 256).is_ok());
     }
 
@@ -1735,7 +1735,7 @@ mod tests {
     fn check_bytes_returned_zero_bytes() {
         // Zero bytes returned when some were expected
         assert!(check_bytes_returned(0, 1).is_err());
-        // Zero bytes expected, zero returned (edge case — should pass)
+        // Zero bytes expected, zero returned (edge case , should pass)
         assert!(check_bytes_returned(0, 0).is_ok());
     }
 
@@ -1836,7 +1836,7 @@ mod tests {
         eprintln!("ERAM correctly reported unavailable: {:?}", eram.err());
 
         // The decoded map must carry the same classification, so the UI can
-        // render the calm "—" instead of an error banner.
+        // render the calm "," instead of an error banner.
         let map = read_eram_map().expect("map is always returned (partial when blocked)");
         if !map.available {
             assert_eq!(
@@ -1877,7 +1877,7 @@ mod tests {
         );
     }
 
-    /// The UI renders `driver_blocked` as a calm "—" and everything else as an
+    /// The UI renders `driver_blocked` as a calm "," and everything else as an
     /// error banner, so the classification must follow the *service's* answer.
     #[test]
     fn region_block_classification() {

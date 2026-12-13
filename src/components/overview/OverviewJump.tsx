@@ -1,5 +1,5 @@
 /**
- * "Ir para…" — atalhos do resumo para as tabs onde cada bloco se altera.
+ * "Ir para…" , atalhos do resumo para as tabs onde cada bloco se altera.
  *
  * O resumo lê; a escrita vive nas tabs. Cada pílula leva o rótulo canónico do
  * `nav.*` para o nome do destino nunca divergir do menu lateral.

@@ -6,7 +6,7 @@ import { t } from '../hooks/useI18n';
 import type { ChargeHoldState } from '../types/charge';
 
 /**
- * Feedback imediato do limite (spec §5.6.3) — o segundo RED do audit:
+ * Feedback imediato do limite (spec §5.6.3) , o segundo RED do audit:
  *  - clicar marca em ≤100 ms (optimistic), sem esperar pelo EC (300–600 ms);
  *  - falhar a escrita reverte o segmento e diz porquê, com retry;
  *  - com o cuidado desligado, clicar num nível **liga e aplica** num só gesto
@@ -120,7 +120,7 @@ describe('ChargingProtection: limite com feedback imediato', () => {
 });
 
 /**
- * F5 — a fase do backend governa a linha de estado.
+ * F5 , a fase do backend governa a linha de estado.
  *
  * O dono viu "req 80, hw 80, applied:true" com o pack a 100 %. O cartão tem de
  * dizer que está ACIMA do limite (e que este firmware não descarrega), nunca

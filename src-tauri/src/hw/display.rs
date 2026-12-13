@@ -196,14 +196,14 @@ fn probe_brightness_source_once() {}
 /// spawns internal threads that keep running code from the DLL. Each
 /// load/init/close/free cycle therefore risks an access violation in
 /// `ControlLib.dll_unloaded` (BEX64, fault offset 0x10180) once the DLL image
-/// is unmapped while an internal IGCL thread is still executing inside it —
+/// is unmapped while an internal IGCL thread is still executing inside it ,
 /// this is the exact crash that kept killing the app (and the watchdog kept
 /// relaunching it) whenever the adaptive-brightness loop touched the backlight.
 ///
 /// Instead of re-loading per call, we initialize **once** and keep the
 /// `Library` + API/device handles alive for the whole process. `ctlClose` is
 /// deliberately never called (control reaches here at most a handful of times
-/// per session anyway) and the `Library` is never dropped — so ControlLib.dll
+/// per session anyway) and the `Library` is never dropped , so ControlLib.dll
 /// stays mapped and its internal threads keep their runtime. This converts a
 /// per-operation crash-prone teardown into a stable shared session.
 #[cfg(windows)]
@@ -221,7 +221,7 @@ mod igcl_session {
         /// not need a second `ctlInit`.
         api: CtlApiHandle,
         device: *mut std::ffi::c_void,
-        /// Last `ctlEnumerateDevices` attempt — throttles recovery retries.
+        /// Last `ctlEnumerateDevices` attempt , throttles recovery retries.
         last_enum: std::time::Instant,
     }
 
@@ -241,10 +241,10 @@ mod igcl_session {
 
     /// Enumerate IGCL display devices.
     ///
-    /// * `Ok(Some(device))` — usable device handle.
-    /// * `Ok(None)` — the driver reports zero devices (driver/device not
+    /// * `Ok(Some(device))` , usable device handle.
+    /// * `Ok(None)` , the driver reports zero devices (driver/device not
     ///   supported by IGCL, e.g. no Intel GPU exposed to ControlLib).
-    /// * `Err(msg)` — symbol missing or a hard HRESULT.
+    /// * `Err(msg)` , symbol missing or a hard HRESULT.
     fn enumerate_devices(
         lib: &Library,
         api: CtlApiHandle,
@@ -278,18 +278,18 @@ mod igcl_session {
     /// process (`ControlLib.dll_unloaded`, `0xc0000005` in combase/COM).
     ///
     /// Intel returns *warning* HRESULTs with the severity bit CLEAR
-    /// (`rc != 0` but `rc & 0x80000000 == 0`) — observed `0x40000021` and
+    /// (`rc != 0` but `rc & 0x80000000 == 0`) , observed `0x40000021` and
     /// `0x40000009` from `ctlInit` on this platform. Those are informational
     /// (e.g. "already initialized by the display driver"), NOT fatal. We log
     /// them and continue; only hard failures (`rc & 0x80000000 != 0`) are
-    /// treated as errors — and even then the session is stored holding the
+    /// treated as errors , and even then the session is stored holding the
     /// Library so the DLL stays mapped.
     pub fn get_session() -> Result<(Library, *mut std::ffi::c_void), String> {
         let mut guard = IGG_SESSION.lock().map_err(|e| e.to_string())?;
         if let Some(s) = guard.as_mut() {
             // P10: a null device used to stick for the whole session ("falling
-            // back to WMI permanently"). Re-enumerate slowly — never reload or
-            // unload the DLL — so a driver re-init or GPU re-enumeration can
+            // back to WMI permanently"). Re-enumerate slowly , never reload or
+            // unload the DLL , so a driver re-init or GPU re-enumeration can
             // restore hardware brightness without restarting the app.
             if s.device.is_null() && s.last_enum.elapsed() >= REENUM_MIN_INTERVAL {
                 s.last_enum = std::time::Instant::now();
@@ -304,7 +304,7 @@ mod igcl_session {
                     Err(e) => log::debug!("[igcl_session] re-enumeration failed: {e}"),
                 }
             }
-            // Session already stored — its `lib` handle keeps ControlLib.dll
+            // Session already stored , its `lib` handle keeps ControlLib.dll
             // mapped for the whole process. A failed reload here only means
             // the caller falls back to WMI; the DLL stays mapped regardless.
             let lib_for_caller = loader_reload(&s.path()).ok_or_else(|| {
@@ -377,7 +377,7 @@ mod igcl_session {
 
         // ── ctlEnumerateDevices: best-effort, one clear diagnostic ──────────
         // Warnings are non-fatal; a failed enumerate leaves a null device and
-        // runtime ops fall back to WMI — but the DLL stays mapped either way.
+        // runtime ops fall back to WMI , but the DLL stays mapped either way.
         // P10: ONE diagnostic line (via the brightness-source transition) and a
         // slow retry, instead of a WARN here plus a "falls back permanently"
         // WARN from the caller.
@@ -412,7 +412,7 @@ mod igcl_session {
         // Re-load for the caller so the stored session keeps its own refcount:
         // LoadLibrary increments the module refcount and does NOT unload it.
         // Store FIRST so a (virtually impossible) reload failure can never
-        // unmap the DLL — the session already holds its own handle.
+        // unmap the DLL , the session already holds its own handle.
         let lib_for_caller = loader_reload(&path).ok_or_else(|| {
             format!(
                 "ControlLib.dll reload failed (stored session keeps DLL mapped; device={device:?})"
@@ -432,11 +432,11 @@ mod igcl_session {
 
     /// Load a fresh `libloading::Library` handle for the caller. The stored
     /// session keeps its own handle mapped, so this just bumps the module
-    /// refcount — the DLL is never unmapped while we hold either handle.
+    /// refcount , the DLL is never unmapped while we hold either handle.
     ///
     /// Returns `None` only if LoadLibrary fails while the DLL is already
     /// mapped by the session (effectively impossible); the caller treats that
-    /// as a soft failure — the session itself keeps the DLL alive.
+    /// as a soft failure , the session itself keeps the DLL alive.
     fn loader_reload(path: &str) -> Option<Library> {
         unsafe { Library::new(path) }
             .map_err(|e| log::warn!("[igcl_session] ControlLib.dll reload failed: {e}"))
@@ -464,7 +464,7 @@ where
     // S56 FIX (2026-09-13 UI freeze): a hung ControlLib call used to hold this
     // mutex forever. Every later brightness/display/fan call then blocked its
     // thread indefinitely, starving the poll loops and every UI command that
-    // touched them — the whole app froze while hotkeys (a plain OS thread)
+    // touched them , the whole app froze while hotkeys (a plain OS thread)
     // kept working. Two guards now bound the damage:
     //   1. Fail fast while a recent hang is suspected (poison window).
     //   2. Bound lock acquisition; a caller that cannot get the lock returns
@@ -496,7 +496,7 @@ where
     })();
 
     // A healthy IGCL op takes single-digit milliseconds. If one took longer
-    // than the watchdog threshold, the driver stalled inside the call — arm
+    // than the watchdog threshold, the driver stalled inside the call , arm
     // the poison window so subsequent callers fail fast instead of piling up
     // behind the (possibly still hung) mutex holder.
     let elapsed = started.elapsed();
@@ -635,13 +635,13 @@ fn smart_model_store() -> Result<state_store::Store<SmartModel>, state_store::St
 /// Sensitivity / range configuration for our own adaptive brightness loop.
 ///
 /// Formula per iteration (every 2 s):
-///   max_lux  = 2000 / (sensitivity / 100)   — lux where ceiling is reached
+///   max_lux  = 2000 / (sensitivity / 100)   , lux where ceiling is reached
 ///   target   = clamp(min + (lux / max_lux) * (max - min), min, max)
 ///   smoothed = current + (target - current) * (1 - smoothing/100)
 ///
 /// Mode:
-///   "curve" — always use the fixed formula above.
-///   "smart" — use a learned user-preference curve (mean per lux bucket with
+///   "curve" , always use the fixed formula above.
+///   "smart" , use a learned user-preference curve (mean per lux bucket with
 ///             std-dev band) where enough samples exist; fall back to the
 ///             formula on buckets without data.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -683,10 +683,10 @@ impl Default for AiBrightnessConfig {
 //
 // The offset is:
 //   • stored as a signed integer
-//   • bounded by its ORIGIN — ±100 pp for an explicit user action
+//   • bounded by its ORIGIN , ±100 pp for an explicit user action
 //     (MAX_USER_OFFSET_PP), ±30 pp for an offset captured from the loop
 //     (MAX_CAPTURED_OFFSET_PP)
-//   • applied before the final clamp(min, max) — the final target is the only
+//   • applied before the final clamp(min, max) , the final target is the only
 //     thing the backlight sees clamped
 //   • reset whenever the user disables auto-brightness or changes its config
 
@@ -706,15 +706,15 @@ static AUTO_OFFSET_ORIGIN: AtomicU8 = AtomicU8::new(0);
 ///
 /// The offset is `user_value - raw_curve_target`, so asking for 100 % while the
 /// curve sits at 26 % needs **+74 pp**. Bounding this at ±30 pp (the previous
-/// `MAX_OVERRIDE_OFFSET_PP`) capped the reachable brightness at `raw + 30` —
-/// 56 % at 29 lux — and made the top 44 % of the slider decorative: the value
+/// `MAX_OVERRIDE_OFFSET_PP`) capped the reachable brightness at `raw + 30` ,
+/// 56 % at 29 lux , and made the top 44 % of the slider decorative: the value
 /// was silently trimmed and the loop reverted it once the grace window
-/// expired. Production log: `brightness offset +74 pp out of range — clamped
+/// expired. Production log: `brightness offset +74 pp out of range , clamped
 /// to +30 pp`, `target=56.1`, panel at 57 %.
 ///
 /// The user's intent is absolute, so this bound is the whole 0–100 scale
 /// (±100 pp). The *final* target is still clamped to
-/// `[min_brightness, max_brightness]` by the loop ([`effective_target`]) — that
+/// `[min_brightness, max_brightness]` by the loop ([`effective_target`]) , that
 /// clamp is the only one the backlight is allowed to see.
 const MAX_USER_OFFSET_PP: i16 = 100;
 
@@ -845,7 +845,7 @@ struct CaptureOutcome {
 /// loop last wrote) means, given the override currently in force.
 ///
 /// Two very different things can produce that difference:
-///   • the user acted (slider, Fn key, Windows slider) — a new preference; or
+///   • the user acted (slider, Fn key, Windows slider) , a new preference; or
 ///   • the loop's own write came back a step late, quantised, or mid-smoothing.
 ///
 /// While an explicit **user** offset is in force (±100 pp), re-deriving it with
@@ -915,7 +915,7 @@ fn now_ms() -> u64 {
 }
 
 /// True while the user's last manual brightness change is still within the
-/// grace window — the adaptive loop must not touch the backlight.
+/// grace window , the adaptive loop must not touch the backlight.
 pub fn user_override_in_grace() -> bool {
     let last = AUTO_LAST_MANUAL_MS.load(Ordering::Relaxed);
     last != 0 && now_ms().saturating_sub(last) < MANUAL_OVERRIDE_GRACE_MS
@@ -952,7 +952,7 @@ pub fn record_user_brightness_override(user_value: u8) {
     }
 }
 
-/// Reset the offset — call when auto-brightness is toggled or config changes.
+/// Reset the offset , call when auto-brightness is toggled or config changes.
 pub fn clear_user_brightness_override() {
     AUTO_OFFSET.store(0, Ordering::Relaxed);
     AUTO_OFFSET_ORIGIN.store(OffsetOrigin::Captured.as_u8(), Ordering::Relaxed);
@@ -965,7 +965,7 @@ pub fn clear_user_brightness_override() {
 //
 // The adaptive loop's manual-override state (offset + last manual change) is
 // process-local. After a crash (WebView2 BEX64 → watchdog relaunch), a brand
-// new process starts with AUTO_LAST_MANUAL_MS=0 and NO offset — the loop
+// new process starts with AUTO_LAST_MANUAL_MS=0 and NO offset , the loop
 // immediately sees the current brightness (which the user just set manually)
 // as its baseline via seeding, BUT it keeps recomputing the curve and writing
 // over the user's value 2 s later (the "app steals my brightness" regression).
@@ -1027,7 +1027,7 @@ pub fn restore_override_state() {
     }
     let age = now_ms().saturating_sub(state.last_manual_ms);
     if age >= MANUAL_OVERRIDE_GRACE_MS {
-        // Manual change too old to matter — start clean.
+        // Manual change too old to matter , start clean.
         log::debug!("[adaptive_brightness] persisted override too old ({age}ms) — ignoring");
         return;
     }
@@ -1081,7 +1081,7 @@ pub fn get_display_info() -> HardwareResult<DisplayInfo> {
         Ok(snapshot) => snapshot,
         Err(e) => {
             // S25-009: Don't let refresh-rate enumeration failure nuke the
-            // entire display info — fall back to the (GPU-level) WMI rate.
+            // entire display info , fall back to the (GPU-level) WMI rate.
             log::warn!(
                 target: "hw::display",
                 "refresh-rate enumeration failed: {e}, falling back to the WMI controller rate"
@@ -1388,13 +1388,13 @@ const SMART_BIN_LUX: f32 = 10.0;
 /// Minimum number of samples in a bucket before the smart model is trusted
 /// over the raw formula.  Fewer than this → use the standard formula.
 const SMART_MIN_SAMPLES: u32 = 3;
-/// Maximum number of buckets cap — protects the file from unbounded growth
+/// Maximum number of buckets cap , protects the file from unbounded growth
 /// if the sensor reports bizarre lux values.
 const SMART_MAX_BUCKETS: usize = 200;
 /// Upper bound on the **total** number of samples kept in
 /// `smart_brightness.json`.
 ///
-/// The audit found 1_315_938 samples — 30+ days of the adaptive loop writing a
+/// The audit found 1_315_938 samples , 30+ days of the adaptive loop writing a
 /// sample every 2 s (30/min). That is not user preference, it is the loop
 /// learning from its own output. A sane rolling window is 7 days:
 /// 7 × 24 h × 60 min × 30 samples/min = 302_400 samples. When the loaded model
@@ -1402,7 +1402,7 @@ const SMART_MAX_BUCKETS: usize = 200;
 const SMART_MAX_TOTAL_SAMPLES: u32 = 302_400;
 /// Upper bound per lux bucket. A single hot bucket (e.g. a desk lamp holding
 /// the sensor at 4 lux) otherwise accumulates hundreds of thousands of samples
-/// on its own — the audit's bin 4 lux had 283_355.
+/// on its own , the audit's bin 4 lux had 283_355.
 const SMART_MAX_SAMPLES_PER_BIN: u32 = 20_000;
 
 /// One lux bucket in the smart brightness model.
@@ -1433,7 +1433,7 @@ impl SmartBin {
     /// Halve the sample count while preserving the mean and the variance.
     ///
     /// `m2` is a *sum* of squared deviations, so it scales linearly with `n`:
-    /// halving both keeps `m2 / (n - 1)` — the variance the UI shows — intact.
+    /// halving both keeps `m2 / (n - 1)` , the variance the UI shows , intact.
     /// This is the only way to "forget" old samples in an aggregate-only model:
     /// Welford's statistics carry no timestamps, so a time window cannot be
     /// applied retroactively. Exponential halving weights recent samples more
@@ -1471,12 +1471,12 @@ impl SmartModel {
 /// Returns `true` when anything changed, so the caller can rewrite the file
 /// once (migration on load) instead of carrying a 1.3 M-sample JSON forever.
 ///
-/// Strategy — exponential decay, not deletion, because the model is
+/// Strategy , exponential decay, not deletion, because the model is
 /// aggregate-only (mean/m2, no per-sample timestamps):
 /// 1. every bucket above [`SMART_MAX_SAMPLES_PER_BIN`] is halved until it fits
 ///    (283_355 → 17_709 in four halvings), preserving mean and variance;
 /// 2. while the total exceeds [`SMART_MAX_TOTAL_SAMPLES`], the largest bucket is
-///    halved — repeated halving is a geometric down-weighting of old mass and
+///    halved , repeated halving is a geometric down-weighting of old mass and
 ///    keeps the *shape* of the distribution (which buckets are "hot") intact.
 ///
 /// `min`/`max` are historical extremes and are kept: they are informational
@@ -1650,7 +1650,7 @@ pub fn reset_smart_model() {
 /// Log a (lux, brightness) sample into the smart model and persist it.
 ///
 /// Outliers (values more than 2 std-dev from the bucket mean, when the bucket
-/// already has enough data) are still recorded — they shift the mean — but
+/// already has enough data) are still recorded , they shift the mean , but
 /// they are logged separately so the stats panel can show "X outlier-adjusted
 /// samples".  The loop uses the *mean* which is robust to occasional outliers.
 pub fn record_smart_sample(lux: f32, brightness: u8) {
@@ -1659,7 +1659,7 @@ pub fn record_smart_sample(lux: f32, brightness: u8) {
     }
     let bin_idx = (lux / SMART_BIN_LUX).floor() as u32;
     if bin_idx as usize > SMART_MAX_BUCKETS {
-        return; // absurd lux value — ignore
+        return; // absurd lux value , ignore
     }
     with_smart_model(|m| {
         let bin = m.bins.entry(bin_idx).or_insert(SmartBin {
@@ -1702,7 +1702,7 @@ pub fn record_smart_sample(lux: f32, brightness: u8) {
 /// then almost always our own write coming back (driver quantisation, smoothing
 /// step, another app echoing the value), not a new user preference. Learning it
 /// teaches the model the curve we just applied, and the next iteration adds the
-/// offset on top of the learned mean — the self-reinforcing loop that produced
+/// offset on top of the learned mean , the self-reinforcing loop that produced
 /// 1_315_938 samples and `offset: 54` in production.
 fn should_learn_from_capture() -> bool {
     if AUTO_OFFSET_ACTIVE.load(Ordering::Relaxed) {
@@ -1740,7 +1740,7 @@ pub fn smart_model_stats() -> (u32, usize) {
 
 /// Compute the predicted (mean) brightness for a given lux value using the
 /// learned model. Returns `None` when the bucket has too few samples or the
-/// lux value is outside every known bucket — the caller falls back to the
+/// lux value is outside every known bucket , the caller falls back to the
 /// fixed formula in that case.
 pub fn smart_predict_brightness(lux: f32) -> Option<u8> {
     if !lux.is_finite() || lux < 0.0 {
@@ -1765,11 +1765,11 @@ pub fn smart_predict_brightness(lux: f32) -> Option<u8> {
 /// States, classified by [`classify_sensor_probe`] from one fresh probe of
 /// the process's committed backend (COM and WinRT are never mixed in one
 /// process, see `LuxBackend`):
-///   Available    — the backend returned a fresh, plausible reading.
-///   NoSensor     — the backend cannot even see a sensor device (no
+///   Available    , the backend returned a fresh, plausible reading.
+///   NoSensor     , the backend cannot even see a sensor device (no
 ///                  enumeration / GetDefault() fails). Permanent in practice:
 ///                  the machine has no ALS hardware or its driver is disabled.
-///   FrozenReport — sensor devices enumerate and answer, but no fresh data
+///   FrozenReport , sensor devices enumerate and answer, but no fresh data
 ///                  arrives (timestamp does not advance, lux stays at the
 ///                  0-lux placeholder). The hardware exists but the
 ///                  driver/fusion stack never delivers data; found in
@@ -1779,7 +1779,7 @@ pub fn smart_predict_brightness(lux: f32) -> Option<u8> {
 ///                  the health supervisor and the loop request sensor resets
 ///                  forever; treating it as a state lets the UI say "sensor
 ///                  present but not reporting" and lets the loop idle.
-///   Unknown      — not probed yet in this process; settled lazily.
+///   Unknown      , not probed yet in this process; settled lazily.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AmbientSensorState {
@@ -2712,7 +2712,7 @@ fn select_responsive_sensor_impl(readings: &[Option<f32>]) -> Option<f32> {
         guard[i] = *reading;
     }
 
-    // 3. Return the most responsive sensor's current reading — but only when
+    // 3. Return the most responsive sensor's current reading , but only when
     //    it is a plausible lux value. A "responsive" placeholder that wanders
     //    between 0.1 and 1 lux is not a light reading; treat it as unavailable
     //    so the loop idles instead of driving brightness to the floor.
@@ -2728,7 +2728,7 @@ fn select_responsive_sensor_impl(readings: &[Option<f32>]) -> Option<f32> {
     //    value differs from the very first reading ever stored for it. We
     //    approximate "responsive ever" by preferring the LAST finite sensor,
     //    since the placeholder is typically index 0. Reject implausible values
-    //    here too — a stuck "1 lux" must never be trusted just because it is
+    //    here too , a stuck "1 lux" must never be trusted just because it is
     //    the last finite reading.
     let last_finite = readings.iter().rposition(|r| r.is_some());
     if let Some(idx) = last_finite {
@@ -2743,7 +2743,7 @@ fn select_responsive_sensor_impl(readings: &[Option<f32>]) -> Option<f32> {
 /// 2026-11-18 (AV in the display tests): calling the classic COM
 /// `ISensorManager` and then the WinRT `LightSensor` in the SAME poll crashed
 /// the process with STATUS_ACCESS_VIOLATION right after the COM stack
-/// returned "no usable reading" — reproduced twice, and each path in
+/// returned "no usable reading" , reproduced twice, and each path in
 /// isolation passed. Mixing the two sensor stacks (the WinRT activation
 /// re-enters the same sensorservice singleton the COM manager just created)
 /// is the trigger. The fix is to commit to ONE backend per process: the first
@@ -3278,7 +3278,7 @@ pub async fn adaptive_brightness_loop() {
         );
 
         // Ensure Windows' own ADAPTBRIGHT (power-plan adaptive brightness) is
-        // off — if both run simultaneously they fight over the backlight,
+        // off , if both run simultaneously they fight over the backlight,
         // causing the brightness-near-zero oscillation symptom.
         if !adaptbright_suppressed {
             let _ =
@@ -3300,7 +3300,7 @@ pub async fn adaptive_brightness_loop() {
                 let active = AUTO_OFFSET_ACTIVE.load(Ordering::Relaxed);
                 let origin = OffsetOrigin::from_u8(AUTO_OFFSET_ORIGIN.load(Ordering::Relaxed));
                 // Classify before writing: an active user offset (±100 pp) must
-                // not be re-derived with the capture bound (±30 pp) — that is
+                // not be re-derived with the capture bound (±30 pp) , that is
                 // what silently trimmed "100 %" to 56 % within one iteration.
                 // A value that reproduces the current offset is our own write
                 // coming back and leaves the curve alone.
@@ -3328,7 +3328,7 @@ pub async fn adaptive_brightness_loop() {
                 );
                 // Smart-mode learning: this external change (Fn key, Windows
                 // slider) carries the user's preference for the current light
-                // level — log it into the smart model, but never while the
+                // level , log it into the smart model, but never while the
                 // override offset is active (the captured value then contains
                 // the loop's own output, which is the feedback loop that
                 // produced 1.3 M samples and `offset: 54` in production).
@@ -3348,7 +3348,7 @@ pub async fn adaptive_brightness_loop() {
         }
 
         // S32-005: While the user is still within the manual-override grace
-        // window, do NOT touch the backlight at all — the user just set it and
+        // window, do NOT touch the backlight at all , the user just set it and
         // may still be tweaking. This is the guarantee the user asked for:
         // "if I adjust brightness manually, it must not snap back".
         if user_override_in_grace() {
@@ -3597,7 +3597,7 @@ fn get_brightness_igcl() -> HardwareResult<u8> {
             )));
         }
         if rc != 0 {
-            // Intel warning HRESULT (severity bit clear) — treat as success.
+            // Intel warning HRESULT (severity bit clear) , treat as success.
             log::debug!(
                 "[igcl] ctlGetBrightnessSetting warning rc=0x{rc:08X} — using returned value"
             );
@@ -3619,7 +3619,7 @@ fn set_brightness_igcl(level: u8) -> HardwareResult<()> {
     with_igcl_device_pub(|device, lib| unsafe {
         // S64: a null device makes EVERY IGCL call a silent no-op. Intel
         // returns a warning HRESULT with the severity bit CLEAR (observed
-        // 0x40000001) and writes nothing — the old code treated that as
+        // 0x40000001) and writes nothing , the old code treated that as
         // success, so brightness never changed and the WMI fallback was never
         // reached. That is the "brightness control does nothing" regression.
         // Fail loudly instead so the caller falls back to WMI.
@@ -3647,7 +3647,7 @@ fn set_brightness_igcl(level: u8) -> HardwareResult<()> {
             )));
         }
         if rc != 0 {
-            // Intel warning HRESULT (severity bit clear) — treat as success.
+            // Intel warning HRESULT (severity bit clear) , treat as success.
             log::debug!(
                 "[igcl] ctlSetBrightnessSetting warning rc=0x{rc:08X} — treated as applied"
             );
@@ -3728,7 +3728,7 @@ fn set_brightness_wmi(level: u8) -> HardwareResult<()> {
 // symptom where the user sets 100% but Windows immediately dials it back.
 // MiControl provides its own, better-calibrated loop, so the two must not run
 // concurrently.  This function silently disables ADAPTBRIGHT for the current
-// power scheme on both AC and DC.  It is best-effort (no error returned) — if
+// power scheme on both AC and DC.  It is best-effort (no error returned) , if
 // powercfg is unavailable the loop still works, just with occasional fighting.
 fn disable_windows_adaptive_brightness() {
     #[cfg(windows)]
@@ -3790,7 +3790,7 @@ use windows::Win32::Foundation::{ERROR_INSUFFICIENT_BUFFER, ERROR_SUCCESS};
 ///
 /// This function calls raw Win32 CCD display API functions. The caller must ensure that
 /// the returned path/mode vectors are not modified while the underlying display config
-/// handle (which does not exist here — this is a one-shot query) remains in use.
+/// handle (which does not exist here , this is a one-shot query) remains in use.
 #[cfg(windows)]
 unsafe fn query_display_config_retry() -> HardwareResult<(
     u32,
@@ -3847,7 +3847,7 @@ unsafe fn query_display_config_retry() -> HardwareResult<(
 struct CcdPath {
     adapter_id: windows::Win32::Foundation::LUID,
     target_id: u32,
-    /// GDI source name (`\\.\DISPLAY1`) — joins CCD data to the GDI enumeration.
+    /// GDI source name (`\\.\DISPLAY1`) , joins CCD data to the GDI enumeration.
     gdi_device: String,
     /// Monitor friendly name when Windows exposes one, else empty.
     label: String,
@@ -3947,15 +3947,15 @@ pub struct HdrDisplayState {
     pub device: String,
     /// Monitor friendly name when Windows exposes one, else empty.
     pub label: String,
-    /// `advancedColorSupported` — the display can do HDR / WCG.
+    /// `advancedColorSupported` , the display can do HDR / WCG.
     pub supported: bool,
-    /// `advancedColorEnabled` — HDR is currently on for this display.
+    /// `advancedColorEnabled` , HDR is currently on for this display.
     pub enabled: bool,
 }
 
 /// `(advancedColorSupported, advancedColorEnabled)` for one CCD target.
 ///
-/// `None` means the target did not answer — unknown, not "unsupported".
+/// `None` means the target did not answer , unknown, not "unsupported".
 #[cfg(windows)]
 fn advanced_color_info(
     adapter_id: windows::Win32::Foundation::LUID,
@@ -4025,7 +4025,7 @@ pub fn hdr_supported() -> bool {
     hdr_displays().iter().any(|d| d.supported)
 }
 
-/// Read the real HDR (Advanced Color) state — true when *any* display has it on.
+/// Read the real HDR (Advanced Color) state , true when *any* display has it on.
 pub fn get_hdr_state() -> bool {
     hdr_displays().iter().any(|d| d.enabled)
 }
@@ -4062,7 +4062,7 @@ fn hdr_result_label(result: &HdrWriteResult) -> &'static str {
 
 /// Decide the outcome of a HDR toggle from its per-path results.
 ///
-/// `Ok` when at least one *supporting* display accepted the change — a laptop
+/// `Ok` when at least one *supporting* display accepted the change , a laptop
 /// whose panel says yes while two external monitors say no is a success, not an
 /// error (the old code returned `Err` for that, so the UI rolled back a change
 /// the hardware had already applied). When no connected display supports
@@ -4098,7 +4098,7 @@ fn summarize_hdr_write(results: &[HdrWriteResult]) -> HardwareResult<HdrWriteSum
 
 /// Enable or disable HDR (Advanced Color) on the displays that support it.
 ///
-/// Uses `DisplayConfigSetDeviceInfo` — operates on the current user's
+/// Uses `DisplayConfigSetDeviceInfo` , operates on the current user's
 /// interactive session and does NOT require administrator privileges.
 ///
 /// Only paths whose `advancedColorSupported` bit is set are written; the rest
@@ -4181,7 +4181,7 @@ fn set_hdr_ccd(enabled: bool) -> HardwareResult<()> {
 //
 // The Xiaomi laptop BIOS/firmware marks this feature as supported.
 // Windows says "Variable refresh rate: Not Supported" because that refers to
-// the hardware VRR (FreeSync/G-Sync) capability — a different, faster mechanism.
+// the hardware VRR (FreeSync/G-Sync) capability , a different, faster mechanism.
 // PSR2 DRRS works on fixed-rate panels by switching between pre-defined modes.
 //
 // Controlled via the Intel Arc driver registry key:
@@ -4235,18 +4235,18 @@ pub fn get_intel_drrs() -> bool {
     true // default: assume enabled when registry is unreadable
 }
 
-// ── PSR2 DRRS: "applied — effective after reboot" ────────────────────────────
+// ── PSR2 DRRS: "applied , effective after reboot" ────────────────────────────
 //
 // The registry value is read by the Intel driver when it initialises the panel,
 // so a write has NO observable effect until the next boot: Windows keeps
 // reporting the configured Hz, and there is no API that exposes the driver's
 // actual switching state. Reading Psr2DrrsEnable back therefore proves only that
-// the *intent* was stored — the audit found exactly that: reg=1, zero
+// the *intent* was stored , the audit found exactly that: reg=1, zero
 // observable effect, reboot required.
 //
 // To stop the UI from claiming "active", the timestamp of the write is persisted
 // and compared with the current boot time: while the write belongs to this boot
-// session the toggle reads "applied — takes effect after reboot". After a reboot
+// session the toggle reads "applied , takes effect after reboot". After a reboot
 // the same file answers "not pending" and the value in the registry is what the
 // driver loaded at start-up.
 
@@ -4337,7 +4337,7 @@ pub fn drrs_pending_reboot_now() -> bool {
 }
 
 /// Write Intel PSR2 DRRS state to the Arc driver registry key.
-/// Requires an elevated (admin) process — called from elevated.rs.
+/// Requires an elevated (admin) process , called from elevated.rs.
 /// Changes take effect after the display driver restarts or system reboots.
 pub fn set_intel_drrs(enabled: bool) -> HardwareResult<()> {
     #[cfg(windows)]
@@ -4371,7 +4371,7 @@ pub fn set_intel_drrs(enabled: bool) -> HardwareResult<()> {
 // (`EnumDisplaySettingsExW(NULL)` → the external LG, 3440×1440@85 → [50, 85])
 // while `get_refresh_rate()` read `Win32_VideoController` (the internal panel,
 // 3120×2080@120). On a laptop + external monitor that produced a UI showing
-// "120 Hz" with chips [50, 85] — no chip active — and clicking a chip called
+// "120 Hz" with chips [50, 85] , no chip active , and clicking a chip called
 // `ChangeDisplaySettingsExW(NULL)`, i.e. it changed the EXTERNAL monitor while
 // the user was looking at the laptop panel. The panel's 60 Hz mode was
 // unreachable from the app.
@@ -4386,7 +4386,7 @@ pub fn set_intel_drrs(enabled: bool) -> HardwareResult<()> {
 /// Refresh-rate capabilities of one attached GDI display device.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct DisplayRefreshModes {
-    /// GDI device name (`\\.\DISPLAY1`) — the handle used by both the read and
+    /// GDI device name (`\\.\DISPLAY1`) , the handle used by both the read and
     /// the write (`EnumDisplaySettingsExW` / `ChangeDisplaySettingsExW`).
     device: String,
     /// Monitor / adapter description, for logs only.
@@ -4405,8 +4405,8 @@ struct DisplayRefreshModes {
 /// The display the refresh-rate control edits: the internal panel when there is
 /// one, else the GDI primary, else the first attached device.
 ///
-/// Everything that touches refresh rate goes through this function — reading
-/// the current rate, listing the supported rates and changing the mode — so the
+/// Everything that touches refresh rate goes through this function , reading
+/// the current rate, listing the supported rates and changing the mode , so the
 /// three can never disagree about which monitor they mean.
 fn select_refresh_target(modes: &[DisplayRefreshModes]) -> Option<&DisplayRefreshModes> {
     modes
@@ -4466,8 +4466,8 @@ fn refresh_rate_snapshot() -> HardwareResult<(u32, Vec<u32>)> {
 
 /// All Hz values supported by the display the refresh-rate control edits.
 ///
-/// Uses `EnumDisplaySettingsExW` (Win32 GDI) — the same source the Windows
-/// Display Settings page uses for its "Choose a refresh rate" dropdown — but
+/// Uses `EnumDisplaySettingsExW` (Win32 GDI) , the same source the Windows
+/// Display Settings page uses for its "Choose a refresh rate" dropdown , but
 /// per device instead of `NULL` (⇒ GDI primary).
 pub fn get_available_refresh_rates() -> HardwareResult<Vec<u32>> {
     refresh_rate_snapshot().map(|(_, rates)| rates)
@@ -4516,7 +4516,7 @@ fn ccd_devices_by_gdi_name() -> std::collections::HashMap<String, CcdPath> {
 /// One display device attached to the desktop, as GDI sees it.
 ///
 /// This is the single per-device enumeration behind the colour tab, the
-/// refresh-rate control and the calibration-wizard target — replacing the old
+/// refresh-rate control and the calibration-wizard target , replacing the old
 /// `for i in 0..=7` that invented eight displays (audit 2.9).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct AttachedDisplayDevice {
@@ -4526,7 +4526,7 @@ pub(crate) struct AttachedDisplayDevice {
     pub label: String,
     /// CCD reports an embedded output (laptop panel).
     pub is_internal: bool,
-    /// GDI primary — what `EnumDisplaySettingsW(NULL)` and `dccw.exe` mean.
+    /// GDI primary , what `EnumDisplaySettingsW(NULL)` and `dccw.exe` mean.
     pub is_primary: bool,
 }
 
@@ -4698,8 +4698,8 @@ fn enumerate_refresh_modes() -> HardwareResult<Vec<DisplayRefreshModes>> {
 
 /// Change the refresh rate of the display the UI edits.
 ///
-/// The target device is resolved by [`resolve_refresh_write`] — the same
-/// selection the current rate and the chips come from — and passed explicitly
+/// The target device is resolved by [`resolve_refresh_write`] , the same
+/// selection the current rate and the chips come from , and passed explicitly
 /// to `ChangeDisplaySettingsExW`, so a chip can never move a different monitor
 /// (the old code passed `NULL` = GDI primary, i.e. the external LG, while the
 /// UI showed the internal panel's rate).
@@ -4790,7 +4790,7 @@ pub fn set_refresh_rate(hz: u32) -> HardwareResult<()> {
 ///
 /// `Win32_VideoController.CurrentRefreshRate` describes the GPU, not a display:
 /// on the measured machine it reported the internal panel (120 Hz) while the
-/// GDI primary was the external LG (85 Hz) — the mismatch that made the UI show
+/// GDI primary was the external LG (85 Hz) , the mismatch that made the UI show
 /// "120 Hz" over a [50, 85] chip list. It must never be the primary source; it
 /// is kept so a failed enumeration still yields a number instead of 0.
 fn get_refresh_rate_wmi() -> HardwareResult<u32> {
@@ -4865,7 +4865,7 @@ mod tests {
     ///
     /// The smart-model tests also take this lock: `manual_override_grace_window`
     /// calls `record_user_brightness_override`, which on a machine with a live
-    /// ambient-light sensor records a smart sample into the shared model — so
+    /// ambient-light sensor records a smart sample into the shared model , so
     /// any test touching either the lux history or the smart model must be
     /// serialized together.
     static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -4934,7 +4934,7 @@ mod tests {
         // plausible reading wins (sensor[1] = 420 lux).
         let first = test_select_responsive(vec![Some(1000.0), Some(420.0)]);
         assert_eq!(first, Some(420.0), "empty history → last finite fallback");
-        // Second poll: sensor[1] moved 420→120 (delta 300) — the real one,
+        // Second poll: sensor[1] moved 420→120 (delta 300) , the real one,
         // while the placeholder stayed at 1000. Must win via largest delta.
         let second = test_select_responsive(vec![Some(1000.0), Some(120.0)]);
         assert_eq!(second, Some(120.0));
@@ -4952,7 +4952,7 @@ mod tests {
                 guard.clear();
             }
         }
-        // Stuck at 1 lux — physically impossible, must be rejected.
+        // Stuck at 1 lux , physically impossible, must be rejected.
         assert_eq!(test_select_responsive(vec![Some(1.0)]), None);
         // Below the floor.
         assert_eq!(test_select_responsive(vec![Some(0.4)]), None);
@@ -5020,7 +5020,7 @@ mod tests {
         );
         // Different lux in same bucket → same prediction.
         assert_eq!(smart_predict_brightness(58.0), Some(33));
-        // Empty bucket → falls back (None) — loop uses the formula.
+        // Empty bucket → falls back (None) , loop uses the formula.
         assert_eq!(smart_predict_brightness(200.0), None);
         // Outlier (very different brightness) updates the mean but stays in range.
         record_smart_sample(52.0, 90);
@@ -5168,7 +5168,7 @@ mod tests {
     fn effective_target_reaches_100_and_respects_config_range() {
         // Regression case: 29 lux gives raw 26.1 %; the user picks 100 %.
         assert_eq!(effective_target(26.1, 74.0, 5, 100), 100.0);
-        // The final clamp still applies — the backlight never exceeds max.
+        // The final clamp still applies , the backlight never exceeds max.
         assert_eq!(effective_target(100.0, 74.0, 5, 100), 100.0);
         assert_eq!(effective_target(26.1, -30.0, 5, 100), 5.0);
         assert_eq!(effective_target(26.1, 0.0, 10, 40), 26.1); // inside range: untouched
@@ -5501,7 +5501,7 @@ mod tests {
         isolate_smart_model();
         let path = std::env::temp_dir().join("micontrol_test_smart_brightness.json");
 
-        // 201 buckets × 6_550 samples ≈ 1.316 M — the production shape.
+        // 201 buckets × 6_550 samples ≈ 1.316 M , the production shape.
         let mut json = String::from("{\"schema\":1,\"bins\":{");
         for idx in 0..201u32 {
             if idx > 0 {

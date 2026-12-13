@@ -1,8 +1,8 @@
 /**
- * PollGuard — "skip-if-pending" + backoff exponencial para uma leitura lenta.
+ * PollGuard , "skip-if-pending" + backoff exponencial para uma leitura lenta.
  *
  * Porque existe: `get_fan_info` pode demorar mais do que o intervalo do poll
- * (2 s). O `Promise.race` antigo abandonava o *resultado* mas não a chamada —
+ * (2 s). O `Promise.race` antigo abandonava o *resultado* mas não a chamada ,
  * a cada 2 s nascia outra leitura que ficava pendente. O dogfood mediu 2 221
  * chamadas abandonadas em 74 min (e 2 221 avisos no log).
  *
@@ -26,7 +26,7 @@ export interface PollGuardOptions {
   timeoutMs: number;
   baseBackoffMs?: number;
   maxBackoffMs?: number;
-  /** Chamado uma vez por timeout — logging do chamador, não do guard. */
+  /** Chamado uma vez por timeout , logging do chamador, não do guard. */
   onTimeout?: (info: { streak: number; retryInMs: number }) => void;
   /** Injeção de relógio (testes). */
   now?: () => number;
@@ -70,7 +70,7 @@ export function createPollGuard(options: PollGuardOptions): PollGuard {
       inFlight = true;
       let timer: ReturnType<typeof setTimeout> | undefined;
 
-      // A chamada real limpa o flag quando *ela* assentar — não quando a
+      // A chamada real limpa o flag quando *ela* assentar , não quando a
       // corrida acaba. É esta diferença que impede o empilhamento.
       const call = task().then(
         (value) => {

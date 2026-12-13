@@ -149,9 +149,9 @@ pub enum WifiSecurity {
     Open,
     Wpa2Personal,
     Wpa3Personal,
-    /// 802.1X / EAP — needs credentials MiControl cannot supply.
+    /// 802.1X / EAP , needs credentials MiControl cannot supply.
     Enterprise,
-    /// WPA/TKIP or WEP — legacy, not configurable here.
+    /// WPA/TKIP or WEP , legacy, not configurable here.
     LegacyWpa,
     Unknown,
 }
@@ -259,7 +259,7 @@ fn current_connection(session: &WlanSession, guid: &GUID) -> Option<(String, u32
 /// Map the advertised authentication algorithm to our coarse security type.
 ///
 /// Windows reports the BSS's *default* algorithm, so a WPA2/WPA3 transition
-/// network usually shows up as WPA2-Personal — transition APs accept a WPA2
+/// network usually shows up as WPA2-Personal , transition APs accept a WPA2
 /// client, which is what the generated profile asks for. Value 8 is documented
 /// for both `DOT11_AUTH_ALGO_WPA3` and `DOT11_AUTH_ALGO_WPA3_ENT_192`, so a
 /// 192-bit enterprise network cannot be told apart here; connecting to it ends
@@ -404,8 +404,8 @@ pub async fn scan_networks() -> HardwareResult<Vec<WifiNetwork>> {
 /// `netsh wlan show interfaces` text output. This is locale-independent.
 ///
 /// Queries two opcodes:
-/// 1. `wlan_intf_opcode_interface_state` — connected/disconnected enum
-/// 2. `wlan_intf_opcode_current_connection` — SSID + signal quality (when connected)
+/// 1. `wlan_intf_opcode_interface_state` , connected/disconnected enum
+/// 2. `wlan_intf_opcode_current_connection` , SSID + signal quality (when connected)
 ///
 /// Every buffer returned by the API is owned by a `WlanBuf` guard, so it is
 /// released on the error paths too (the previous version leaked all of them).
@@ -569,7 +569,7 @@ fn plan_profile(security: WifiSecurity, password: Option<&str>) -> HardwareResul
         }
         // Secured, but no passphrase: use whatever profile Windows already has
         // (this is the "connect to a saved network" path). Never write an open
-        // profile for a secured SSID — that would be a security downgrade.
+        // profile for a secured SSID , that would be a security downgrade.
         (WifiSecurity::Wpa2Personal | WifiSecurity::Wpa3Personal, None) => {
             Ok(ProfilePlan::UseSavedProfile)
         }
@@ -581,7 +581,7 @@ fn plan_profile(security: WifiSecurity, password: Option<&str>) -> HardwareResul
 ///
 /// `auth` selects the `<authentication>`/`<encryption>` pair, and
 /// `password` fills `<keyMaterial>` for the two PSK/SAE variants. The profile
-/// name is the SSID — that is the key both `netsh wlan connect name=` and
+/// name is the SSID , that is the key both `netsh wlan connect name=` and
 /// `WlanConnect` address.
 fn build_profile_xml(ssid: &str, password: Option<&str>, auth: ProfileAuth) -> String {
     let escaped_ssid = xml::escape_xml(ssid);
@@ -661,7 +661,7 @@ fn reason_code_text(code: u32) -> String {
 }
 
 /// Install a profile from memory (no temporary file, so the passphrase never
-/// reaches the disk). Per-user profile (`WLAN_PROFILE_USER`) — same scope as
+/// reaches the disk). Per-user profile (`WLAN_PROFILE_USER`) , same scope as
 /// `netsh wlan add profile` for a non-elevated caller.
 ///
 /// On rejection the error carries the WLAN reason code *and* its text, so the
@@ -674,7 +674,7 @@ fn set_profile_in_memory(profile_xml: &str, overwrite: bool) -> HardwareResult<(
     use windows::Win32::NetworkManagement::WiFi::{WlanSetProfile, WLAN_PROFILE_USER};
 
     /// `ERROR_ALREADY_EXISTS`: the profile is already installed and `overwrite`
-    /// was false — the saved one is what we want anyway.
+    /// was false , the saved one is what we want anyway.
     const ERROR_ALREADY_EXISTS: u32 = 183;
 
     let wide: Vec<u16> = profile_xml
@@ -871,7 +871,7 @@ pub fn connect(ssid: &str, password: Option<&str>, security: Option<&str>) -> Ha
         }
     );
 
-    // 1. Materialise the profile — in memory. The passphrase used to be
+    // 1. Materialise the profile , in memory. The passphrase used to be
     //    written in clear text to `%TEMP%\micontrol_wifi_<rand>.xml`; it never
     //    touches the disk now.
     #[cfg(windows)]
@@ -1031,7 +1031,7 @@ mod tests {
 
     // NOTE: there used to be a `test_scan_networks_does_not_panic` here. It
     // called `scan_networks()`, which issues a real `WlanScan` on the radio
-    // and blocks for 4 s — a unit test must not touch the airwaves. The
+    // and blocks for 4 s , a unit test must not touch the airwaves. The
     // parsing/FFI paths it covered are exercised by `get_status` (read-only)
     // and by the profile/association tests below.
 
@@ -1285,7 +1285,7 @@ mod tests {
         assert_eq!(polls, 3, "must not short-circuit before the SSID matches");
     }
 
-    /// Staying on another network must fail — the old code toasted success.
+    /// Staying on another network must fail , the old code toasted success.
     #[test]
     fn association_wait_fails_when_another_ssid_remains() {
         let err = wait_for_association_with(

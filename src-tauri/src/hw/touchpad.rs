@@ -98,7 +98,7 @@ static EDGE_SLIDE_ENABLED: AtomicBool = AtomicBool::new(false);
 /// 250-unit (`cmp |dy|, 0xFA`) pre-roll.
 ///
 /// Overridable at runtime through `HKCU\Software\MiControl\Touchpad`
-/// (`ZoneStartPct`, `ZoneContinuePct`) — see `load_edge_zone_config`.
+/// (`ZoneStartPct`, `ZoneContinuePct`) , see `load_edge_zone_config`.
 #[cfg(windows)]
 static EDGE_ZONE_START_PCT: AtomicI32 = AtomicI32::new(16);
 /// Continuation band, wider than the initiation band so ordinary finger drift
@@ -272,7 +272,7 @@ pub fn load_edge_zone_config() {
     let start = read_tp_reg_dword("ZoneStartPct")
         .map(|v| v as i32)
         .unwrap_or(EDGE_ZONE_START_PCT.load(Ordering::Relaxed));
-    // 4 % is Xiaomi's own band; 30 % is already 3 cm on this pad — beyond that the
+    // 4 % is Xiaomi's own band; 30 % is already 3 cm on this pad , beyond that the
     // gesture would own a third of the touchpad.
     let start = start.clamp(4, 30);
     let continue_pct = read_tp_reg_dword("ZoneContinuePct")
@@ -307,11 +307,11 @@ fn edge_zone_pcts() -> (i32, i32) {
 ///
 /// Why not a `WH_MOUSE_LL` hook (the previous, always-disabled approach): the
 /// hook runs on *this* thread, and this thread also performs the Tauri/OSD and
-/// brightness work for every step — a slow step stalls mouse input system-wide,
+/// brightness work for every step , a slow step stalls mouse input system-wide,
 /// and the low-level movement the hook swallows is re-applied as a jump when it
 /// is released. `ClipCursor` is a one-call kernel-side clamp: no hook, no
-/// per-event latency, and — because the clamp discards the excess instead of
-/// queueing it — no jump when the gesture ends.
+/// per-event latency, and , because the clamp discards the excess instead of
+/// queueing it , no jump when the gesture ends.
 ///
 /// Xiaomi's original does **not** do this (PluginGesture.dll imports neither
 /// `ClipCursor` nor `SetCursorPos`); it relies on its 4 % band keeping the
@@ -323,7 +323,7 @@ fn pin_cursor() {
     use windows::Win32::UI::WindowsAndMessaging::{ClipCursor, GetCursorPos};
 
     if lock_or_recover(&CURSOR_PIN).is_some() {
-        return; // already pinned — keep the original anchor and deadline
+        return; // already pinned , keep the original anchor and deadline
     }
 
     unsafe {
@@ -489,7 +489,7 @@ pub fn set_touchpad_haptics(enabled: bool) -> HardwareResult<()> {
     #[cfg(windows)]
     {
         // S50 fix: report 0x59 is `WriteEnableHeavyPress` (the repress /
-        // second-tap feature), NOT haptics on/off — sending it from the
+        // second-tap feature), NOT haptics on/off , sending it from the
         // haptics toggle silently corrupted the repress state. Xiaomi's own
         // app has NO haptics on/off setter (only a getter); haptics on this
         // pad is firmware-always-on with configurable intensity. So the
@@ -536,7 +536,7 @@ pub fn set_touchpad_gesture_screenshot(enabled: bool) -> HardwareResult<()> {
 }
 
 /// S50 fix: repress (second-tap / heavy-press) now sends the REAL hardware
-/// control — HID report 0x59 `WriteEnableHeavyPress`, which the old haptics
+/// control , HID report 0x59 `WriteEnableHeavyPress`, which the old haptics
 /// toggle was wrongly spending. Previously this was a registry-only stub and
 /// the touchpad behavior never changed.
 pub fn set_touchpad_repress(enabled: bool) -> HardwareResult<()> {
@@ -553,7 +553,7 @@ pub fn set_touchpad_edge_slide(enabled: bool) -> HardwareResult<()> {
         // Re-read the band so a registry tweak applies on the next toggle.
         load_edge_zone_config();
         // Defensive reset: if edge-slide is disabled while a gesture is active,
-        // drop the pointer confinement immediately — never leave the user
+        // drop the pointer confinement immediately , never leave the user
         // without a cursor because a toggle landed mid-gesture.
         if !enabled {
             EDGE_GESTURE_ACTIVE.store(false, Ordering::Relaxed);
@@ -775,7 +775,7 @@ fn read_touchpad_registry() -> HardwareResult<TouchpadInfo> {
 //   enabled=false → byte value: 0x00
 //
 // ### Edge Slide / Gesture Screenshot
-//   These are registry-only — no HID output report is sent.
+//   These are registry-only , no HID output report is sent.
 //   SvrCModule log shows only "get RegistryValue" / "Send get/set request"
 //   with no corresponding SetOutputReport call.
 
@@ -895,7 +895,7 @@ fn log_output_report(prefix: &str, data: &[u8]) {
 ///
 /// **Important**: SvrCModule.dll opens, writes, and closes the HID device for
 /// each operation (see `touch UnInit HandleDeviceDisconnected` in svrc_log.txt).
-/// We replicate this pattern — the handle is closed after each write to avoid
+/// We replicate this pattern , the handle is closed after each write to avoid
 /// stale handle issues when the device disconnects.
 #[cfg(windows)]
 fn send_touchpad_output_report(report_data: &[u8]) -> HardwareResult<()> {
@@ -945,7 +945,7 @@ fn send_touchpad_output_report(report_data: &[u8]) -> HardwareResult<()> {
     };
 
     // Build the full output report buffer.
-    let mut report = [0u8; 64]; // Stack allocation — no heap allocation
+    let mut report = [0u8; 64]; // Stack allocation , no heap allocation
     let copy_len = report_data.len().min(report.len());
     report[..copy_len].copy_from_slice(&report_data[..copy_len]);
 
@@ -955,7 +955,7 @@ fn send_touchpad_output_report(report_data: &[u8]) -> HardwareResult<()> {
         HidD_SetOutputReport(handle, report.as_mut_ptr() as *mut _, report_len as u32).as_bool()
     };
 
-    // Always close the handle after each write — SvrCModule.dll disconnects
+    // Always close the handle after each write , SvrCModule.dll disconnects
     // the device after every operation (see svrc_log.txt "HandleDeviceDisconnected").
     // Keeping a stale handle causes subsequent writes to fail silently.
     close_haptics_handle();
@@ -1000,7 +1000,7 @@ fn send_touchpad_output_report(report_data: &[u8]) -> HardwareResult<()> {
 /// Oksion (issue #106):
 ///   mode 1 (Low)    → gears (56, 80)
 ///   mode 2 (Medium) → gears (80, 104)
-///   mode 3 (High)   → gears (104, 128)  [was (104, 104) — hardware-verified
+///   mode 3 (High)   → gears (104, 128)  [was (104, 104) , hardware-verified
 ///                      wrong; the firmware ignores the second short when it
 ///                      equals the first]
 /// The two shorts are sent as a 4-byte payload with report ID 0x5D.
@@ -1017,7 +1017,7 @@ fn motor_gears(intensity: &HapticsIntensity) -> (u16, u16) {
 /// SvrCModule.dll disassembly + svrc log hexdump:
 ///
 ///   log hexdump for mode 2 (Medium): `"12039500400"` →
-///   `12 03 95 00 40 0?` = payload shorts (120, 39, 500, 400) — i.e.
+///   `12 03 95 00 40 0?` = payload shorts (120, 39, 500, 400) , i.e.
 ///   `OpenWriteForceThreshold(threshold, scaled, max1=500, max2=400)`.
 ///
 ///   mode 1 (Light)  → threshold 100, scaled = (int)(100*0.33) = 33
@@ -1025,7 +1025,7 @@ fn motor_gears(intensity: &HapticsIntensity) -> (u16, u16) {
 ///   mode 3 (Firm)   → threshold 140, scaled = (int)(140*0.33) = 46
 ///
 /// S50 fix: the previous payload `(scaled, 400, 0, 0)` dropped the raw
-/// threshold AND zeroed the 500 param — the device rejected/clamped the
+/// threshold AND zeroed the 500 param , the device rejected/clamped the
 /// report, making the sensitivity slider a silent no-op. Now we send the
 /// full 4-short payload `(threshold, scaled, 500, 400)` per the log.
 #[cfg(windows)]
@@ -1046,17 +1046,17 @@ fn force_threshold_shorts(sensitivity: &TouchpadSensitivity) -> [u16; 4] {
 /// GitHub issue #106, 2026-10-25) by reading values back after each write:
 /// - byte 0: fixed 0x0D magic
 /// - byte 1: payload_len + 7
-/// - byte 2: checksum = XOR of bytes [3..31] + 1 — covers the phase flag,
+/// - byte 2: checksum = XOR of bytes [3..31] + 1 , covers the phase flag,
 ///   length, command and payload (NOT just the payload as previously
 ///   believed; the old formula produced frames the firmware ignored)
-/// - byte 3: phase flag — FIRST frame 0x00, COMMIT frame 0x01 (inverted
+/// - byte 3: phase flag , FIRST frame 0x00, COMMIT frame 0x01 (inverted
 ///   relative to the old assumption)
 /// - byte 5: payload_len + 1
 /// - byte 8: report ID
 /// - bytes 9..: payload
 ///
 /// A write is TWO frames: the command frame, then a COMMIT frame
-/// (cmd 0x01, payload `[cmd, 0x100 - cmd]`) — without the commit frame the
+/// (cmd 0x01, payload `[cmd, 0x100 - cmd]`) , without the commit frame the
 /// firmware does not apply the write. ~120 ms between frames (at ~10 ms the
 /// readback is all zeros).
 ///
@@ -1107,7 +1107,7 @@ fn send_touchpad_command(report_id: u8, payload: &[u8]) -> HardwareResult<()> {
 }
 
 /// Send heavy-press (repress / second-tap) enable/disable via HID output
-/// report 0x59 `WriteEnableHeavyPress` — replicated from Xiaomi's
+/// report 0x59 `WriteEnableHeavyPress` , replicated from Xiaomi's
 /// SvrCModule.dll. Issue #106 (hardware-verified): the payload is ONE
 /// LITTLE-ENDIAN SHORT (01 00 = on, 02 00 = off), not a single byte, and the
 /// write must be followed by the commit frame.
@@ -1121,7 +1121,7 @@ fn send_heavy_press_hid_report(enabled: bool) -> HardwareResult<()> {
 }
 
 /// Send haptic vibration intensity via HID output report 0x5D
-/// `WriteMotorGears` (2 LE shorts gear pair + commit frame) — replicated
+/// `WriteMotorGears` (2 LE shorts gear pair + commit frame) , replicated
 /// from Xiaomi's SvrCModule.dll. Issue #106 (hardware-verified): High is
 /// (104, 128), not (104, 104).
 #[cfg(windows)]
@@ -1298,7 +1298,7 @@ unsafe fn win_gesture_loop() {
     // behind by a previous session before the message pump starts.
     release_cursor_pin("listener start");
 
-    // Message pump — WM_INPUT messages are delivered here.
+    // Message pump , WM_INPUT messages are delivered here.
     let mut msg = MSG::default();
     while GetMessageW(&mut msg, None, 0, 0).as_bool() {
         let _ = TranslateMessage(&msg);
@@ -1331,7 +1331,7 @@ unsafe extern "system" fn gesture_wnd_proc(
     DefWindowProcW(hwnd, msg, wparam, lparam)
 }
 
-// ─── Gesture state (gesture thread — thread-local) ────────────────────────────
+// ─── Gesture state (gesture thread , thread-local) ────────────────────────────
 
 #[cfg(windows)]
 struct GestureState {
@@ -1627,7 +1627,7 @@ fn select_contact(
         let tip = unsafe {
             HidP_GetUsages(
                 HidP_Input,
-                0x000D, // Digitizer page — TipSwitch and Confidence live here
+                0x000D, // Digitizer page , TipSwitch and Confidence live here
                 lc,
                 usage_buf.as_mut_ptr(),
                 &mut usage_len,
@@ -1705,7 +1705,7 @@ unsafe fn process_raw_input(lparam: isize) {
     }
 
     // ── Fetch the raw input struct ────────────────────────────────────────────
-    let mut buf = [0u8; 4096]; // Stack allocation — no heap allocation per frame
+    let mut buf = [0u8; 4096]; // Stack allocation , no heap allocation per frame
     let written = GetRawInputData(
         HRAWINPUT(lparam as *mut _),
         RID_INPUT,
@@ -1724,7 +1724,7 @@ unsafe fn process_raw_input(lparam: isize) {
 
     let raw = buf.as_ptr() as *const RAWINPUT;
 
-    // Only handle HID (touch) reports — RIM_TYPEHID = 2.
+    // Only handle HID (touch) reports , RIM_TYPEHID = 2.
     if (*raw).header.dwType != 2 {
         return;
     }
@@ -1862,7 +1862,7 @@ unsafe fn process_raw_input(lparam: isize) {
         if !s.caps_read {
             let mut caps: HIDP_VALUE_CAPS = std::mem::zeroed();
             let mut caps_len: u16 = 1;
-            // Y logical max — X/Y are in Generic Desktop (0x0001), not Digitizer (0x000D).
+            // Y logical max , X/Y are in Generic Desktop (0x0001), not Digitizer (0x000D).
             // HidP_GetSpecificValueCaps returns BUFFER_TOO_SMALL when there are multiple
             // matching caps (one per contact slot). Ignore the error; the first cap is still
             // written to `caps` and `caps_len` is set to the total count (> 0).
@@ -1906,7 +1906,7 @@ unsafe fn process_raw_input(lparam: isize) {
     // stale coordinates in the unused ones. Reading "the first slot with
     // x>0 && y>0" (the old behaviour) meant a finger at the left edge could be
     // reported at the right edge on the next frame, because slot 1 and slot 2
-    // had swapped — the audit's `ended` lines show x=3240 on a *left* gesture.
+    // had swapped , the audit's `ended` lines show x=3240 on a *left* gesture.
     // The picker below prefers a slot whose TipSwitch is set and, among those,
     // the one closest to the last processed position (continuity).
     let prev_point = GESTURE_STATE.with(|state| {
@@ -1939,7 +1939,7 @@ unsafe fn process_raw_input(lparam: isize) {
         && GESTURE_STATE
             .with(|state| handle_five_finger_gesture(&mut state.borrow_mut(), contact_count));
 
-    // (brightness_steps, volume_steps) — positive = up, negative = down
+    // (brightness_steps, volume_steps) , positive = up, negative = down
     let (brightness_steps, volume_steps) = if EDGE_SLIDE_ENABLED.load(Ordering::Relaxed) {
         GESTURE_STATE.with(|state| {
             handle_edge_slide(
@@ -1980,7 +1980,7 @@ unsafe fn process_raw_input(lparam: isize) {
 
     // Watchdog: if the terminal frame of a gesture never arrives (missed report,
     // device reset, Tauri shutdown mid-gesture) never leave the user without a
-    // cursor — drop the confinement and reset the state machine so the next
+    // cursor , drop the confinement and reset the state machine so the next
     // touch can arm normally.
     if EDGE_GESTURE_ACTIVE.load(Ordering::Relaxed) && cursor_pin_expired() {
         release_cursor_pin("watchdog");
@@ -1993,7 +1993,7 @@ unsafe fn process_raw_input(lparam: isize) {
         });
     }
 
-    // ── Execute actions — borrow fully released here ───────────────────────────
+    // ── Execute actions , borrow fully released here ───────────────────────────
     if fire_screenshot {
         simulate_win_shift_s();
     }
@@ -2023,7 +2023,7 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn issue106_write_frame_matches_verified_example() {
-        // Vibration Medium, 0x5D (80, 104) — the exact frame Oksion verified
+        // Vibration Medium, 0x5D (80, 104) , the exact frame Oksion verified
         // on TM2424 hardware: 0D 0B 61 00 00 05 00 00 5D 50 00 68 00
         let payload = [
             80u16.to_le_bytes()[0],
@@ -2086,7 +2086,7 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn issue106_motor_gears_high_is_104_128() {
-        // High was (104, 104) — hardware-verified wrong; it is (104, 128).
+        // High was (104, 104) , hardware-verified wrong; it is (104, 128).
         assert_eq!(
             super::motor_gears(&super::HapticsIntensity::High),
             (104, 128)
@@ -2102,7 +2102,7 @@ mod tests {
     #[test]
     fn issue106_single_haptic_click_frame_checksum() {
         // Sanity check from PluginGesture.dll (edge-slider tick):
-        // 0D 09 FD 01 00 03 00 00 02 32 CE — cmd 0x02, payload [0x32, 0xCE]
+        // 0D 09 FD 01 00 03 00 00 02 32 CE , cmd 0x02, payload [0x32, 0xCE]
         // (strength + trailing byte; payload_len = 2 per bytes 1 and 5).
         let f = super::build_touchpad_report(0x02, &[0x32, 0xCE], true);
         assert_eq!(f[1], 0x09, "len = payload_len(2) + 7");
@@ -2252,7 +2252,7 @@ mod tests {
 
     #[test]
     fn edge_slide_survives_drift_inside_the_continuation_band() {
-        // Hysteresis: armed at 6 %, drifted to 20 % — outside the start band,
+        // Hysteresis: armed at 6 %, drifted to 20 % , outside the start band,
         // inside the continuation band. The gesture must live.
         let mut state = real_pad();
         let _ = handle_edge_slide(&mut state, 1, 200, 1_800, true);
@@ -2502,7 +2502,7 @@ fn handle_five_finger_gesture(state: &mut GestureState, contact_count: u32) -> b
 /// Single-finger vertical swipe in the left (brightness) or right (volume)
 /// edge band triggers one action per step of Y movement.
 ///
-/// Returns `(brightness_steps, volume_steps)` — positive = up, negative = down —
+/// Returns `(brightness_steps, volume_steps)` , positive = up, negative = down ,
 /// and leaves two side-effect requests on `state` for the caller to drain after
 /// the RefCell borrow is released:
 ///   * `edge_want_pin` / `edge_want_release` → `ClipCursor` confinement of the
@@ -2575,7 +2575,7 @@ fn handle_edge_slide(
     }
 
     // Band geometry (percent of x_max) and the activation gate both come from
-    // the RE of PluginGesture.dll — see EDGE_ZONE_START_PCT / EDGE_ACTIVATION_PERMILLE.
+    // the RE of PluginGesture.dll , see EDGE_ZONE_START_PCT / EDGE_ACTIVATION_PERMILLE.
     let (start_pct, continue_pct) = edge_zone_pcts();
     let edge_thresh = (state.x_max * start_pct / 100).max(1);
     let continue_thresh = (state.x_max * continue_pct / 100).max(edge_thresh + 1);
@@ -2609,7 +2609,7 @@ fn handle_edge_slide(
             // (2) is what stops the log storm the audit found: the old code
             // re-armed from a stale session side at whatever X the finger was
             // at, so after the first exit every subsequent frame armed in the
-            // middle of the pad and "ended" on the next one — 3 167 `ended`
+            // middle of the pad and "ended" on the next one , 3 167 `ended`
             // lines with x=3240 on a left-side gesture.
             let session_side = state.edge_contact_start_side;
             let current_side = edge_side_of(x, state.x_max, edge_thresh);
@@ -2644,7 +2644,7 @@ fn handle_edge_slide(
         }
         Some(edge) => {
             // ── X-zone validation ─────────────────────────────────────────────
-            // Gesture continuation zone is 33% from the edge — wider than the
+            // Gesture continuation zone is 33% from the edge , wider than the
             // 12.5% initiation zone so normal finger drift doesn't kill the
             // gesture, but a new finger placed in the center terminates it.
             //
@@ -2704,7 +2704,7 @@ fn handle_edge_slide(
             }
             edge.out_of_zone_frames = 0;
 
-            // Contact just restored after a brief tracking loss — re-anchor and, if the
+            // Contact just restored after a brief tracking loss , re-anchor and, if the
             // gesture was already committed, re-pin the pointer (it was released on
             // the first lost frame so the user never sees a frozen cursor).
             if edge.lost_frames > 0 {
@@ -2750,7 +2750,7 @@ fn handle_edge_slide(
                     // Confine the pointer for the rest of the gesture and give one
                     // haptic tick. The original also emits exactly ONE action on the
                     // activation frame (its `pct > 2` test is already satisfied by
-                    // the 250-unit pre-roll), then re-anchors — so the user gets
+                    // the 250-unit pre-roll), then re-anchors , so the user gets
                     // feedback the moment the gesture commits, not 3 mm later.
                     state.edge_want_pin = true;
                     state.edge_ticks = 1;
@@ -2785,7 +2785,7 @@ fn handle_edge_slide(
             // `y_step/2`, and at 250 Hz a normal swipe moves ~15-30 logical units
             // per frame while a 2124-unit pad gave a 42-unit deadband. Every real
             // sample was therefore "noise" and the accumulator never reached a
-            // step — which is exactly why the log has captures but zero
+            // step , which is exactly why the log has captures but zero
             // `edge-left steps=` lines. `y_step/10` (8 units ≈ 0.26 mm) keeps
             // rejecting 1-3 unit jitter while letting a 7 cm/s swipe through; the
             // 250-unit pre-roll now does the "is this intentional?" work that the
@@ -2794,8 +2794,8 @@ fn handle_edge_slide(
             if dy.abs() < deadband {
                 // Idle/noise frame: bleed the accumulator instead of adding to it,
                 // so a finger resting on the border does not leave a charged
-                // accumulator behind for the next touch. Decaying *only* here —
-                // rather than on every frame — is what lets a slow swipe
+                // accumulator behind for the next touch. Decaying *only* here ,
+                // rather than on every frame , is what lets a slow swipe
                 // (≈10 units/frame, 8 cm/s) still reach a step; decaying
                 // unconditionally gives an equilibrium of 8×dy = 80 < y_step and
                 // the gesture would capture and then never step.
@@ -2886,7 +2886,7 @@ fn simulate_volume_up() {
         SendInput, INPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VIRTUAL_KEY,
     };
     let inputs: [INPUT; 2] = unsafe {
-        // SAFETY: Same pattern as simulate_win_shift_s — make_key_input initializes
+        // SAFETY: Same pattern as simulate_win_shift_s , make_key_input initializes
         // each INPUT struct fully with a VK code and flags.
         [
             make_key_input(VIRTUAL_KEY(0xAF), KEYBD_EVENT_FLAGS(0)), // VK_VOLUME_UP down
@@ -2905,7 +2905,7 @@ fn simulate_volume_down() {
         SendInput, INPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VIRTUAL_KEY,
     };
     let inputs: [INPUT; 2] = unsafe {
-        // SAFETY: Same pattern — make_key_input initializes each INPUT struct fully
+        // SAFETY: Same pattern , make_key_input initializes each INPUT struct fully
         // with a VK code and flags.
         [
             make_key_input(VIRTUAL_KEY(0xAE), KEYBD_EVENT_FLAGS(0)), // VK_VOLUME_DOWN down

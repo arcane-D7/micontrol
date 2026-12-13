@@ -1,5 +1,5 @@
 /**
- * StatRow — a linha label/valor que hoje está copiada 87× em 23 tabs.
+ * StatRow , a linha label/valor que hoje está copiada 87× em 23 tabs.
  *
  * Anatomia (spec §1.3): label 12–13 px `--ink-muted` à esquerda, valor 15 px
  * tabular alinhado à direita, unidade em `--ink-dim` a 0,85em. `hint` é a
@@ -22,7 +22,7 @@ export interface StatRowProps {
   icon?: ReactNode;
   /** Valor em `--font-mono` (tensões, watts). */
   mono?: boolean;
-  /** Valor em `--ink-dim` — para "não exposto pelo hardware". */
+  /** Valor em `--ink-dim` , para "não exposto pelo hardware". */
   dim?: boolean;
   /** Estado "sem leitura": valor em `--ink-dim`, peso normal. */
   empty?: boolean;
@@ -63,7 +63,7 @@ export function StatRow({
   );
 }
 
-/** StatGroup — agrupa linhas com uma hairline entre elas. */
+/** StatGroup , agrupa linhas com uma hairline entre elas. */
 export interface StatGroupProps {
   children: ReactNode;
   className?: string;

@@ -18,7 +18,7 @@
 //!   factory); the only producer is `MediaPlayer::GetAsCastingSource()`.
 //!   Pushing an EMPTY source through `RequestStartCastingAsync` on real
 //!   devices (Redmi Buds, Samsung TV, Sony TV) returns
-//!   `InvalidCastingSource` — Windows refuses desktop mirroring without a
+//!   `InvalidCastingSource` , Windows refuses desktop mirroring without a
 //!   media source. This is the proven boundary: the app cannot start a
 //!   screen-mirroring session via API, and the Windows panel (Win+K) stays
 //!   the supported path for that.

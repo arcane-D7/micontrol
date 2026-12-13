@@ -427,7 +427,7 @@ mod tests {
 
     #[test]
     fn status_never_panics_without_tooling() {
-        // In CI/locally sherpa-onnx may be absent — status must still be a
+        // In CI/locally sherpa-onnx may be absent , status must still be a
         // well-formed object, with `missing` populated.
         let s = status();
         assert!(!s.binary_installed || s.binary_path.is_some());

@@ -9,7 +9,7 @@ interface Props {
 }
 
 /**
- * InfoModal — a API de ajuda que já existe, agora sobre o primitivo `Dialog`.
+ * InfoModal , a API de ajuda que já existe, agora sobre o primitivo `Dialog`.
  * O focus trap, o Escape e o restore de foco vivem no Dialog (uma vez, não
  * quatro). Visual: véu sem blur, painel hairline, zero sombra.
  */

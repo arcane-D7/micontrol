@@ -5,7 +5,7 @@ import { getUserFriendlyMessage, parseErrorResponse, type TranslateFn } from '..
 import InfoModal, { InfoRow, InfoSection } from './InfoModal';
 
 // `t` from useI18n types keys as a literal union; error.ts' TranslateFn takes
-// any string — wrap it (matches the pattern used across the codebase).
+// any string , wrap it (matches the pattern used across the codebase).
 const translate: TranslateFn = (key) => t(key as never);
 
 interface Props {
@@ -119,7 +119,7 @@ export default function ChargingThreshold({ threshold, onThresholdChange }: Prop
         </label>
       </div>
 
-      {/* Threshold level buttons — only shown when enabled */}
+      {/* Threshold level buttons , only shown when enabled */}
       <div
         style={{
           marginBottom: 8,

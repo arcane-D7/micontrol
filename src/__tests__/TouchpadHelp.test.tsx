@@ -10,7 +10,7 @@ import type { TouchpadInfo } from '../types/hardware';
 /**
  * O InfoHint é o par acessível do Tooltip: abre por clique **e** por foco de
  * teclado (nunca só hover), descreve o gatilho por `aria-describedby` e fecha
- * com Escape. Estes testes são o contrato — se um falhar, o "i" voltou a ser
+ * com Escape. Estes testes são o contrato , se um falhar, o "i" voltou a ser
  * uma decoração que só o rato alcança.
  *
  * Os textos vêm do locale por omissão (`en`): os testes não fixam traduções,

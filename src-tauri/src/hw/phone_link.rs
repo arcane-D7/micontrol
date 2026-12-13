@@ -1,4 +1,4 @@
-//! Phone Link integration — detect, launch, and monitor Windows Phone Link.
+//! Phone Link integration , detect, launch, and monitor Windows Phone Link.
 //!
 //! Phone Link (formerly "Your Phone") is built into Windows 10/11 and pairs
 //! with the "Link to Windows" Android app. The Xiaomi 14T is officially
@@ -88,13 +88,13 @@ pub fn get_phone_link_status() -> PhoneLinkStatus {
 
 /// Launch Phone Link app.
 ///
-/// S53 fix (kept): Phone Link is a single-instance app — a fresh `ms-phone:`
+/// S53 fix (kept): Phone Link is a single-instance app , a fresh `ms-phone:`
 /// URI activation re-initializes the running `PhoneExperienceHost`, which
 /// tears down and re-handles its relay to the phone's Link to Windows service
 /// and breaks sync until the app is fully restarted.
 ///
 /// That guard used to turn the command into a silent no-op, because
-/// `PhoneExperienceHost` runs in the background almost permanently — so the
+/// `PhoneExperienceHost` runs in the background almost permanently , so the
 /// UI button (and the five feature tiles) did nothing at all. The guard is
 /// now paired with a real *shell activation* of the running package
 /// (`IApplicationActivationManager::ActivateApplication`), which foregrounds
@@ -126,13 +126,13 @@ pub fn launch_phone_link() -> HardwareResult<()> {
 /// Launch Phone Link with a specific feature deep link.
 ///
 /// Known deep links (may vary by Windows version):
-/// - `Phone` — calls
-/// - `Messages` — SMS
-/// - `Photos` — photos
-/// - `ScreenMirror` — screen mirroring
-/// - `Apps` — app streaming
+/// - `Phone` , calls
+/// - `Messages` , SMS
+/// - `Photos` , photos
+/// - `ScreenMirror` , screen mirroring
+/// - `Apps` , app streaming
 ///
-/// S53 fix: same single-instance guard as `launch_phone_link` — a feature
+/// S53 fix: same single-instance guard as `launch_phone_link` , a feature
 /// deep link while the app runs re-initializes the host and resets the sync
 /// channel (user-reported: "o app do windows para de sincronizar").
 ///
@@ -201,7 +201,7 @@ pub fn open_phone_link_settings() -> HardwareResult<()> {
 /// (verified in the package manifest + registry: `HKCU\Software\Classes\ms-phone`
 /// is `URL:ms-phone`; there is NO `ms-phone-link:` handler). Launching the
 /// unregistered scheme made Windows show "app não existe" even though Phone
-/// Link was running — exactly the bug the user hit. We therefore accept both
+/// Link was running , exactly the bug the user hit. We therefore accept both
 /// schemes from callers but REWRITE `ms-phone-link:` → `ms-phone:` so the
 /// deep link always opens in Phone Link. Deep link paths are allow-listed
 /// (pairing, Phone, Messages, Photos, ScreenMirror, Apps).
@@ -284,7 +284,7 @@ const PHONE_LINK_PROCESSES: &[&str] = &["PhoneExperienceHost", "YourPhoneAppProx
 /// Uses the shell's `IApplicationActivationManager` (the API the Start menu
 /// and taskbar use). This is the documented "activate, don't relaunch" path:
 /// it does not re-enter the `ms-phone:` protocol handler, so sync keeps
-/// working. Returns an error — instead of pretending success — when COM or
+/// working. Returns an error , instead of pretending success , when COM or
 /// the activation fails.
 #[cfg(windows)]
 fn activate_phone_link() -> HardwareResult<()> {
@@ -371,7 +371,7 @@ fn process_pids(wanted: &[&str]) -> Vec<u32> {
         let Ok(raw) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
             return Vec::new();
         };
-        // S67: RAII — the snapshot closes on scope exit even on early return.
+        // S67: RAII , the snapshot closes on scope exit even on early return.
         let snapshot = OwnedHandle::new(raw);
         let mut entry = PROCESSENTRY32W {
             dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
@@ -614,7 +614,7 @@ fn parse_device_metadatas(json: &str) -> (bool, Option<String>) {
                     paired = true;
                     name = Some(inner.display_name.clone());
                 }
-                // The LTW entry is authoritative for the phone — stop here.
+                // The LTW entry is authoritative for the phone , stop here.
                 return (paired, name);
             }
             if entry.is_linked && inner.client_type != "WEA" {
@@ -700,7 +700,7 @@ fn read_paired_device_name() -> Option<String> {
 #[cfg(windows)]
 fn check_running() -> bool {
     // The modern Phone Link UI runs as PhoneExperienceHost; older builds
-    // use YourPhoneAppProxy. A ToolHelp snapshot is ~1 ms — the previous
+    // use YourPhoneAppProxy. A ToolHelp snapshot is ~1 ms , the previous
     // PowerShell probe cost ~1 s and blocked the command thread.
     process_running_any(PHONE_LINK_PROCESSES)
 }
@@ -866,7 +866,7 @@ mod tests {
     }
 
     /// The unregistered `ms-phone-link:` scheme MUST be rewritten to
-    /// `ms-phone:` (the only protocol the package registers) — this is the
+    /// `ms-phone:` (the only protocol the package registers) , this is the
     /// fix for the "app não existe" error.
     #[test]
     fn pairing_uri_normalizes_ms_phone_link_to_ms_phone() {

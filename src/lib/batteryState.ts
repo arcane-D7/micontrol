@@ -4,12 +4,12 @@
  * Three states, not two. The old two-state form (`is_charging ? charging :
  * discharging`) printed "Discharging" while the PC was on the charger, because
  * a plugged battery whose charge rate reads 0 is neither charging nor
- * discharging — it is simply connected to AC (charge threshold reached,
+ * discharging , it is simply connected to AC (charge threshold reached,
  * battery care limit, or a driver that reports `ChargeRate = 0` at 100 %).
  *
- *  - `charging`     — current is flowing into the battery (`Charging` bit)
- *  - `acConnected`  — adapter connected, battery not being charged
- *  - `discharging`  — running on battery
+ *  - `charging`     , current is flowing into the battery (`Charging` bit)
+ *  - `acConnected`  , adapter connected, battery not being charged
+ *  - `discharging`  , running on battery
  *
  * Both the tray popup and the battery card derive the state here so they can
  * never disagree again. Kept dependency-free so it is trivially testable.
@@ -28,11 +28,11 @@ export function batteryStateBadge(state: BatteryState): string {
 }
 
 /* ─────────────────────────────────────────────────────────────────────────────
-   ChargePhase — o modelo que faltava.
+   ChargePhase , o modelo que faltava.
 
    `BatteryState` responde "está ligado à corrente?"; não responde à pergunta
    que o utilizador faz de facto: *porque é que não chega aos 100%?*. Uma bateria
-   a 96% com limite de 80% está `acConnected` para o estado antigo — indistinta
+   a 96% com limite de 80% está `acConnected` para o estado antigo , indistinta
    de uma bateria a 100% parada. A fase separa as duas.
 
    Derivação pura (spec §5.6.1), sem I/O, testável em Vitest.
@@ -59,7 +59,7 @@ export interface ChargePhaseInput {
    * `undefined`/`null` = desconhecido (chamadores sem estado do firmware).
    */
   limitApplied?: boolean | null;
-  /** Minutos de autonomia restantes — só usado a descarregar. */
+  /** Minutos de autonomia restantes , só usado a descarregar. */
   minutesRemaining?: number | null;
 }
 
@@ -78,12 +78,12 @@ export function chargePhase({
 
   // Desvio consciente ao pseudo-código da spec (`level >= limit-1`): com
   // `level` inteiro, `level < limit` implica `level <= limit-1`, logo o ramo
-  // `resuming` seria inalcançável. Usa-se `level >= limit` — pausa = está no
-  // limite ou acima; retoma = está abaixo — e ambos os estados ficam vivos.
+  // `resuming` seria inalcançável. Usa-se `level >= limit` , pausa = está no
+  // limite ou acima; retoma = está abaixo , e ambos os estados ficam vivos.
   if (capped < 100 && level >= capped) {
     // Só é "pausa ao limite" quando o firmware confirmou o limite. Com
     // `applied:false` isto é uma bateria acima de um limite que não existe no
-    // hardware — dizer "em pausa" foi o bug de 94% vs 80%.
+    // hardware , dizer "em pausa" foi o bug de 94% vs 80%.
     if (limitApplied === false) return { kind: 'limitNotApplied', level, limit: capped };
     return { kind: 'holding', level, limit: capped };
   }

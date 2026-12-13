@@ -3,7 +3,7 @@ import { render, screen, waitFor, act } from '@testing-library/react';
 import BatteryTab from '../pages/tabs/battery';
 import type { Hardware } from '../pages/tabs/shared';
 
-// Mock Tauri APIs — `get_battery_care` responde true para o switch nascer ligado.
+// Mock Tauri APIs , `get_battery_care` responde true para o switch nascer ligado.
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn((cmd: string) =>
     cmd === 'get_battery_care' ? Promise.resolve(true) : Promise.resolve({}),

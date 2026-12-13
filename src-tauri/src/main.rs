@@ -9,7 +9,7 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
 
     // If launched as the privileged helper by the scheduled task, execute all
-    // requested hardware commands and exit — no Tauri window is opened.
+    // requested hardware commands and exit , no Tauri window is opened.
     if args.iter().any(|a| a == "--elevated") {
         micontrol_lib::elevated::run();
         return;

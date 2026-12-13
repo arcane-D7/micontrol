@@ -270,7 +270,7 @@ unsafe trait IPolicyConfig: IUnknown {
         property: *const std::ffi::c_void,
         value: *const std::ffi::c_void,
     ) -> HRESULT;
-    // Slot 15: SetDefaultEndpoint — the method we need
+    // Slot 15: SetDefaultEndpoint , the method we need
     fn SetDefaultEndpoint(&self, device_id: PCWSTR, role: u32) -> HRESULT;
     fn SetEndpointVisibility(&self, device_id: PCWSTR, visible: i32) -> HRESULT;
 }

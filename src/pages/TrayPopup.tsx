@@ -135,7 +135,7 @@ export default function TrayPopup({ hardware }: Props) {
     }
   }, [audioState?.volume, isAdjustingVolume]);
 
-  // Audio is polled by useHardware hook globally — no duplicate poll needed here
+  // Audio is polled by useHardware hook globally , no duplicate poll needed here
 
   const openMainWindow = async () => {
     await invoke('open_main_window');
@@ -177,7 +177,7 @@ export default function TrayPopup({ hardware }: Props) {
               </button>
             ))}
           </div>
-          {/* AI modes — disabled when no API key is configured */}
+          {/* AI modes , disabled when no API key is configured */}
           <div className="tray-mode-row" style={{ marginTop: 4, opacity: hasAiApi ? 1 : 0.4 }}>
             {AI_MODES.map((m) => (
               <button
@@ -365,7 +365,7 @@ export default function TrayPopup({ hardware }: Props) {
                   </label>
                 </div>
 
-                {/* Brightness presets — only when auto-brightness is on */}
+                {/* Brightness presets , only when auto-brightness is on */}
                 {display?.ai_brightness && display.ai_brightness_config && (
                   <div>
                     <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 6 }}>
@@ -477,7 +477,7 @@ export default function TrayPopup({ hardware }: Props) {
           </div>
         </div>
 
-        {/* Appearance — opacity slider */}
+        {/* Appearance , opacity slider */}
         <div className="tray-section">
           <div className="tray-section-label">
             <Icon name="palette" size={16} /> {t('tray.appearance')}

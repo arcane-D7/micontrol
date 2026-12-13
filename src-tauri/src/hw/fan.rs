@@ -15,7 +15,7 @@ use std::time::{Duration as StdDuration, Instant as StdInstant};
 #[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum TempSource {
-    /// Intel ESIF/DPTF (`EsifDeviceInformation`) — real CPU/GPU die sensors.
+    /// Intel ESIF/DPTF (`EsifDeviceInformation`) , real CPU/GPU die sensors.
     Esif,
     /// A non-ambient ACPI thermal zone. Never `TZ00` (ambient on this platform).
     Acpi,
@@ -29,7 +29,7 @@ pub enum TempSource {
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct FanInfo {
     pub mode: FanMode,
-    /// Measured fan RPM — `None` when the platform exposes **no** RPM sensor.
+    /// Measured fan RPM , `None` when the platform exposes **no** RPM sensor.
     ///
     /// This is the normal state here: `Win32_Fan.DesiredSpeed` comes back empty
     /// and every EC RAM read is denied (`Access denied` / IOCTL failure, even
@@ -37,7 +37,7 @@ pub struct FanInfo {
     /// stopped", a claim we cannot make.
     pub speed_rpm: Option<u32>,
     /// Measured fan speed as a percentage of full scale, derived from
-    /// [`FanInfo::speed_rpm`]. `None` whenever `speed_rpm` is `None` — the
+    /// [`FanInfo::speed_rpm`]. `None` whenever `speed_rpm` is `None` , the
     /// registry value is a *request*, not a measurement, and must never be
     /// drawn as a gauge.
     pub speed_percent: Option<u8>,
@@ -65,7 +65,7 @@ pub struct FanInfo {
     #[serde(default)]
     pub temp_source: TempSource,
     /// The EC's **active** performance mode, read back from the firmware
-    /// (`WMAA 0x0800 / 0`) — the truth, not the stored preference.
+    /// (`WMAA 0x0800 / 0`) , the truth, not the stored preference.
     ///
     /// `None` when the EC read failed (elevated bridge unavailable). Never
     /// substitute the registry value here: on this machine the registry said
@@ -90,7 +90,7 @@ pub struct FanInfo {
     pub lid_open: Option<bool>,
 }
 
-/// What `set_fan_mode` actually did — as opposed to what the mode is called.
+/// What `set_fan_mode` actually did , as opposed to what the mode is called.
 ///
 /// The old API returned `Ok(())` unconditionally, so the UI showed "Fan mode
 /// set" even when every hardware path had failed. This carries the real
@@ -98,12 +98,12 @@ pub struct FanInfo {
 #[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
 pub struct FanModeResult {
     /// The mode was persisted and at least one hardware path accepted it.
-    /// `true` does **not** mean the fan speed changed — see `rpm_control`.
+    /// `true` does **not** mean the fan speed changed , see `rpm_control`.
     pub applied: bool,
     /// What actually ran, e.g. `registry+ec_profile`, `registry+ec_profile+igcl`,
     /// or `registry` when no hardware path accepted the mode.
     pub method: String,
-    /// `true` only when an IGCL fan handle was programmed with a fixed speed —
+    /// `true` only when an IGCL fan handle was programmed with a fixed speed ,
     /// i.e. RPM were really pinned. Always `false` on this platform (IGCL
     /// enumerates no fans), which is why "Fixed Speed" cannot fix RPM here.
     pub rpm_control: bool,
@@ -244,11 +244,11 @@ fn get_esif_readings() -> HardwareResult<EsifReadings> {
         // S37-005: Failure cache. The unprivileged MiControl process is DENIED
         // access to the EsifDeviceInformation WMI class (HRESULT 0x80041003),
         // so this query is *expected* to fail on every poll. Before the cache,
-        // each 2 s fan poll issued a doomed WMI round-trip AND logged a WARN —
+        // each 2 s fan poll issued a doomed WMI round-trip AND logged a WARN ,
         // flooding the log and wasting a WMI connection. We remember a failure
         // and short-circuit afterwards.
         //
-        // P11: ACCESS_DENIED is not a bug — it simply means the elevated path
+        // P11: ACCESS_DENIED is not a bug , it simply means the elevated path
         // is not usable yet (or the process is unprivileged by design). It is
         // logged ONCE at INFO and the retry window grows 60 → 120 → … → 900 s
         // instead of hammering WMI every minute forever. Any other error still
@@ -292,7 +292,7 @@ fn get_esif_readings() -> HardwareResult<EsifReadings> {
                     if wmi_cache::is_access_denied(&e) {
                         access_denied.set(true);
                     }
-                    // Only debug-log here — the single log is emitted on the
+                    // Only debug-log here , the single log is emitted on the
                     // outer error path (below).
                     last_fail.store(now_epoch, AtomicOrdering::Relaxed);
                     Err(anyhow::Error::from(e))
@@ -302,7 +302,7 @@ fn get_esif_readings() -> HardwareResult<EsifReadings> {
 
         let results: Vec<HashMap<String, wmi::Variant>> = match query_result {
             Ok(r) => {
-                // Success — reset the retry window to its starting value.
+                // Success , reset the retry window to its starting value.
                 backoff.store(BACKOFF_START_SECS, AtomicOrdering::Relaxed);
                 r
             }
@@ -364,7 +364,7 @@ fn get_esif_readings() -> HardwareResult<EsifReadings> {
         let cpu_temp = if cpu_temp.is_finite() {
             Some(cpu_temp.clamp(0.0, 120.0))
         } else {
-            None // No ESIF data — do NOT fabricate a value
+            None // No ESIF data , do NOT fabricate a value
         };
 
         // GPU temp: prefer participant _10 (GPU/secondary SoC domain on Panther Lake)
@@ -429,14 +429,14 @@ fn get_esif_readings() -> HardwareResult<EsifReadings> {
 /// # Failure backoff (circuit breaker)
 ///
 /// An elevated round-trip is comparatively expensive (service pipe or a
-/// scheduled-task launch). When it fails repeatedly — e.g. the bridge service
-/// is not installed or its pipe denies access — retrying on every 2s/15s poll
+/// scheduled-task launch). When it fails repeatedly , e.g. the bridge service
+/// is not installed or its pipe denies access , retrying on every 2s/15s poll
 /// wasted resources and, in the worst case, spawned a crashing helper every
 /// cycle. We therefore back off after consecutive failures:
 /// [`MAX_CONSECUTIVE_FAILURES`] failures in a row open the circuit and skip
 /// elevated attempts for [`BACKOFF_SECS`] (60s).
 // ── Elevated thermal circuit-breaker state ──────────────────────────────────
-// Module-level so it can be reset on power-resume (sleep/wake) — see
+// Module-level so it can be reset on power-resume (sleep/wake) , see
 // `reset_elevated_thermal_circuit`. Without the reset, a sleep cycle that
 // kills the bridge service leaves the circuit open for 60 s, repeating on
 // every poll and permanently suppressing temperatures (S37-006).
@@ -448,11 +448,11 @@ const BACKOFF_SECS: u64 = 60;
 /// Decision returned by [`ThermalCircuit::begin`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum CircuitDecision {
-    /// Circuit closed and no attempt in flight — do the elevated round-trip.
+    /// Circuit closed and no attempt in flight , do the elevated round-trip.
     Proceed,
     /// Circuit open; skip without any elevated attempt until `resumes_in`.
     SkipOpen { resumes_in: StdDuration },
-    /// Another caller already has an elevated read in flight — coalesce.
+    /// Another caller already has an elevated read in flight , coalesce.
     SkipInFlight,
 }
 
@@ -501,7 +501,7 @@ impl ThermalCircuit {
                     resumes_in: until.saturating_duration_since(now),
                 };
             }
-            // Cooldown elapsed — close the circuit and start a fresh window.
+            // Cooldown elapsed , close the circuit and start a fresh window.
             self.open_until = None;
             self.failures = 0;
         }
@@ -566,7 +566,7 @@ fn thermal_circuit() -> &'static StdMutex<ThermalCircuit> {
 
 /// RAII token for an in-flight elevated read. Dropping it without calling
 /// [`ThermalAttempt::success`]/[`ThermalAttempt::failure`] releases the
-/// in-flight marker — a stuck marker would coalesce every later read into a
+/// in-flight marker , a stuck marker would coalesce every later read into a
 /// permanent skip.
 struct ThermalAttempt {
     finished: bool,
@@ -608,7 +608,7 @@ enum ThermalGate {
     Proceed(ThermalAttempt),
     /// Circuit open; skip until the cooldown elapses.
     SkipOpen(StdDuration),
-    /// Another caller is already reading — coalesce.
+    /// Another caller is already reading , coalesce.
     SkipInFlight,
 }
 
@@ -629,7 +629,7 @@ fn begin_thermal_attempt() -> ThermalGate {
 /// attempts `ensure_bridge_service()` once to recover (S37-006).
 static HEAL_BRIDGE_NEEDED: AtomicBool = AtomicBool::new(false);
 /// TTL cache of the last successful elevated thermal read (15 s). Only one
-/// elevated round-trip per cache window is made — the 2s fan poll reuses it.
+/// elevated round-trip per cache window is made , the 2s fan poll reuses it.
 static THERMAL_CACHE: OnceLock<StdMutex<Option<(StdInstant, EsifReadings)>>> = OnceLock::new();
 const THERMAL_CACHE_SECS: u64 = 15;
 
@@ -650,7 +650,7 @@ impl EsifReadings {
 ///
 /// After sleep/resume, the MiControlBridge service may be momentarily gone;
 /// previously-open circuits now retry immediately instead of waiting out the
-/// 60 s backoff — so temperatures recover right after wake.
+/// 60 s backoff , so temperatures recover right after wake.
 pub fn reset_elevated_thermal_circuit() {
     HEAL_BRIDGE_NEEDED.store(false, AtomicOrdering::Relaxed);
     let was_active = {
@@ -685,11 +685,11 @@ pub async fn get_elevated_thermal_readings() -> EsifReadings {
                 return readings.clone();
             }
         }
-        *guard = None; // Expired — re-fetch.
+        *guard = None; // Expired , re-fetch.
     }
 
     // P15: the ONLY entry gate. Checked BEFORE the elevated round-trip, so an
-    // open circuit really means "no elevated attempt for BACKOFF_SECS" —
+    // open circuit really means "no elevated attempt for BACKOFF_SECS" ,
     // and an in-flight attempt makes parallel polls coalesce instead of
     // stampeding the bridge.
     let attempt = match begin_thermal_attempt() {
@@ -733,7 +733,7 @@ pub async fn get_elevated_thermal_readings() -> EsifReadings {
     {
         Ok(v) => v,
         Err(e) => {
-            // Failure path — count towards the circuit breaker. `failure()`
+            // Failure path , count towards the circuit breaker. `failure()`
             // returns true exactly once per open window (the counter is reset
             // when the circuit opens), so this WARN cannot repeat for every
             // in-flight attempt (P15: 6 WARN in 18 s, N=3→8 in production).
@@ -746,7 +746,7 @@ pub async fn get_elevated_thermal_readings() -> EsifReadings {
                 );
                 // S37-006: The service may have died (overnight idle / sleep).
                 // Opening the circuit is fine, but don't leave temps suppressed
-                // forever — if the bridge is gone, schedule a reinstall attempt
+                // forever , if the bridge is gone, schedule a reinstall attempt
                 // when the backoff expires.
                 if !crate::elev_bridge::is_bridge_service_available() {
                     HEAL_BRIDGE_NEEDED.store(true, AtomicOrdering::Relaxed);
@@ -765,7 +765,7 @@ pub async fn get_elevated_thermal_readings() -> EsifReadings {
         }
     };
 
-    // Success — close the circuit and reset the failure counter.
+    // Success , close the circuit and reset the failure counter.
     attempt.success();
     let mut cpu_temp: Option<f32> = None;
     let mut cpu_source = TempSource::Unavailable;
@@ -806,7 +806,7 @@ pub async fn get_elevated_thermal_readings() -> EsifReadings {
             .map(|dw| ((dw as f32) / 10.0).clamp(0.0, 150.0));
     }
 
-    // ACPI thermal zone fallback (CPU-side) — **ambient zone excluded**.
+    // ACPI thermal zone fallback (CPU-side) , **ambient zone excluded**.
     // On this platform the only ACPI zone is TZ00, which is the chassis sensor
     // (27.85 °C in the same sample where ESIF read 57 °C on the CPU hotspot).
     // Using it as the CPU temperature would report the room as the processor,
@@ -896,7 +896,7 @@ pub fn invalidate_ec_mode_cache() {
 /// `MICommonInterface` denies user-mode CIM access on this platform, so the
 /// read has to run in the elevated dispatcher; the whitelisted `wmi_ec_read`
 /// command with `fun2=0x0800, fun3=0` is exactly that read. `None` means the
-/// read did not answer — never a fabricated mode.
+/// read did not answer , never a fabricated mode.
 pub async fn get_ec_active_mode() -> Option<EcModeReading> {
     let cache = EC_MODE_CACHE.get_or_init(|| StdMutex::new(None));
     if let Ok(guard) = cache.lock() {
@@ -954,7 +954,7 @@ struct EcRamReading {
 /// CPU temp is at offset 0x03, fan RPM at 0x04-0x05, GPU temp is not available
 /// here. The block is **known to read back as all zeros on this platform**
 /// while still reporting success (the IOCTL is denied even to SYSTEM), so a
-/// zero temperature or zero RPM is treated as "no reading" — never as data.
+/// zero temperature or zero RPM is treated as "no reading" , never as data.
 fn read_ecram_reading() -> Option<EcRamReading> {
     let eram = crate::hw::ecram::read_ecram_via_pipe(crate::hw::ecram::get_eram_base(), 0x10)?;
     if eram.len() < 0x08 {
@@ -972,7 +972,7 @@ fn read_ecram_reading() -> Option<EcRamReading> {
     })
 }
 
-/// Assemble `FanInfo` from already-gathered parts. Pure — unit-testable.
+/// Assemble `FanInfo` from already-gathered parts. Pure , unit-testable.
 fn build_fan_info(
     mode: FanMode,
     requested_speed_percent: u8,
@@ -1026,21 +1026,21 @@ struct ThermalTotals {
 /// `ec` is the EC's active mode `(raw, decoded)`. It can only be read from an
 /// elevated process on this platform (`MICommonInterface` denies user-mode
 /// CIM access with `Access denied`), which is why it is passed in instead of
-/// being fetched here — see [`get_ec_active_mode`].
+/// being fetched here , see [`get_ec_active_mode`].
 pub fn get_fan_info_seeded(
     elevated: EsifReadings,
     ec: Option<EcModeReading>,
 ) -> HardwareResult<FanInfo> {
     // ── RPM: only a real sensor reading is reported ──────────────────────────
     // Win32_Fan.DesiredSpeed is empty on this platform and every EC RAM path is
-    // denied, so this is normally `None` — not `0`.
+    // denied, so this is normally `None` , not `0`.
     let wmi_rpm = get_fan_rpm_wmi().unwrap_or(None);
 
     let esif = get_esif_readings().unwrap_or_else(|_| EsifReadings::unavailable());
 
-    // If the direct (unprivileged) WMI read returned nothing — which is
+    // If the direct (unprivileged) WMI read returned nothing , which is
     // expected on this platform because the thermal classes deny non-elevated
-    // callers — use the readings fetched via the elevated bridge (SYSTEM).
+    // callers , use the readings fetched via the elevated bridge (SYSTEM).
     let esif = if esif.cpu_temp.is_none() && esif.gpu_temp.is_none() {
         elevated
     } else {
@@ -1056,9 +1056,9 @@ pub fn get_fan_info_seeded(
     };
 
     // ── Temperature fallback chain ──────────────────────────────────────────
-    // 1. Intel ESIF/DPTF (Wmi EsifDeviceInformation) — real die sensors
+    // 1. Intel ESIF/DPTF (Wmi EsifDeviceInformation) , real die sensors
     // 2. EC RAM via ecram_service pipe (CPU temp at 0x03)
-    // 3. A non-ambient ACPI zone — never TZ00 (ambient here: 27.85 °C vs 57 °C)
+    // 3. A non-ambient ACPI zone , never TZ00 (ambient here: 27.85 °C vs 57 °C)
     // 4. Nothing → `None` + TempSource::Unavailable
     let (cpu_temp, cpu_source) = if let Some(t) = esif.cpu_temp {
         // `esif.cpu_source` distinguishes a real ESIF die sensor from a
@@ -1088,7 +1088,7 @@ pub fn get_fan_info_seeded(
         }
     };
 
-    // GPU temp: ESIF only. The ACPI zone is the ambient sensor here — using it
+    // GPU temp: ESIF only. The ACPI zone is the ambient sensor here , using it
     // as the GPU temperature would repeat the P2-8 mistake on the other metric.
     let gpu_temp = esif.gpu_temp;
 
@@ -1115,14 +1115,14 @@ pub fn get_fan_info_seeded(
         }
     };
 
-    // WORKING FORM — DO NOT MODIFY: EC performance mode is read via WMI
+    // WORKING FORM , DO NOT MODIFY: EC performance mode is read via WMI
     // MiInterface (ACPI WMAA method), NOT via IoTDriver or ECRAM.
     // wmi_ec::get_performance_mode() calls wmi_read(FUN2_EC_FUNC, 0) which
     // goes through the MICommonInterface WMI class in root\WMI.
     //
     // PITFALL (verified 2026-11-10): that class DENIES user-mode access
     // (`Access denied`), so this in-process read only succeeds when the whole
-    // app runs elevated — the normal path is the elevated bridge, which is why
+    // app runs elevated , the normal path is the elevated bridge, which is why
     // the decoded mode is passed in by the command layer instead.
     let ec = match ec {
         Some(v) => Some(v),
@@ -1159,21 +1159,21 @@ pub fn get_fan_info_seeded(
 /// bare `Ok(())`, the caller gets [`FanModeResult`], which says whether a
 /// hardware path accepted the mode and whether RPM were really pinned.
 ///
-/// `Fixed Speed` cannot pin RPM here — there is no controllable fan handle and
-/// no RPM readback — so it degrades to "the EC profile closest to the requested
+/// `Fixed Speed` cannot pin RPM here , there is no controllable fan handle and
+/// no RPM readback , so it degrades to "the EC profile closest to the requested
 /// band" and says so in `warning`. `Off` cannot stop the fan: it maps to the
 /// SuperQuiet profile and says so too.
 pub fn set_fan_mode(mode: FanMode, speed_percent: u8) -> HardwareResult<FanModeResult> {
     persist_fan_registry(&mode, speed_percent)?;
 
-    // WORKING FORM — DO NOT MODIFY: EC performance mode is set via WMI
+    // WORKING FORM , DO NOT MODIFY: EC performance mode is set via WMI
     // MiInterface (ACPI WMAA method), NOT via IoTDriver or ECRAM.
     // wmi_ec::set_performance_mode() calls wmi_write(FUN2_EC_FUNC, mode, 0)
     // which goes through the MICommonInterface WMI class in root\WMI.
     //
     // PITFALL (verified live 2026-11-10): WMAA FUN3 5..8 write SMMT/SMMD + a
     // DPTF variable and never touch QFAN, the register the read path reports.
-    // "Success" is not evidence — the register is read back before and after,
+    // "Success" is not evidence , the register is read back before and after,
     // and only `qfan_write_verified` may set `ec_verified`.
     let ec_mode = match mode {
         FanMode::Auto | FanMode::Fixed => {
@@ -1264,7 +1264,7 @@ pub fn set_fan_mode(mode: FanMode, speed_percent: u8) -> HardwareResult<FanModeR
         invalidate_ec_mode_cache();
     }
 
-    // `true` only when an IGCL fan handle was actually programmed — i.e. the
+    // `true` only when an IGCL fan handle was actually programmed , i.e. the
     // fixed speed was really applied to a fan. Always false here.
     let rpm_control = match mode {
         FanMode::Auto => set_fan_auto_igcl().unwrap_or_else(|e| {
@@ -1365,7 +1365,7 @@ fn ec_profile_label(mode: crate::hw::wmi_ec::EcPerformanceMode) -> &'static str 
 
 /// Read fan RPM from `Win32_Fan`.
 ///
-/// Returns `None` when the platform exposes no RPM sensor — which is the case
+/// Returns `None` when the platform exposes no RPM sensor , which is the case
 /// here: the class exists but `DesiredSpeed` comes back empty, and no other
 /// property carries a tachometer reading. Callers must not turn `None` into
 /// `0`: "0 RPM" claims the fan has stopped.
@@ -1393,7 +1393,7 @@ fn get_fan_rpm_wmi() -> HardwareResult<Option<u32>> {
             Ok(r) => r,
             Err(e) => {
                 log::debug!(target: "hw::fan", "Win32_Fan query failed: {e}");
-                return Ok(None); // No fan data — don't fail the whole call
+                return Ok(None); // No fan data , don't fail the whole call
             }
         };
         if let Some(row) = results.first() {
@@ -1659,7 +1659,7 @@ fn get_fan_mode_registry() -> HardwareResult<(FanMode, u8)> {
 //
 // Intel IGCL (ControlLib.dll) exposes fan handles via ctlEnumFans.
 // On laptops with only integrated graphics (no dGPU), ctlEnumFans typically
-// returns 0 handles — the laptop fan is controlled by the EC/firmware and
+// returns 0 handles , the laptop fan is controlled by the EC/firmware and
 // responds to performance mode changes, not IGCL.  The code below is real and
 // will work on any machine where IGCL reports ≥1 fan handle.
 //
@@ -1693,7 +1693,7 @@ mod igcl_fan {
 
 /// Run `f` for every IGCL fan handle on the first enumerated device.
 /// Returns `Ok(0)` (no fans found, nothing done) if the device has no IGCL-
-/// accessible fans — expected on integrated-only platforms where the EC
+/// accessible fans , expected on integrated-only platforms where the EC
 /// firmware manages the fan as a function of the active performance mode.
 #[cfg(windows)]
 fn with_igcl_fans<F>(f: F) -> HardwareResult<usize>
@@ -1743,7 +1743,7 @@ where
 /// Hand the fan back to the EC's automatic curve.
 ///
 /// Returns `true` only when at least one IGCL fan handle was programmed. On
-/// this platform IGCL enumerates no fans, so it returns `false` — the EC keeps
+/// this platform IGCL enumerates no fans, so it returns `false` , the EC keeps
 /// managing the fan, which is the same end state, but it is not something we
 /// can claim to have done.
 fn set_fan_auto_igcl() -> HardwareResult<bool> {
@@ -1779,7 +1779,7 @@ fn set_fan_auto_igcl() -> HardwareResult<bool> {
 
 /// Pin the fan to a fixed percentage through IGCL.
 ///
-/// Returns `true` only when a fan handle was actually programmed — i.e. the
+/// Returns `true` only when a fan handle was actually programmed , i.e. the
 /// speed really was pinned. `false` means "nothing to control": the EC profile
 /// written by the caller is the only thing that changed.
 fn set_fan_fixed_igcl(speed_percent: u8) -> HardwareResult<bool> {
@@ -1893,7 +1893,7 @@ mod tests {
     }
 
     /// P15: with an injected short cooldown the circuit must actually block
-    /// attempts for the whole window — the production bug was "opening circuit
+    /// attempts for the whole window , the production bug was "opening circuit
     /// for 60s" followed by a retry 2.2 s later.
     #[test]
     fn circuit_opens_after_threshold_and_blocks_for_the_full_cooldown() {
@@ -1959,7 +1959,7 @@ mod tests {
     }
 
     /// P15: concurrent callers (2 s fan poll + performance monitor + UI
-    /// command) must coalesce — only one elevated round-trip at a time.
+    /// command) must coalesce , only one elevated round-trip at a time.
     #[test]
     fn concurrent_attempts_are_coalesced() {
         let mut circuit = ThermalCircuit::new(3, StdDuration::from_secs(60));
@@ -2053,7 +2053,7 @@ mod tests {
         assert_eq!(info.cpu_temp_celsius, Some(57.0));
     }
 
-    /// With a real tachometer reading the gauge is derived from it — never from
+    /// With a real tachometer reading the gauge is derived from it , never from
     /// the registry.
     #[test]
     fn measured_rpm_derives_the_percentage() {
@@ -2085,7 +2085,7 @@ mod tests {
         );
     }
 
-    /// An unavailable CPU sensor stays unavailable — no ambient value sneaks in.
+    /// An unavailable CPU sensor stays unavailable , no ambient value sneaks in.
     #[test]
     fn unavailable_cpu_temperature_stays_none() {
         let info = build_fan_info(FanMode::Auto, 50, None, thermal(None), None);

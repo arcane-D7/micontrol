@@ -1,10 +1,10 @@
 /**
- * "Agora" — três leituras rápidas que o resumo agregava mal: ecrã, rede e IoT.
+ * "Agora" , três leituras rápidas que o resumo agregava mal: ecrã, rede e IoT.
  *
  * Nada aqui abre um comando novo: o ecrã vem do `get_display_info` (já no
  * `useHardware`), a rede do `wifi_status` e o IoT do `get_iot_device_info`
  * (ambos no `useOverview`). O IoT custa ~3,5 s na ponte, por isso é lido uma
- * vez e aparece como `—` até chegar — nunca trava o resto do cartão.
+ * vez e aparece como `,` até chegar , nunca trava o resto do cartão.
  */
 
 import { t } from '../../hooks/useI18n';

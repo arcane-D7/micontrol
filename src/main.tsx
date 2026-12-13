@@ -4,7 +4,7 @@ import App from './App';
 import './styles/globals.css';
 import './styles/primitives.css';
 
-// P3GLEG tauri-plugin-mcp guest bindings — wires the webview side of the
+// P3GLEG tauri-plugin-mcp guest bindings , wires the webview side of the
 // MCP server (needed by execute_js / query_page / click / read_text /
 // type_text / navigate etc.).
 //
@@ -12,7 +12,7 @@ import './styles/primitives.css';
 // identically in the final version when the user enables Settings →
 // "MCP Integration". The Rust-side socket server only *starts* when that
 // toggle is ON (registry flag), so the listeners below are inert (no-op)
-// while the toggle is off — no security exposure.
+// while the toggle is off , no security exposure.
 //
 // Failed/blocked loads are non-fatal (MCP simply not available).
 void (async () => {

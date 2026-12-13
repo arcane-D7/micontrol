@@ -41,7 +41,7 @@ fn legacy_key_path() -> PathBuf {
 ///
 /// Production shape (recheck 2026-11-14): `[os_turbo] drift re-apply failed:
 /// Cannot lock HMAC key file: … (os error 33)` and the matching
-/// `Cannot read HMAC key file: … (os error 33)` — four WARNs in 53 h. The app,
+/// `Cannot read HMAC key file: … (os error 33)` , four WARNs in 53 h. The app,
 /// the elevated helper and the bridge service all open this one file, and
 /// `ERROR_LOCK_VIOLATION` does NOT map to `WouldBlock` in Rust's `ErrorKind`,
 /// so the existing retry loop treated a 5 ms overlap as a permanent failure.
@@ -109,7 +109,7 @@ pub fn get_or_create_key() -> Result<Vec<u8>, String> {
         .map_err(|e| format!("Cannot read HMAC key file: {e}"))?;
 
     if buf.len() == 32 {
-        // Key already exists and is valid — return it
+        // Key already exists and is valid , return it
         let _ = file.unlock();
         return Ok(buf);
     }
@@ -130,7 +130,7 @@ pub fn get_or_create_key() -> Result<Vec<u8>, String> {
 
     let _ = file.unlock();
 
-    // Restrict ACL on the key file — fail if we can't lock it down
+    // Restrict ACL on the key file , fail if we can't lock it down
     restrict_file_acl(&path).map_err(|e| {
         // If ACL restriction fails, delete the key file and return error
         let _ = std::fs::remove_file(&path);
@@ -144,7 +144,7 @@ pub fn get_or_create_key() -> Result<Vec<u8>, String> {
 ///
 /// Used by the elevated helper: if the key file is missing or unreadable,
 /// all commands are rejected. A *lock* overlap with the app or the bridge is
-/// retried a few times (50 ms apart, ≤ 500 ms) — see [`is_lock_contention`]:
+/// retried a few times (50 ms apart, ≤ 500 ms) , see [`is_lock_contention`]:
 /// failing the whole command because another process held the file for 3 ms
 /// produced `Bridge auth key unavailable: … os error 33` in production.
 pub fn read_key() -> Result<Vec<u8>, String> {
@@ -268,7 +268,7 @@ pub fn now_ms() -> u64 {
 /// The HMAC is computed over the serialized JSON of the payload **without**
 /// the `hmac` field.  The payload is modified in place to include the `hmac`.
 /// If HMAC computation fails, the `hmac` field is left unset and the error is
-/// logged — `verify_payload` will reject the unsigned payload.
+/// logged , `verify_payload` will reject the unsigned payload.
 pub fn sign_payload(payload: &mut serde_json::Value, key: &[u8]) {
     // Serialize without hmac to get the canonical body
     let body = payload.to_string();
@@ -289,7 +289,7 @@ pub fn sign_payload(payload: &mut serde_json::Value, key: &[u8]) {
 pub fn verify_payload(payload: &mut serde_json::Value, key: &[u8]) -> Result<(), String> {
     verify_hmac_and_strip(payload, key)?;
 
-    // Check timestamp freshness — fail-closed if the field is absent.
+    // Check timestamp freshness , fail-closed if the field is absent.
     let ts = payload
         .get("created_at_ms")
         .and_then(|v| v.as_u64())
@@ -309,7 +309,7 @@ pub fn verify_payload(payload: &mut serde_json::Value, key: &[u8]) -> Result<(),
 /// for longer than [`MAX_COMMAND_AGE_MS`] the HMAC is still valid but the
 /// freshness check rejected it as "stale": production logged `Bridge response
 /// HMAC verification failed: Command timestamp … is stale` at 2026-11-14
-/// 00:53:52 — during a 129 s battery stall — and paid a whole scheduled-task
+/// 00:53:52 , during a 129 s battery stall , and paid a whole scheduled-task
 /// elevation for a response the bridge had already delivered correctly.
 /// Freshness is a replay guard for *incoming commands*; a response is already
 /// bound to the single-use `request_id` this process issued.
@@ -352,7 +352,7 @@ fn verify_hmac_and_strip(payload: &mut serde_json::Value, key: &[u8]) -> Result<
 /// Restrict the ACL on a file so only the current user (and SYSTEM) have access.
 ///
 /// Uses `SetNamedSecurityInfoW` Win32 API instead of shelling out to `icacls.exe`.
-/// Returns an error if the restriction fails — callers MUST NOT use the key if this fails.
+/// Returns an error if the restriction fails , callers MUST NOT use the key if this fails.
 #[cfg(windows)]
 pub fn restrict_file_acl(path: &std::path::Path) -> Result<(), String> {
     use windows::core::PCWSTR;
@@ -485,11 +485,11 @@ pub fn key_needs_rotation() -> bool {
                 false
             }
         }
-        Err(_) => false, // No key file yet — will be created by get_or_create_key
+        Err(_) => false, // No key file yet , will be created by get_or_create_key
     }
 }
 
-/// Rotate the HMAC key — generates a new key and stores it.
+/// Rotate the HMAC key , generates a new key and stores it.
 ///
 /// The old key is accepted for a grace period (7 days) by keeping a backup
 /// file `elev_key.bin.old`.
@@ -546,7 +546,7 @@ pub fn read_old_key() -> Result<Vec<u8>, String> {
                 .duration_since(modified)
                 .unwrap_or_default();
             if age.as_secs() > 7 * 24 * 60 * 60 {
-                // Grace period expired — delete the backup
+                // Grace period expired , delete the backup
                 let _ = std::fs::remove_file(&old_path);
                 return Err("Backup key grace period expired".to_string());
             }
@@ -570,9 +570,9 @@ pub fn read_old_key() -> Result<Vec<u8>, String> {
 /// the info parameter to derive a 32-byte sub-key.
 ///
 /// # Purposes
-/// - `"hmac_signing"` — for HMAC payload signing
-/// - `"audit_integrity"` — for consent audit log HMAC
-/// - `"wifi_encryption"` — for AES-256-GCM WiFi password encryption
+/// - `"hmac_signing"` , for HMAC payload signing
+/// - `"audit_integrity"` , for consent audit log HMAC
+/// - `"wifi_encryption"` , for AES-256-GCM WiFi password encryption
 pub fn derive_subkey(purpose: &str) -> Result<[u8; 32], String> {
     let ikm = get_or_create_key()?;
     derive_subkey_from_key(&ikm, purpose)
@@ -789,7 +789,7 @@ mod tests {
         assert!(is_lock_contention(&std::io::Error::from(
             std::io::ErrorKind::WouldBlock
         )));
-        // A missing file or a denied read must fail immediately — retrying
+        // A missing file or a denied read must fail immediately , retrying
         // those only delays the honest error.
         assert!(!is_lock_contention(&std::io::Error::from(
             std::io::ErrorKind::NotFound

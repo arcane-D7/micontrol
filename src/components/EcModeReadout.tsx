@@ -2,7 +2,7 @@ import { t, type StringKey } from '../hooks/useI18n';
 import type { FanInfo } from '../types/hardware';
 
 /**
- * The EC's **active** performance mode — the machine's real mode.
+ * The EC's **active** performance mode , the machine's real mode.
  *
  * Everything else in the performance UI is a stored preference
  * (`HKLM\SOFTWARE\MI\PerformanceMode`, `HKLM\SOFTWARE\MI\FanControl`) or a
@@ -13,7 +13,7 @@ import type { FanInfo } from '../types/hardware';
  * to the selector.
  *
  * Honesty rules baked in:
- * - no reading → `—` plus the reason, never a guessed mode;
+ * - no reading → `,` plus the reason, never a guessed mode;
  * - the firmware's ACPI read only names five modes, so every other value is
  *   shown as "not nameable (raw 0)" instead of being mapped to something
  *   convenient like "Silence".

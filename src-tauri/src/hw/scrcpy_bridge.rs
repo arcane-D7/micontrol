@@ -246,7 +246,7 @@ pub fn stop_camera() -> Result<(), String> {
     }
     .map_err(|e| format!("failed to stop scrcpy (pid {pid}): {e}"))?;
     if !out.status.success() {
-        // TaskKill fails if the process already exited — treat as stopped.
+        // TaskKill fails if the process already exited , treat as stopped.
         return Err(format!(
             "scrcpy termination returned nonzero (pid {pid}): {}",
             out.stderr_str()

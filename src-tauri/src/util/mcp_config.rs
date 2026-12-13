@@ -2,7 +2,7 @@
 //!
 //! Persists the "MCP Integration" toggle in the Windows registry
 //! (`HKCU\SOFTWARE\MiControl\MCPIntegrationEnabled`). When enabled, the
-//! tauri-plugin-mcp socket server (TCP localhost:4000) is started — giving
+//! tauri-plugin-mcp socket server (TCP localhost:4000) is started , giving
 //! MCP clients (AI agents, debug tools) full DOM control of the app
 //! (query_page / click / read_text / type_text / navigate / execute_js).
 //!
@@ -18,8 +18,8 @@ const REG_VALUE: &str = "MCPIntegrationEnabled";
 /// Bind address of the `tauri-plugin-mcp-bridge` WebSocket server.
 ///
 /// The crate default is `0.0.0.0` ("all interfaces, for remote device
-/// support"), which (a) exposes full app control — screenshots, DOM, input
-/// simulation — to every host on the LAN and (b) is the socket that made
+/// support"), which (a) exposes full app control , screenshots, DOM, input
+/// simulation , to every host on the LAN and (b) is the socket that made
 /// Windows raise the "Allow MiControl to communicate on these networks"
 /// firewall dialog on every new build path (audit 2026-11-07 §3/§7.1).
 ///

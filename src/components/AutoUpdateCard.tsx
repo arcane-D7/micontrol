@@ -15,14 +15,14 @@ type UpdateState = 'idle' | 'updating' | 'success' | 'error';
 /**
  * S45-002: Auto-update system.
  *
- * - Master toggle "Auto-update" — **OFF by default**; the user can turn it on
+ * - Master toggle "Auto-update" , **OFF by default**; the user can turn it on
  *   in Settings so future releases install themselves silently via the
  *   privileged bridge (same "Ponte Elevada" path as BridgeUpdateCard).
  * - Beta feed settings are revealed by a keyboard-accessible disclosure inside
  *   this card and may also be configured via CLI/MCP with
  *   `set_auto_update_beta_feed`. The feed URL is passed to the existing
  *   installer pipeline.
- * - "Update now" — fetch + apply using the configured feed (or a pasted URL).
+ * - "Update now" , fetch + apply using the configured feed (or a pasted URL).
  */
 export default function AutoUpdateCard() {
   const [config, setConfig] = useState<AutoUpdateConfig>({ enabled: false, betaFeedUrl: '' });
@@ -40,7 +40,7 @@ export default function AutoUpdateCard() {
         if (cfg.betaFeedUrl) setShowDevFeed(true);
       })
       .catch(() => {
-        // Registry not readable — keep default (off).
+        // Registry not readable , keep default (off).
       });
   }, []);
 
@@ -115,7 +115,7 @@ export default function AutoUpdateCard() {
         />
       </div>
 
-      {/* Hidden dev feed — only visible when unlocked by the user/dev. */}
+      {/* Hidden dev feed , only visible when unlocked by the user/dev. */}
       <div
         id="beta-feed-controls"
         hidden={!showDevFeed}

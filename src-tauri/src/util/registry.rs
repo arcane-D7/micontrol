@@ -38,7 +38,7 @@ impl RegKeyGuard {
             )
         };
         if result.is_err() {
-            // Key doesn't exist or can't be opened — return None
+            // Key doesn't exist or can't be opened , return None
             return Ok(None);
         }
         // SAFETY: RegOpenKeyExW succeeded, so the handle is now initialized.
@@ -105,7 +105,7 @@ impl RegKeyGuard {
             )
         };
         if result.is_err() {
-            // S23-003: Check for ERROR_MORE_DATA (code 234) — the value is larger
+            // S23-003: Check for ERROR_MORE_DATA (code 234) , the value is larger
             // than our initial 512-byte buffer. Retry with the required size.
             const ERROR_MORE_DATA: u32 = 234;
 

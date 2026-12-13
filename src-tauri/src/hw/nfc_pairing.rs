@@ -5,15 +5,15 @@
 //! network. This module:
 //!
 //! - Builds an **NDEF message** ([`NdefRecord`] plain-text record) carrying a
-//!   pairing handshake payload — the payload is a compact JSON tag
+//!   pairing handshake payload , the payload is a compact JSON tag
 //!   (URI + display name + fingerprint) that a phone app could read to auto
 //!   launch the pairing flow.
 //! - Hardcodes no secrets: `build_handshake` accepts explicit values, so the
 //!   frontend can pass the current BLE/Link identity.
 //! - Provides guidance (JSON status) and a deep-link to Microsoft Phone Link
-//!   (`ms-phone-link:` scheme) when available — see [`NfcGuidance`].
+//!   (`ms-phone-link:` scheme) when available , see [`NfcGuidance`].
 //!
-//! No OS NFC API is touched — all logic is pure encode/decode, so it cannot
+//! No OS NFC API is touched , all logic is pure encode/decode, so it cannot
 //! interfere with other modules. The NDEF format here implements the classic
 //! TNF_WELL_KNOWN / RTD_TEXT encoding (ISO/IEC 18092 NFC Data Exchange
 //! Format): header byte + language length + language code + UTF-8 payload.
@@ -22,14 +22,14 @@ use serde::{Deserialize, Serialize};
 
 /// NDEF well-known type name formats (TNF).
 const TNF_WELL_KNOWN: u8 = 0x01;
-/// RTD_TEXT "T" — free-form text.
+/// RTD_TEXT "T" , free-form text.
 const RTD_TEXT: &[u8] = b"T";
-/// RTD_URI "U" — URI record.
+/// RTD_URI "U" , URI record.
 const RTD_URI: &[u8] = b"U";
 /// Language code used in encoded text records.
 pub const DEFAULT_LANG: &str = "en";
 
-/// A single NDEF record (encode only — enough for the handshake payload).
+/// A single NDEF record (encode only , enough for the handshake payload).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NdefRecord {
@@ -156,26 +156,26 @@ pub fn build_handshake_record(handshake: &NfcHandshake) -> Result<NdefRecord, St
     Ok(NdefRecord::text(&handshake.to_json()?))
 }
 
-/// Status/guidance surfaced to the UI (pure data — no OS calls).
+/// Status/guidance surfaced to the UI (pure data , no OS calls).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NfcGuidance {
     /// Whether a phone-link compatible deep link is offered.
     pub link_available: bool,
-    /// The Phone Link deep-link URI (`ms-phone:` — the ONLY registered
+    /// The Phone Link deep-link URI (`ms-phone:` , the ONLY registered
     /// scheme; `ms-phone-link:` is NOT registered by the package and made
     /// Windows show "app não existe"). Empty when unavailable.
     pub link_uri: String,
     /// The official Microsoft website URL the phone's Link-to-Windows app
     /// reads natively (aka.ms/LinkPCPhone). Writing this as a URI/QR tag is
-    /// the reliable NFC path — the phone's own handler recognises it.
+    /// the reliable NFC path , the phone's own handler recognises it.
     pub pair_uri: String,
     /// Plain-language pairing instructions (English).
     pub instructions: String,
     /// The NDEF text record bytes (base64) the frontend can show as QR/text.
     pub ndef_text: Option<String>,
     /// The NDEF URI record (RFU prefix abbreviated) that a phone reads to
-    /// launch the pairing flow — base64 of an RTD_URI `https://aka.ms/…`.
+    /// launch the pairing flow , base64 of an RTD_URI `https://aka.ms/…`.
     pub ndef_uri: Option<String>,
     /// Microsoft Store app link to update Phone Link on the PC (windows).
     pub store_uri: Option<String>,
@@ -277,9 +277,9 @@ pub fn build_custom_tag(req: &NfcCustomRequest) -> Result<NfcCustomResult, Strin
 
 /// Build pairing guidance for the current device.
 ///
-/// `pair_uri` is optional — when provided the guidance includes a
+/// `pair_uri` is optional , when provided the guidance includes a
 /// Phone Link deep link. The deep link scheme used is `ms-phone:` (the ONLY
-/// scheme the Phone Link package registers — `ms-phone-link:` is not and
+/// scheme the Phone Link package registers , `ms-phone-link:` is not and
 /// produces Windows' "app não existe" dialog).
 pub fn guidance(
     display_name: &str,
@@ -292,7 +292,7 @@ pub fn guidance(
         display_name: display_name.to_string(),
         fingerprint: fingerprint.map(|s| s.to_string()),
     };
-    // Only emit an NDEF handshake when a pairing URI is actually offered —
+    // Only emit an NDEF handshake when a pairing URI is actually offered ,
     // an empty deep link is useless on a tag.
     let ndef_text = if handshake.pair_uri.is_empty() {
         None
@@ -303,7 +303,7 @@ pub fn guidance(
     };
     // The phone's Link-to-Windows app reads THIS URI natively when written to
     // an NFC tag / QR (the "scan QR to pair" flow). This is the reliable NFC
-    // path — the phone's own handler recognises it, so no "different software
+    // path , the phone's own handler recognises it, so no "different software
     // versions" complaint (that came from a non-native MiControl handshake).
     let pair_uri = pair_uri
         .map(|s| s.to_string())
@@ -311,7 +311,7 @@ pub fn guidance(
         .unwrap_or_else(|| "https://aka.ms/LinkPCPhone".to_string());
     // NDEF URI record for the pairing URL (phone reads it and opens the flow).
     let ndef_uri = Some(base64_encode(&NdefRecord::uri(&pair_uri).encode()));
-    // `ms-phone:pairing?...` — the correct deep link for the PC-side app.
+    // `ms-phone:pairing?...` , the correct deep link for the PC-side app.
     let link_uri = format!("ms-phone:pairing?pc={}", url_encode(display_name));
     // Modern Windows: the Microsoft Store page for Phone Link.
     let store_uri = Some(
@@ -334,7 +334,7 @@ pub fn guidance(
     }
 }
 
-/// Minimal base64 helper (avoid pulling the base64 crate just for one field —
+/// Minimal base64 helper (avoid pulling the base64 crate just for one field ,
 /// keeps format consistent: no padding for short strings is fine for UI).
 fn base64_encode(bytes: &[u8]) -> String {
     use base64::Engine;

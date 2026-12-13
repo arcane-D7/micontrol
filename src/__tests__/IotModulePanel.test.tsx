@@ -8,7 +8,7 @@ import type { EramMap } from '../types/hardware';
  * The UX contract for EC RAM, in one place:
  *
  *  1. ERAM/SMA2 blocked by the IoT driver (0x80070005, even for SYSTEM) is the
- *     platform's EXPECTED state → calm "—" + hint, NO error banner.
+ *     platform's EXPECTED state → calm "," + hint, NO error banner.
  *  2. A dead ecram_service IS a fault → red banner.
  *  3. The ranges the driver does expose keep showing real bytes.
  */
@@ -96,7 +96,7 @@ describe('IotModulePanel: EC RAM honesty/UX', () => {
     expect(screen.getByText(t('ecrDebug.ecramBlockedBody'))).toBeInTheDocument();
     // The expected driver block must NOT raise the alert banner.
     expect(screen.queryByRole('alert')).toBeNull();
-    // EC-derived values are not fabricated: they render as "—".
+    // EC-derived values are not fabricated: they render as ",".
     expect(screen.getAllByText('N/A').length).toBeGreaterThan(5);
     // The ranges the driver does expose keep their real bytes.
     expect(await screen.findByText('00 08 01 02 00 00 00 00')).toBeInTheDocument();

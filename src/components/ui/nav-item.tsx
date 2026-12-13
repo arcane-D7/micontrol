@@ -14,7 +14,7 @@ export interface NavItemProps {
 }
 
 /**
- * NavItem — o destino do sidebar. Activo = `--surface-2` + hairline + `--ink`
+ * NavItem , o destino do sidebar. Activo = `--surface-2` + hairline + `--ink`
  * + 600; o ícone é o único accent. `aria-current="page"` substitui `.active`
  * como contrato para os leitores de ecrã.
  */
@@ -49,7 +49,7 @@ export interface NavGroupProps {
 }
 
 /**
- * NavGroup — o agrupamento dos 23 destinos em 5 grupos (§4.3 #3).
+ * NavGroup , o agrupamento dos 23 destinos em 5 grupos (§4.3 #3).
  * Só estrutura: quem decide os grupos é o tabs-cognitive.
  */
 export function NavGroup({ label, children, className }: NavGroupProps) {

@@ -61,7 +61,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     try {
       Sentry.captureException(error, { extra: { componentStack: errorInfo.componentStack } });
     } catch {
-      // Sentry is best-effort — swallow any error to avoid crash-loop
+      // Sentry is best-effort , swallow any error to avoid crash-loop
     }
   }
 

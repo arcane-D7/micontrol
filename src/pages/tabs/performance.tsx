@@ -197,7 +197,7 @@ function PerformanceTab({ hw, ai, pp, onOpenSettings }: Props) {
       <div className="card">
         {/* The selector below is the STORED preference. This line is the
             machine: the EC's own mode register, read back from the firmware.
-            They can disagree indefinitely — the registry is not evidence. */}
+            They can disagree indefinitely , the registry is not evidence. */}
         <EcModeReadout fan={hw.fan} />
         <PerformanceModeSelector
           current={hw.performanceMode}
@@ -212,7 +212,7 @@ function PerformanceTab({ hw, ai, pp, onOpenSettings }: Props) {
       {/* OS Turbo Card */}
       <OsTurboCard />
 
-      {/* Power Profiles — config + backend status, no local poll loop */}
+      {/* Power Profiles , config + backend status, no local poll loop */}
       <div className="card">
         <div
           style={{
@@ -535,7 +535,7 @@ function PerformanceTab({ hw, ai, pp, onOpenSettings }: Props) {
         )}
       </div>
 
-      {/* Performance channel diagnostics — dev only */}
+      {/* Performance channel diagnostics , dev only */}
       {import.meta.env.DEV && (
         <div className="card">
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>

@@ -1,21 +1,21 @@
 /**
- * Consumo VIVO — o primeiro bloco do Overview.
+ * Consumo VIVO , o primeiro bloco do Overview.
  *
  * Quatro tiles: CPU %, GPU %, RAM usada/total e bateria (nível + estado), com
  * a temperatura de CPU/GPU como sub-linha dos tiles de processador.
  *
- * Dados: o sampler que já existe — `get_system_info` (PDH, perna rápida de
+ * Dados: o sampler que já existe , `get_system_info` (PDH, perna rápida de
  * 2 s do `useHardware`), `get_fan_info` (ESIF, 2 s) e `get_battery_info`
  * (perna lenta de 15 s). Este bloco NÃO abre um segundo sampler no backend:
  * duas leituras concorrentes de `get_fan_info` empilham chamadas abandonadas
  * (STAB-ROUND-1: 2 221 chamadas em 74 min). O que ele mantém é o *refresco*
- * da perna de sistema — a mesma `fastPollSystem` do hook, exposta como
- * `refreshSystem` — agendado por uma cadeia de `setTimeout` com a perna
+ * da perna de sistema , a mesma `fastPollSystem` do hook, exposta como
+ * `refreshSystem` , agendado por uma cadeia de `setTimeout` com a perna
  * corrida através de `runBounded` (`lib/boundedPoll.ts`), nunca um
  * `setInterval` solto. Como a perna do hook tem guarda de in-flight, um
  * gatilho extra colapsa na mesma leitura, não numa segunda.
  *
- * Honestidade: valor ausente é `—` (`./format.ts`). O commit charge não existe
+ * Honestidade: valor ausente é `,` (`./format.ts`). O commit charge não existe
  * no `SystemInfo` do backend e não foi inventado; a casa não tem primitivo de
  * sparkline e nenhum foi inventado.
  */
@@ -38,7 +38,7 @@ interface Props {
   loading?: boolean;
   /**
    * A perna de sistema do `useHardware` (`fastPollSystem`). Opcional para
-   * testes e para consumidor sem hook — sem ela o bloco não abre refresco.
+   * testes e para consumidor sem hook , sem ela o bloco não abre refresco.
    */
   refreshSystem?: () => Promise<void>;
 }

@@ -8,7 +8,7 @@ export interface HairlineProps {
 }
 
 /**
- * Hairline — a única forma de separar planos que a casa aceita.
+ * Hairline , a única forma de separar planos que a casa aceita.
  * Ordem de recurso (theme-migration.md §2.6): espaço → `--surface-2` → hairline.
  */
 export function Hairline({ strong, tight, className }: HairlineProps) {

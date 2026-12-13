@@ -3,7 +3,7 @@
 //! Reads temperature from ACPI thermal zones (TZ00, TZ01, etc.) via the
 //! `MSAcpi_ThermalZoneTemperature` WMI class in the ROOT\WMI namespace.
 //!
-//! Temperature values are in tenths of Kelvin — converted to Celsius.
+//! Temperature values are in tenths of Kelvin , converted to Celsius.
 //! Critical trip point temperatures are also available.
 
 use crate::hw::errors::{HardwareError, HardwareResult};
@@ -20,7 +20,7 @@ pub struct ThermalZoneInfo {
     pub critical_trip_celsius: Option<f64>,
     /// Whether this thermal zone is active.
     pub active: bool,
-    /// Ambient vs unknown — derived from the instance name at read time so
+    /// Ambient vs unknown , derived from the instance name at read time so
     /// callers never have to re-parse it.
     #[serde(default)]
     pub role: ThermalZoneRole,
@@ -36,7 +36,7 @@ pub struct ThermalZoneInfo {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum ThermalZoneRole {
-    /// Chassis/ambient zone — `TZ00` on this platform. Never a CPU sensor.
+    /// Chassis/ambient zone , `TZ00` on this platform. Never a CPU sensor.
     Ambient,
     /// Not a known ambient zone. It *may* track the CPU on some firmware, but
     /// nothing proves it, so it is only ever used as a labelled "ACPI zone".
@@ -64,7 +64,7 @@ pub fn zone_role(instance_name: &str) -> ThermalZoneRole {
 
 /// CPU temperature from ACPI zones, **skipping the ambient zone**.
 ///
-/// Returns `None` when the only zones available are ambient ones — which is
+/// Returns `None` when the only zones available are ambient ones , which is
 /// the case on this platform, where `TZ00` is the sole zone. `None` is the
 /// honest answer: there is no ACPI CPU sensor here, and a ~28 °C "CPU" reading
 /// would be worse than no reading at all.
@@ -89,7 +89,7 @@ pub fn ambient_temp_from_zones(zones: &[ThermalZoneInfo]) -> Option<f32> {
 
 /// CPU temperature from the ACPI thermal zones, ambient zone excluded.
 ///
-/// `Ok(None)` means "ACPI has no CPU-side zone" — not an error. `Err` means the
+/// `Ok(None)` means "ACPI has no CPU-side zone" , not an error. `Err` means the
 /// WMI class itself was unreadable (denied / absent).
 pub fn cpu_temp_from_acpi() -> HardwareResult<Option<f32>> {
     Ok(cpu_temp_from_zones(&get_thermal_zones()?))
@@ -111,11 +111,11 @@ pub fn get_thermal_zones() -> HardwareResult<Vec<ThermalZoneInfo>> {
         use std::sync::OnceLock;
         use std::time::{SystemTime, UNIX_EPOCH};
 
-        // S37-005: Mirror of fan.rs — the MSAcpi_ThermalZoneTemperature WMI
+        // S37-005: Mirror of fan.rs , the MSAcpi_ThermalZoneTemperature WMI
         // class is also denied to unprivileged callers (0x80041003). Cache the
         // failure so the 2 s fan poll doesn't spam WMI + the log.
         //
-        // P11: ACCESS_DENIED is expected before the elevated path is usable —
+        // P11: ACCESS_DENIED is expected before the elevated path is usable ,
         // log it ONCE at INFO and grow the retry window 60 → 120 → … → 900 s
         // instead of retrying every minute forever.
         static LAST_FAILURE: OnceLock<AtomicU64> = OnceLock::new();
@@ -156,7 +156,7 @@ pub fn get_thermal_zones() -> HardwareResult<Vec<ThermalZoneInfo>> {
                     if wmi_cache::is_access_denied(&e) {
                         access_denied.set(true);
                     }
-                    // No log here — a single line is emitted below.
+                    // No log here , a single line is emitted below.
                     last_fail.store(now_epoch, AtomicOrdering::Relaxed);
                     Err(anyhow::Error::from(e))
                 }
@@ -246,7 +246,7 @@ pub fn get_thermal_zones() -> HardwareResult<Vec<ThermalZoneInfo>> {
 ///
 /// **This is not a CPU temperature.** On this platform `TZ00` is the
 /// chassis/ambient zone (`role == Ambient`), so the returned reading must not
-/// be substituted for the processor temperature — use [`cpu_temp_from_acpi`]
+/// be substituted for the processor temperature , use [`cpu_temp_from_acpi`]
 /// for that, which returns `None` rather than an ambient value.
 pub fn get_primary_thermal_zone() -> HardwareResult<ThermalZoneInfo> {
     let zones = get_thermal_zones()?;
@@ -288,7 +288,7 @@ mod tests {
 
     /// P2-8: the production sample was TZ00 = 27.85 °C while ESIF reported the
     /// CPU hotspot at 57 °C. A TZ00-only zone list must yield *no* CPU
-    /// temperature — not 28 °C.
+    /// temperature , not 28 °C.
     #[test]
     fn ambient_only_zones_yield_no_cpu_temperature() {
         let zones = vec![zone("ACPI\\ThermalZone\\TZ00_0", 27.85)];

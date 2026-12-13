@@ -19,7 +19,7 @@ export interface SliderProps {
 }
 
 /**
- * Slider — `accent-color` pinta o fill do track e o thumb nativos.
+ * Slider , `accent-color` pinta o fill do track e o thumb nativos.
  * Zero `style={{}}`, zero JS de posicionamento, zero sombra.
  */
 export function Slider({

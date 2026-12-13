@@ -6,7 +6,7 @@
 //! user turns on device-to-device transfer, `0.0.0.0:53317` TCP+UDP
 //! (LocalSend receiver). With no matching rule, Windows raises the
 //! "Allow MiControl to communicate on these networks: Private / Public"
-//! dialog — once per *program path* and *network profile*. The dialog-created
+//! dialog , once per *program path* and *network profile*. The dialog-created
 //! rules are `Defer=User`, `Public`-only, and are re-created for every new
 //! build path (`target\debug\deps\micontrol_lib-<hash>.exe`), which is why the
 //! prompt kept coming back.
@@ -14,7 +14,7 @@
 //! The fix is deterministic rules, applied elevated at install time:
 //!
 //! * allow TCP 9223 and TCP/UDP 53317 for the installed `micontrol.exe` on
-//!   `private,domain` only (no `edge=yes` — no NAT-traversal exception);
+//!   `private,domain` only (no `edge=yes` , no NAT-traversal exception);
 //! * an explicit **block** rule for `public`, which is what actually silences
 //!   the dialog: Windows only asks when *no* rule matches the request.
 //!
@@ -22,7 +22,7 @@
 //! 9223 rule is defence in depth for older builds and for the LocalSend port.
 //!
 //! Everything here is best-effort by design: a firewall failure must never
-//! roll back a working installation — the app still runs, it just may prompt
+//! roll back a working installation , the app still runs, it just may prompt
 //! again. Callers decide whether to log a warning or fail.
 
 use std::path::Path;
@@ -48,7 +48,7 @@ pub const RULE_BLOCK_PUBLIC: &str = "MiControl (block public)";
 pub const PORT_MCP: u16 = 9223;
 pub const PORT_LOCALSEND: u16 = 53317;
 /// KDE Connect discovery port. The discovery socket binds this fixed port
-/// since the ephemeral-bind fix (see hw::kde_connect) — an ephemeral port
+/// since the ephemeral-bind fix (see hw::kde_connect) , an ephemeral port
 /// could never be covered by a deterministic rule and popped the dialog.
 pub const PORT_KDE_UDP: u16 = 1716;
 pub const RULE_KDE_UDP: &str = "MiControl KDE Connect (UDP 1716)";
@@ -58,7 +58,7 @@ pub const RULE_KDE_UDP: &str = "MiControl KDE Connect (UDP 1716)";
 /// The value must NOT contain quote characters: netsh parses its own argv and
 /// rejects a value whose literal text is wrapped in `"` ("A specified value is
 /// not valid", verified against netsh on Windows 11 26100). Spaces are handled
-/// by the C runtime that builds the child command line — `std::process::Command`
+/// by the C runtime that builds the child command line , `std::process::Command`
 /// quotes the whole `program=...` token, the CRT strips that quoting, and netsh
 /// receives `program=C:\Program Files\MiControl\micontrol.exe` as one argument,
 /// which is exactly what a quoted `program="..."` produces from cmd.exe.
@@ -68,7 +68,7 @@ pub fn program_arg(exe: &str) -> String {
 
 /// The exact `netsh advfirewall` argument vectors, in execution order.
 ///
-/// Step 1 deletes **every** rule that matches the program — that is what
+/// Step 1 deletes **every** rule that matches the program , that is what
 /// removes the `Defer=User` rules created by the firewall dialog (they are
 /// named after the binary description, not by us) and makes the whole
 /// sequence idempotent: re-running it never accumulates duplicates.
@@ -291,7 +291,7 @@ mod tests {
     fn program_token_has_no_embedded_quotes() {
         // netsh parses its own argv: a value whose literal text is wrapped in
         // `"` is rejected ("A specified value is not valid"). The quotes must
-        // come from the CRT when the child command line is built — passing the
+        // come from the CRT when the child command line is built , passing the
         // whole `program=...` token unquoted is what makes
         // `program="C:\Program Files\..."` out of it.
         assert_eq!(
@@ -357,7 +357,7 @@ mod tests {
         assert!(udp.contains(&format!("localport={PORT_LOCALSEND}")));
 
         // KDE discovery must be a FIXED port (1716): an ephemeral bind can
-        // never be covered by a deterministic rule — that moving port was the
+        // never be covered by a deterministic rule , that moving port was the
         // recurring firewall dialog.
         let kde = find(&steps, &format!("name={RULE_KDE_UDP}"));
         assert!(kde.contains(&"protocol=UDP".to_string()));

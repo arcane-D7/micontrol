@@ -3,7 +3,7 @@ import { chargePhase, type ChargePhase } from '../lib/batteryState';
 
 /**
  * Transições da máquina de estados de carga (spec §5.6.1).
- * Estes testes fixam as cinco fases e a sua fronteira — é aqui que morre o
+ * Estes testes fixam as cinco fases e a sua fronteira , é aqui que morre o
  * UX-02 ("o estado de carregamento não existe no modelo do sistema").
  */
 describe('chargePhase', () => {
@@ -45,7 +45,7 @@ describe('chargePhase', () => {
       level: 80,
       limit: 80,
     });
-    // 96% com limite 80 — o caso exacto do audit (o ecrã dizia só "AC ligado")
+    // 96% com limite 80 , o caso exacto do audit (o ecrã dizia só "AC ligado")
     expect(chargePhase({ level: 96, isCharging: false, isPlugged: true, limit: 80 })).toEqual({
       kind: 'holding',
       level: 96,
@@ -71,7 +71,7 @@ describe('chargePhase', () => {
 
   it('ligado, sem corrente, sem limite e abaixo de 99 → a carregar até 100', () => {
     // Adaptador ligado mas a bateria ainda não reporta corrente (driver lento,
-    // logo após ligar): não é "full", não é "pausa" — é a caminho dos 100%.
+    // logo após ligar): não é "full", não é "pausa" , é a caminho dos 100%.
     expect(chargePhase({ level: 84, isCharging: false, isPlugged: true, limit: 100 })).toEqual({
       kind: 'charging',
       target: 100,
