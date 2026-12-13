@@ -7,6 +7,7 @@
 //! currently called within this crate, but they are available for future
 //! registry operations without requiring API changes.
 
+use crate::hw::errors::{HardwareError, HardwareResult};
 use windows::core::{PCWSTR, PWSTR};
 use windows::Win32::System::Registry::{
     RegCloseKey, RegCreateKeyExW, RegEnumKeyExW, RegOpenKeyExW, RegQueryValueExW, RegSetValueExW,
@@ -22,7 +23,7 @@ pub struct RegKeyGuard {
 impl RegKeyGuard {
     /// Open a registry key for reading.
     /// Returns `Ok(None)` if the key does not exist (not an error).
-    pub fn open_read(parent: HKEY, subkey: &str) -> Result<Option<Self>, String> {
+    pub fn open_read(parent: HKEY, subkey: &str) -> HardwareResult<Option<Self>> {
         let subkey_w: Vec<u16> = subkey.encode_utf16().chain(std::iter::once(0)).collect();
         let mut handle = std::mem::MaybeUninit::<HKEY>::uninit();
         // SAFETY: subkey_w is a null-terminated wide string owned by this function.
@@ -49,7 +50,7 @@ impl RegKeyGuard {
     }
 
     /// Open or create a registry key for writing.
-    pub fn create_write(parent: HKEY, subkey: &str) -> Result<Self, String> {
+    pub fn create_write(parent: HKEY, subkey: &str) -> HardwareResult<Self> {
         let subkey_w: Vec<u16> = subkey.encode_utf16().chain(std::iter::once(0)).collect();
         let mut handle = std::mem::MaybeUninit::<HKEY>::uninit();
         let mut disposition = REG_CREATE_KEY_DISPOSITION::default();
@@ -70,7 +71,9 @@ impl RegKeyGuard {
             )
         };
         if result.is_err() {
-            return Err(format!("RegCreateKeyExW failed: {result:?}"));
+            return Err(HardwareError::Registry(format!(
+                "RegCreateKeyExW failed: {result:?}"
+            )));
         }
         // SAFETY: RegCreateKeyExW succeeded, so the handle is now initialized.
         let handle = unsafe { handle.assume_init() };
@@ -85,7 +88,7 @@ impl RegKeyGuard {
     }
 
     /// Read a string value from the registry.
-    pub fn read_string(&self, name: &str) -> Result<Option<String>, String> {
+    pub fn read_string(&self, name: &str) -> HardwareResult<Option<String>> {
         let name_w: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
         let mut buf_len: u32 = 512;
         let mut buf = vec![0u16; (buf_len / 2) as usize];
@@ -148,7 +151,7 @@ impl RegKeyGuard {
     }
 
     /// Read a u32 value from the registry.
-    pub fn read_u32(&self, name: &str) -> Result<Option<u32>, String> {
+    pub fn read_u32(&self, name: &str) -> HardwareResult<Option<u32>> {
         let name_w: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
         let mut value: u32 = 0;
         let mut buf_len: u32 = 4;
@@ -173,7 +176,7 @@ impl RegKeyGuard {
     }
 
     /// Write a u32 value to the registry.
-    pub fn write_u32(&self, name: &str, value: u32) -> Result<(), String> {
+    pub fn write_u32(&self, name: &str, value: u32) -> HardwareResult<()> {
         let name_w: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
         // SAFETY: name_w is a null-terminated wide string; value.to_ne_bytes()
         // is a stack-local byte array with valid alignment for REG_DWORD.
@@ -187,7 +190,9 @@ impl RegKeyGuard {
             )
         };
         if result.is_err() {
-            return Err(format!("RegSetValueExW failed: {result:?}"));
+            return Err(HardwareError::Registry(format!(
+                "RegSetValueExW failed: {result:?}"
+            )));
         }
         Ok(())
     }
@@ -196,7 +201,7 @@ impl RegKeyGuard {
     ///
     /// Used for capability probes that must not hardcode device-class GUIDs
     /// (e.g. finding the `ComputeAccelerator` class and its device instances).
-    pub fn enum_subkeys(&self) -> Result<Vec<String>, String> {
+    pub fn enum_subkeys(&self) -> HardwareResult<Vec<String>> {
         let mut names = Vec::new();
         let mut index = 0u32;
         loop {
@@ -226,7 +231,9 @@ impl RegKeyGuard {
                 if result.0 == ERROR_NO_MORE_ITEMS {
                     return Ok(names);
                 }
-                return Err(format!("RegEnumKeyExW failed: {result:?}"));
+                return Err(HardwareError::Registry(format!(
+                    "RegEnumKeyExW failed: {result:?}"
+                )));
             }
             names.push(String::from_utf16_lossy(&buf[..len as usize]));
             index += 1;
@@ -234,7 +241,7 @@ impl RegKeyGuard {
     }
 
     /// Write a string value to the registry.
-    pub fn write_string(&self, name: &str, value: &str) -> Result<(), String> {
+    pub fn write_string(&self, name: &str, value: &str) -> HardwareResult<()> {
         let name_w: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
         let value_w: Vec<u16> = value.encode_utf16().chain(std::iter::once(0)).collect();
         // SAFETY: name_w and value_w are null-terminated wide strings owned by
@@ -250,7 +257,9 @@ impl RegKeyGuard {
             )
         };
         if result.is_err() {
-            return Err(format!("RegSetValueExW failed: {result:?}"));
+            return Err(HardwareError::Registry(format!(
+                "RegSetValueExW failed: {result:?}"
+            )));
         }
         Ok(())
     }

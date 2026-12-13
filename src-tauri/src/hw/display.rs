@@ -1194,7 +1194,7 @@ fn write_display_dword(name: &str, value: u32) -> HardwareResult<()> {
         let key = RegKeyGuard::create_write(HKEY_LOCAL_MACHINE, AI_BRIGHTNESS_REG_KEY)
             .map_err(|e| HardwareError::Registry(format!("create display settings key: {e}")))?;
         key.write_u32(name, value)
-            .map_err(HardwareError::Registry)?;
+            .map_err(|e| HardwareError::Registry(e.to_string()))?;
     }
     Ok(())
 }
