@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
 
+use crate::hw::errors::{HardwareError, HardwareResult};
 use crate::util::process_spawn::{self, SpawnPolicy};
 
 // ── Entry type ───────────────────────────────────────────────────────────────
@@ -36,17 +37,18 @@ pub struct AiPerfLogEntry {
 
 // ── Helper: log directory ────────────────────────────────────────────────────
 
-fn log_dir(app: &AppHandle) -> Result<PathBuf, String> {
+fn log_dir(app: &AppHandle) -> HardwareResult<PathBuf> {
     let dir = app
         .path()
         .app_data_dir()
-        .map_err(|e| format!("AppData dir unavailable: {e}"))?
+        .map_err(|e| HardwareError::Other(format!("AppData dir unavailable: {e}")))?
         .join("ai_perf_logs");
-    std::fs::create_dir_all(&dir).map_err(|e| format!("Cannot create log dir: {e}"))?;
+    std::fs::create_dir_all(&dir)
+        .map_err(|e| HardwareError::Other(format!("Cannot create log dir: {e}")))?;
     Ok(dir)
 }
 
-fn today_log_path(app: &AppHandle) -> Result<PathBuf, String> {
+fn today_log_path(app: &AppHandle) -> HardwareResult<PathBuf> {
     let dir = log_dir(app)?;
     // Use UTC date to keep filenames consistent across timezone changes
     #[cfg(windows)]
@@ -87,17 +89,18 @@ fn epoch_days_to_ymd(mut d: u32) -> String {
 
 /// Append one log entry to today's JSONL file.
 #[tauri::command]
-pub async fn write_ai_perf_log(entry: AiPerfLogEntry, app: AppHandle) -> Result<(), String> {
+pub async fn write_ai_perf_log(entry: AiPerfLogEntry, app: AppHandle) -> HardwareResult<()> {
     let path = today_log_path(&app)?;
-    let line = serde_json::to_string(&entry).map_err(|e| e.to_string())? + "\n";
+    let line =
+        serde_json::to_string(&entry).map_err(|e| HardwareError::Other(e.to_string()))? + "\n";
     use std::io::Write;
     let mut f = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
         .open(&path)
-        .map_err(|e| format!("Cannot open log file: {e}"))?;
+        .map_err(|e| HardwareError::Other(format!("Cannot open log file: {e}")))?;
     f.write_all(line.as_bytes())
-        .map_err(|e| format!("Write failed: {e}"))?;
+        .map_err(|e| HardwareError::Other(format!("Write failed: {e}")))?;
     Ok(())
 }
 
@@ -107,7 +110,7 @@ pub async fn write_ai_perf_log(entry: AiPerfLogEntry, app: AppHandle) -> Result<
 pub async fn read_ai_perf_logs(
     limit: Option<u32>,
     app: AppHandle,
-) -> Result<Vec<AiPerfLogEntry>, String> {
+) -> HardwareResult<Vec<AiPerfLogEntry>> {
     let cap = limit.unwrap_or(100).min(500) as usize;
     let dir = log_dir(&app)?;
 
@@ -116,12 +119,13 @@ pub async fn read_ai_perf_logs(
     // "View Logs" button would silently show an empty list. Recreate
     // defensively so the read always succeeds.
     if !dir.exists() {
-        std::fs::create_dir_all(&dir).map_err(|e| format!("Cannot create log dir: {e}"))?;
+        std::fs::create_dir_all(&dir)
+            .map_err(|e| HardwareError::Other(format!("Cannot create log dir: {e}")))?;
     }
 
     // Collect all .jsonl files, sorted by name descending (newest first by YYYY-MM-DD)
     let mut files: Vec<PathBuf> = std::fs::read_dir(&dir)
-        .map_err(|e| format!("Cannot list log dir: {e}"))?
+        .map_err(|e| HardwareError::Other(format!("Cannot list log dir: {e}")))?
         .filter_map(|e| e.ok().map(|de| de.path()))
         .filter(|p| p.extension().and_then(|x| x.to_str()) == Some("jsonl"))
         .collect();
@@ -149,7 +153,7 @@ pub async fn read_ai_perf_logs(
 
 /// Open the AI log directory in Windows Explorer.
 #[tauri::command]
-pub async fn open_ai_logs_dir(app: AppHandle) -> Result<(), String> {
+pub async fn open_ai_logs_dir(app: AppHandle) -> HardwareResult<()> {
     let dir = log_dir(&app)?;
     #[cfg(windows)]
     {
@@ -158,7 +162,7 @@ pub async fn open_ai_logs_dir(app: AppHandle) -> Result<(), String> {
         let mut cmd = std::process::Command::new("explorer");
         cmd.arg(dir.as_os_str());
         process_spawn::spawn_detached(&mut cmd, SpawnPolicy::Quiet)
-            .map_err(|e| format!("Cannot open explorer: {e}"))?;
+            .map_err(|e| HardwareError::Other(format!("Cannot open explorer: {e}")))?;
     }
     Ok(())
 }
