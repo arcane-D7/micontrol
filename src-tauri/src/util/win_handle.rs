@@ -163,50 +163,45 @@ pub fn snapshot() -> Option<HandleSnapshot> {
 #[cfg(all(test, windows))]
 mod tests {
     use super::*;
-    use windows::Win32::System::Threading::{CreateEventW, GetCurrentProcess};
-    use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    use windows::Win32::Foundation::GetHandleInformation;
+    use windows::Win32::System::Threading::CreateEventW;
+
+    fn assert_handle_is_closed(handle: HANDLE) {
+        let mut flags = 0;
+        assert!(
+            unsafe { GetHandleInformation(handle, &mut flags) }.is_err(),
+            "handle {handle:?} is still open"
+        );
+    }
 
     /// A guard must release the handle it owns.
     #[test]
     fn owned_handle_closes_on_drop() {
-        let before = process_handle_count().expect("handle count");
-        {
-            let h = unsafe { CreateEventW(None, true, false, windows::core::PCWSTR::null()) }
-                .expect("CreateEventW");
-            let _guard = OwnedHandle::new(h);
-            let during = process_handle_count().expect("handle count");
-            assert!(during >= before, "handle count should not drop while held");
-        }
-        // Allow the kernel a tick to account for the close.
-        std::thread::sleep(std::time::Duration::from_millis(50));
-        let after = process_handle_count().expect("handle count");
-        assert!(
-            after <= before,
-            "handle leaked: before={before} after={after} (guard did not close)"
-        );
+        let handle = unsafe { CreateEventW(None, true, false, windows::core::PCWSTR::null()) }
+            .expect("CreateEventW");
+        let raw = handle;
+        drop(OwnedHandle::new(handle));
+        assert_handle_is_closed(raw);
     }
 
     /// An early `?`-style return must not leak — that is the whole point.
     #[test]
     fn owned_handle_survives_early_return() {
-        fn open_and_fail() -> Result<(), String> {
+        fn open_and_fail() -> (Result<(), String>, HANDLE) {
             let h = unsafe { CreateEventW(None, true, false, windows::core::PCWSTR::null()) }
-                .map_err(|e| e.to_string())?;
+                .map_err(|e| e.to_string())
+                .expect("CreateEventW");
+            let raw = h;
             let _guard = OwnedHandle::new(h);
-            Err("simulated failure after acquiring the handle".to_string())
+            (
+                Err("simulated failure after acquiring the handle".to_string()),
+                raw,
+            )
         }
 
-        let before = process_handle_count().expect("handle count");
-        for _ in 0..50 {
-            assert!(open_and_fail().is_err());
-        }
-        std::thread::sleep(std::time::Duration::from_millis(100));
-        let after = process_handle_count().expect("handle count");
-        // 50 failures would leak 50 handles without RAII; allow small noise.
-        assert!(
-            after <= before + 5,
-            "RAII failed: 50 early returns leaked handles (before={before} after={after})"
-        );
+        let (result, raw) = open_and_fail();
+        assert!(result.is_err());
+        assert_handle_is_closed(raw);
     }
 
     /// Explicit `close()` is idempotent with `Drop`.
@@ -223,27 +218,5 @@ mod tests {
         let guard = OwnedHandle::new(INVALID_HANDLE_VALUE);
         assert!(guard.is_invalid());
         // Dropping an invalid handle must not call CloseHandle on garbage.
-    }
-
-    /// Opening + dropping many real process handles must stay flat.
-    #[test]
-    fn repeated_open_process_does_not_leak() {
-        let before = process_handle_count().expect("handle count");
-        for _ in 0..100 {
-            let h = unsafe {
-                OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, std::process::id())
-            };
-            if let Ok(h) = h {
-                let _guard = OwnedHandle::new(h);
-            }
-        }
-        std::thread::sleep(std::time::Duration::from_millis(100));
-        let after = process_handle_count().expect("handle count");
-        assert!(
-            after <= before + 5,
-            "OpenProcess leaked: before={before} after={after}"
-        );
-        // Reference GetCurrentProcess so the import is used on all cfgs.
-        let _ = unsafe { GetCurrentProcess() };
     }
 }

@@ -649,7 +649,28 @@ pub(crate) mod test_sleep {
         command
     }
 
-    pub(crate) fn assert_gone(marker: &str) {
+    pub(crate) fn pid_is_running(pid: u32) -> bool {
+        #[cfg(windows)]
+        {
+            use windows::Win32::System::Threading::{
+                OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+            };
+            let Ok(handle) =
+                (unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) })
+            else {
+                return false;
+            };
+            let guard = crate::util::win_handle::OwnedHandle::new(handle);
+            !guard.is_invalid()
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = pid;
+            false
+        }
+    }
+
+    pub(crate) fn is_running(marker: &str) -> bool {
         let script = format!(
             "@(Get-CimInstance Win32_Process | Where-Object {{ $_.ProcessId -ne $PID -and $_.CommandLine -like '*{marker}*' }}).Count"
         );
@@ -657,9 +678,12 @@ pub(crate) mod test_sleep {
         probe.args(["-NoProfile", "-NonInteractive", "-Command", &script]);
         let result: SpawnOutput = run_capture(&mut probe, Duration::from_secs(15))
             .expect("PowerShell process probe failed");
-        assert_eq!(
-            result.stdout_str().trim(),
-            "0",
+        result.stdout_str().trim() != "0"
+    }
+
+    pub(crate) fn assert_gone(marker: &str) {
+        assert!(
+            !is_running(marker),
             "a process with marker {marker} survived the timeout"
         );
     }
@@ -799,19 +823,20 @@ mod tests {
     fn spawn_detached_returns_pid_without_waiting() {
         let marker = test_sleep::marker("detached");
         let mut cmd = test_sleep::sleeper(&marker);
-        let start = Instant::now();
         let pid = spawn_detached(&mut cmd, SpawnPolicy::Quiet).expect("detached spawn failed");
         assert!(pid > 0);
-        assert!(
-            start.elapsed() < Duration::from_secs(2),
-            "detached spawn must not wait: {:?}",
-            start.elapsed()
-        );
-        // Clean up the detached child.
+        let running = test_sleep::pid_is_running(pid);
+
+        // Always clean up before asserting so a regression cannot orphan a sleeper.
         let mut kill = Command::new("taskkill");
         kill.args(["/PID", &pid.to_string(), "/F"]);
         let _ = run_capture(&mut kill, Duration::from_secs(15));
         test_sleep::assert_gone(&marker);
+
+        assert!(
+            running,
+            "detached child had exited before the helper returned"
+        );
     }
 
     #[test]
