@@ -28,6 +28,11 @@ use crate::util::panic::lock_or_recover;
 use tauri::State;
 
 const RAW_ECRAM_WRITE_ENABLE_ENV: &str = "MICONTROL_ENABLE_RAW_ECRAM_WRITE";
+
+#[tauri::command]
+pub fn get_npu_utilization() -> crate::hw::npu_util::NpuUtilization {
+    crate::hw::npu_util::read_npu_utilization()
+}
 const RAW_ECRAM_WRITE_MAX_BYTES: usize = 32;
 
 #[tauri::command]
