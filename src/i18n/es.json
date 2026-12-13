@@ -2223,7 +2223,15 @@
       "colId": "ID",
       "colCommand": "Comando",
       "colDescription": "Descripción",
-      "protocolNote": "Los comandos se envían mediante una máquina de estados de 4 fases sobre la EC RAM (registro de estado 0xFE0B0F00, registro de comando 0xFE0B0F01, búfer de datos de sensores 0xFE0B0F08). Consulte docs/EC_COMMAND_PROTOCOL_RE.md para ver todos los detalles del protocolo."
+      "protocolNote": "Los comandos se envían mediante una máquina de estados de 4 fases sobre la EC RAM (registro de estado 0xFE0B0F00, registro de comando 0xFE0B0F01, búfer de datos de sensores 0xFE0B0F08). Consulte docs/EC_COMMAND_PROTOCOL_RE.md para ver todos los detalles del protocolo.",
+      "state": "Estado IoT",
+      "stateAvailable": "Disponible",
+      "stateDegraded": "Degradado",
+      "stateUnavailable": "No disponible",
+      "source": "Origen",
+      "reason": "Motivo",
+      "stale": "Datos obsoletos",
+      "timestamp": "Hora da leitura"
     },
     "module": {
       "title": "Módulo IoT",

@@ -28,11 +28,8 @@ export default function IotDeviceCard() {
   const [info, setInfo] = useState<IotDeviceInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [retryCount, setRetryCount] = useState(0);
-  const [ensuringService, setEnsuringService] = useState(false);
   const [showCommands, setShowCommands] = useState(false);
-
-  // Hard cap on automatic retries so a missing bridge/service does not keep
-  // polling forever (throttle: 3 tries total, then stop and wait for the user).
+  // Bound read-only retries so a missing service is not polled forever.
   const MAX_RETRIES = 3;
 
   const loadInfo = useCallback(async () => {
@@ -63,26 +60,6 @@ export default function IotDeviceCard() {
     void loadInfo();
   }, [loadInfo]);
 
-  // When pipe is not available, try to start the ecram_service bridge once,
-  // then retry a few times (bounded), then give up and wait for a manual tap.
-  useEffect(() => {
-    if (info?.pipe_available === false && !ensuringService && retryCount < MAX_RETRIES) {
-      setEnsuringService(true);
-      invoke('ensure_iot_service')
-        .then(() => {
-          // Wait a moment for the pipe to become available, then reload
-          setTimeout(() => {
-            void loadInfo();
-            setEnsuringService(false);
-          }, 3000);
-        })
-        .catch((e) => {
-          console.warn('Failed to ensure IoT service:', e);
-          setEnsuringService(false);
-        });
-    }
-  }, [info?.pipe_available, ensuringService, retryCount, loadInfo]);
-
   // Bounded auto-retry every 5 seconds (stops after MAX_RETRIES).
   useEffect(() => {
     if (info?.pipe_available === false && retryCount < MAX_RETRIES) {
@@ -111,7 +88,7 @@ export default function IotDeviceCard() {
     );
   }
 
-  if (!info?.pipe_available) {
+  if (!info || info.status === 'unavailable' || (!info.status && !info.pipe_available)) {
     return (
       <div className="card">
         <h2 className="card-title">
@@ -122,20 +99,25 @@ export default function IotDeviceCard() {
         </p>
         <div style={{ marginTop: 12, fontSize: 12, color: 'var(--text-muted)' }}>
           <div>
-            {t('iot.device.expectedPipe')}{' '}
-            <code>{'\\\\.\\pipe\\LOCAL\\IoTService_IPC_Broker'}</code>
+            {t('iot.device.state')}: {t('iot.device.stateUnavailable')}
           </div>
-          <div style={{ marginTop: 4 }}>
-            {t('iot.device.statusNotFound')}
-            {retryCount > 0 &&
-              ` ${t('iot.device.retryCounter', { count: retryCount, max: MAX_RETRIES })}`}
-          </div>
+          {info?.reason && (
+            <div style={{ marginTop: 4 }}>
+              {t('iot.device.reason')}: {info.reason}
+            </div>
+          )}
+          {info?.source && (
+            <div style={{ marginTop: 4 }}>
+              {t('iot.device.source')}: {info.source}
+            </div>
+          )}
+          {info?.timestamp && (
+            <div style={{ marginTop: 4 }}>
+              {t('iot.device.timestamp')}: {new Date(info.timestamp * 1000).toLocaleString()}
+            </div>
+          )}
           <div style={{ marginTop: 8, lineHeight: 1.5 }}>
-            {ensuringService
-              ? t('iot.device.startingService')
-              : retryCount >= MAX_RETRIES
-                ? t('iot.device.unreachable')
-                : t('iot.device.notRunning')}
+            {retryCount >= MAX_RETRIES ? t('iot.device.unreachable') : t('iot.device.notRunning')}
           </div>
         </div>
         <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
@@ -156,6 +138,35 @@ export default function IotDeviceCard() {
         <Icon name="plug" size={16} /> {t('iot.device.title')}
       </h2>
       <p className="page-subtitle">{t('iot.device.subtitle')}</p>
+      <div style={{ marginTop: 12 }}>
+        <div className="stat-row">
+          <span className="stat-label">{t('iot.device.state')}</span>
+          <span className="stat-value">
+            {t(
+              info.status === 'degraded' ? 'iot.device.stateDegraded' : 'iot.device.stateAvailable',
+            )}
+            {info.stale && `, ${t('iot.device.stale')}`}
+          </span>
+        </div>
+        {info.source && (
+          <div className="stat-row">
+            <span className="stat-label">{t('iot.device.source')}</span>
+            <span className="stat-value">{info.source}</span>
+          </div>
+        )}
+        {info.timestamp && (
+          <div className="stat-row">
+            <span className="stat-label">{t('iot.device.timestamp')}</span>
+            <span className="stat-value">{new Date(info.timestamp * 1000).toLocaleString()}</span>
+          </div>
+        )}
+        {info.reason && (
+          <div className="stat-row">
+            <span className="stat-label">{t('iot.device.reason')}</span>
+            <span className="stat-value">{info.reason}</span>
+          </div>
+        )}
+      </div>
 
       {/* ── Device Info ─────────────────────────────────────────── */}
       <div style={{ marginTop: 12 }}>

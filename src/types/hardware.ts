@@ -407,6 +407,11 @@ export interface WiFiItemInfo {
  */
 export interface IotDeviceInfo {
   pipe_available: boolean;
+  status?: 'available' | 'degraded' | 'unavailable';
+  source?: string;
+  timestamp?: number;
+  stale?: boolean;
+  reason?: string | null;
   model: string | null;
   fw_version: string | null;
   bind_status: BindStatusInfo | null;
