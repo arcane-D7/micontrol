@@ -108,17 +108,6 @@ fn read_winrt() -> IshDiagnostics {
         let unix_ticks = value.UniversalTime - 116_444_736_000_000_000;
         u64::try_from(unix_ticks / 10_000).ok()
     }
-    fn xyz(
-        x: windows::core::Result<f64>,
-        y: windows::core::Result<f64>,
-        z: windows::core::Result<f64>,
-    ) -> Option<serde_json::Value> {
-        let values = [x.ok()?, y.ok()?, z.ok()?];
-        values
-            .iter()
-            .all(|value| value.is_finite())
-            .then(|| serde_json::json!({"x": values[0], "y": values[1], "z": values[2]}))
-    }
     let mut sensors = Vec::new();
     match Accelerometer::GetDefault() {
         Ok(sensor) => match sensor.GetCurrentReading() {
@@ -178,6 +167,12 @@ fn read_winrt() -> IshDiagnostics {
             "Pedometer",
             "O dispositivo não expõe este sensor",
         )),
+    }
+    if sensors.is_empty() {
+        return IshDiagnostics {
+            consent: true,
+            sensors: unavailable_all("Nenhum sensor ISH respondeu"),
+        };
     }
     IshDiagnostics {
         consent: true,
