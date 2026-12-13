@@ -68,9 +68,8 @@ fn validate_output(output: &str) -> HardwareResult<String> {
 /// Allows HTTPS for any host, or HTTP only for localhost / 127.0.0.1
 /// (e.g. local Ollama instances).  Any other scheme is rejected.
 fn validate_base_url(base_url: &str) -> HardwareResult<()> {
-    let parsed = url::Url::parse(base_url).map_err(|e| {
-        HardwareError::Other(format!("Invalid base URL '{base_url}': {e}"))
-    })?;
+    let parsed = url::Url::parse(base_url)
+        .map_err(|e| HardwareError::Other(format!("Invalid base URL '{base_url}': {e}")))?;
 
     match parsed.scheme() {
         "https" => Ok(()),
@@ -101,8 +100,7 @@ pub async fn analyze_system(
     ai_daily_analyses: u64,
 ) -> HardwareResult<String> {
     // Check telemetry consent before proceeding
-    let consent = get_telemetry_consent()
-        .map_err(|e| HardwareError::Other(e.to_string()))?;
+    let consent = get_telemetry_consent().map_err(|e| HardwareError::Other(e.to_string()))?;
     if consent != "granted" {
         return Err(HardwareError::Other("consent_denied".to_string()));
     }
@@ -140,9 +138,8 @@ pub async fn analyze_system(
     }
 
     // Read API key from keyring
-    let entry =
-        Entry::new(KEYRING_SERVICE, KEYRING_USER)
-            .map_err(|e| HardwareError::Other(format!("Keyring error: {e}")))?;
+    let entry = Entry::new(KEYRING_SERVICE, KEYRING_USER)
+        .map_err(|e| HardwareError::Other(format!("Keyring error: {e}")))?;
     let api_key = entry
         .get_password()
         .map_err(|e| HardwareError::Other(format!("Failed to read API key: {e}")))?;
@@ -215,8 +212,7 @@ pub async fn test_connection(
     ai_daily_analyses: u64,
 ) -> HardwareResult<String> {
     // S23-005: Check telemetry consent before sending API key to external server.
-    let consent = get_telemetry_consent()
-        .map_err(|e| HardwareError::Other(e.to_string()))?;
+    let consent = get_telemetry_consent().map_err(|e| HardwareError::Other(e.to_string()))?;
     if consent != "granted" {
         return Err(HardwareError::Other("consent_denied".to_string()));
     }
@@ -227,9 +223,8 @@ pub async fn test_connection(
     // S26-001: Rate limit test_connection to prevent API cost abuse.
     crate::util::ai_usage::check_daily_limit(ai_daily_analyses).map_err(HardwareError::Other)?;
 
-    let entry =
-        Entry::new(KEYRING_SERVICE, KEYRING_USER)
-            .map_err(|e| HardwareError::Other(format!("Keyring error: {e}")))?;
+    let entry = Entry::new(KEYRING_SERVICE, KEYRING_USER)
+        .map_err(|e| HardwareError::Other(format!("Keyring error: {e}")))?;
     let api_key = entry
         .get_password()
         .map_err(|e| HardwareError::Other(format!("Failed to read API key: {e}")))?;

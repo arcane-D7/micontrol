@@ -17,9 +17,8 @@ use tauri::Manager;
 /// S29-002: Previously `delete_all_user_data()` only looked in `app_data_dir()`,
 /// missing files that are written to `%LOCALAPPDATA%\MiControl` via `elev_dir()`.
 fn local_data_dir() -> HardwareResult<PathBuf> {
-    let base = std::env::var("LOCALAPPDATA").map_err(|e| {
-        HardwareError::Other(format!("LOCALAPPDATA not set: {e}"))
-    })?;
+    let base = std::env::var("LOCALAPPDATA")
+        .map_err(|e| HardwareError::Other(format!("LOCALAPPDATA not set: {e}")))?;
     Ok(PathBuf::from(base).join("MiControl"))
 }
 
