@@ -28,6 +28,15 @@ use crate::util::panic::lock_or_recover;
 use tauri::State;
 
 #[tauri::command]
+pub async fn prepare_driver_install(
+    id: String,
+) -> Result<crate::hw::driver_prepare::PrepareDriverInstall, ErrorResponse> {
+    crate::hw::driver_prepare::prepare(id)
+        .await
+        .map_err(ErrorResponse::from)
+}
+
+#[tauri::command]
 pub fn get_driver_catalog() -> crate::hw::driver_catalog::DriverCatalog {
     crate::hw::driver_catalog::get_driver_catalog()
 }
