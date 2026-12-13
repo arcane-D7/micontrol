@@ -2417,5 +2417,22 @@
     "copy": "Copiar",
     "copied": "Copiado",
     "now": "Ahora"
+  },
+  "ish": {
+    "title": "Diagnóstico de sensores ISH",
+    "description": "Instantánea de solo lectura de sensores Windows disponibles mediante WinRT.",
+    "privacy": "No se transmite ni registra nada. Las lecturas solo se solicitan mientras este consentimiento está activado.",
+    "consent": "Permitir leer estos sensores en este dispositivo",
+    "status": {
+      "available": "disponible",
+      "unavailable": "no disponible",
+      "unknown": "desconocido"
+    },
+    "sensor": {
+      "Accelerometer": "Acelerómetro",
+      "Gyrometer": "Giroscopio",
+      "AmbientLightSensor": "Sensor de luz ambiental",
+      "Pedometer": "Podómetro"
+    }
   }
 }
