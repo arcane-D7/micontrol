@@ -4,7 +4,6 @@ use serde_json::Value;
 use std::{
     collections::HashMap,
     future::Future,
-    path::PathBuf,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use url::Url;
@@ -18,7 +17,6 @@ fn catalog_err(message: impl Into<String>) -> HardwareError {
 const PAGE_LIMIT: usize = 2 * 1024 * 1024;
 const PORTAL: &str = "https://www.mi.com/service/notebook/drivers/";
 const CDN_HOST: &str = "cdn.cnbj1.fds.api.mi-img.com";
-const CACHE_VERSION: u8 = 1;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -97,15 +95,6 @@ fn now_epoch() -> u64 {
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_secs()
-}
-
-fn cache_path(slug: &str) -> Option<PathBuf> {
-    let root = std::env::var_os("LOCALAPPDATA").map(PathBuf::from)?;
-    Some(
-        root.join("MiControl")
-            .join("drivercatalog")
-            .join(format!("{slug}.json")),
-    )
 }
 
 fn percent_encode_url(raw: &str) -> HardwareResult<String> {
@@ -359,21 +348,13 @@ fn stale_catalog(mut catalog: DriverCatalog, reason: impl Into<String>) -> Drive
 }
 
 fn cached_catalog(slug: &str) -> Option<DriverCatalog> {
-    let data = std::fs::read(cache_path(slug)?).ok()?;
-    let cached: CacheFile = serde_json::from_slice(&data).ok()?;
-    if cached.schema != CACHE_VERSION
-        || cached.catalog.model.as_deref() != Some(slug)
-        || cached.catalog.items.is_empty()
-    {
+    let store = crate::util::state_store::driver_catalog_store().ok()?;
+    let value = store.load().ok()??;
+    let cached = serde_json::from_value::<DriverCatalog>(value.get(slug)?.clone()).ok()?;
+    if cached.model.as_deref() != Some(slug) || cached.items.is_empty() {
         return None;
     }
-    Some(cached.catalog)
-}
-
-#[derive(Serialize, Deserialize)]
-struct CacheFile {
-    schema: u8,
-    catalog: DriverCatalog,
+    Some(cached)
 }
 
 pub fn get_driver_catalog() -> DriverCatalog {
@@ -577,19 +558,19 @@ async fn fetch_and_parse(
 }
 
 fn write_cache(model: &str, catalog: &DriverCatalog) -> HardwareResult<()> {
-    let path = cache_path(model).ok_or_else(|| catalog_err("LOCALAPPDATA indisponível"))?;
-    let parent = path
-        .parent()
-        .ok_or_else(|| catalog_err("Caminho de cache inválido"))?;
-    std::fs::create_dir_all(parent).map_err(|e| catalog_err(e.to_string()))?;
-    let bytes = serde_json::to_vec(&CacheFile {
-        schema: CACHE_VERSION,
-        catalog: catalog.clone(),
-    })
-    .map_err(|e| catalog_err(e.to_string()))?;
-    let temp = path.with_extension("json.tmp");
-    std::fs::write(&temp, bytes).map_err(|e| catalog_err(e.to_string()))?;
-    std::fs::rename(temp, path).map_err(|e| catalog_err(e.to_string()))
+    let store =
+        crate::util::state_store::driver_catalog_store().map_err(|e| catalog_err(e.to_string()))?;
+    let mut catalogs = match store.load().map_err(|e| catalog_err(e.to_string()))? {
+        Some(Value::Object(map)) => map,
+        _ => serde_json::Map::new(),
+    };
+    catalogs.insert(
+        model.to_owned(),
+        serde_json::to_value(catalog).map_err(|e| catalog_err(e.to_string()))?,
+    );
+    store
+        .save(&Value::Object(catalogs))
+        .map_err(|e| catalog_err(e.to_string()))
 }
 
 #[cfg(test)]

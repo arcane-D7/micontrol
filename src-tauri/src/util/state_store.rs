@@ -1540,6 +1540,32 @@ pub fn ambient_sensor_store_in(root: &Path) -> Store<AmbientSensorRecord> {
     ))
 }
 
+/// Cache of public driver catalogs, keyed by model slug. The value is a JSON
+/// object (`{ "TM2424": <DriverCatalog> }`) so the store contract stays
+/// independent of the hardware module that owns the catalog type.
+/// `%LOCALAPPDATA%\MiControl\state\driver_catalog.json`.
+pub fn driver_catalog_store() -> Result<Store<serde_json::Value>, StoreError> {
+    Ok(Store::new(StoreRegistry::spec(
+        StoreRoot::User,
+        "driver_catalog",
+        1,
+        AclPolicy::User,
+        DEFAULT_STATE_MAX_BYTES,
+    )?))
+}
+
+/// Driver-catalog store under an explicit root (tests).
+pub fn driver_catalog_store_in(root: &Path) -> Store<serde_json::Value> {
+    Store::new(StoreRegistry::spec_in(
+        StoreRoot::User,
+        root,
+        "driver_catalog",
+        1,
+        AclPolicy::User,
+        DEFAULT_STATE_MAX_BYTES,
+    ))
+}
+
 fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
