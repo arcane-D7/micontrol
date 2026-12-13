@@ -370,18 +370,7 @@ struct ElevCmd {
 /// (fun2, fun3) → purpose. Anything else is rejected at the dispatcher so a
 /// compromised webview cannot probe arbitrary EC registers.
 fn is_allowed_wmi_read(fun2: u16, fun3: u16) -> bool {
-    // FUN2_EC_FUNC=0x0800, FUN2_MI_INFO=0x0A00, FUN2_MISC=0x0C00, FUN2_SENSOR=0x1000
-    matches!(
-        (fun2, fun3),
-        (0x0800, 0x00) // current performance mode
-            | (0x1000, 0x01) // battery health
-            | (0x1000, 0x02) // charging limit (firmware level code, FRD1)
-            | (0x1000, 0x06) // adapter power
-            | (0x0A00, 0x05) // mi usage type
-            | (0x0A00, 0x07) // wmid type
-            | (0x0C00, 0x02) // lid open type
-            | (0x0C00, 0x03) // removable type
-    )
+    crate::hw::wmi_inventory::wmaa_read_mode(fun2, fun3).is_some()
 }
 
 /// S32-002: Allowlist of WMAA write combinations used by the app.

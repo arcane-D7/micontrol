@@ -36,6 +36,14 @@ pub fn get_npu_utilization() -> crate::hw::npu_util::NpuUtilization {
 const RAW_ECRAM_WRITE_MAX_BYTES: usize = 32;
 
 #[tauri::command]
+pub fn get_wmi_inventory() -> serde_json::Value {
+    serde_json::json!({
+        "methods": &crate::hw::wmi_inventory::WMI_METHODS,
+        "wmaaReadModes": &crate::hw::wmi_inventory::WMAA_READ_MODES,
+    })
+}
+
+#[tauri::command]
 pub async fn get_performance_mode(
     _state: State<'_, AppState>,
 ) -> Result<PerformanceMode, ErrorResponse> {
