@@ -9,6 +9,12 @@ use std::{
 };
 use url::Url;
 
+use crate::hw::errors::{HardwareError, HardwareResult};
+
+fn catalog_err(message: impl Into<String>) -> HardwareError {
+    HardwareError::Other(message.into())
+}
+
 const PAGE_LIMIT: usize = 2 * 1024 * 1024;
 const PORTAL: &str = "https://www.mi.com/service/notebook/drivers/";
 const CDN_HOST: &str = "cdn.cnbj1.fds.api.mi-img.com";
@@ -102,21 +108,26 @@ fn cache_path(slug: &str) -> Option<PathBuf> {
     )
 }
 
-fn percent_encode_url(raw: &str) -> Result<String, String> {
+fn percent_encode_url(raw: &str) -> HardwareResult<String> {
     let trimmed = raw.trim();
-    let url = Url::parse(trimmed).map_err(|e| format!("URL inválido: {e}"))?;
+    let url = Url::parse(trimmed).map_err(|e| catalog_err(format!("URL inválido: {e}")))?;
     if url.scheme() != "https" || url.host_str() != Some(CDN_HOST) {
-        return Err("URL fora da CDN oficial permitida".into());
+        return Err(catalog_err("URL fora da CDN oficial permitida"));
     }
     Ok(url.to_string())
 }
 
 /// Extract the PageData object using balanced braces, ignoring braces in JS strings.
-fn page_data_slice(html: &str) -> Result<&str, String> {
+fn page_data_slice(html: &str) -> HardwareResult<&str> {
     let marker = "PageData";
-    let start = html.find(marker).ok_or("PageData ausente")? + marker.len();
+    let start = html
+        .find(marker)
+        .ok_or_else(|| catalog_err("PageData ausente"))?
+        + marker.len();
     let rest = &html[start..];
-    let open_rel = rest.find('{').ok_or("PageData sem objecto")?;
+    let open_rel = rest
+        .find('{')
+        .ok_or_else(|| catalog_err("PageData sem objecto"))?;
     let open = start + open_rel;
     let bytes = html.as_bytes();
     let (mut depth, mut quoted, mut escaped) = (0i32, false, false);
@@ -144,7 +155,7 @@ fn page_data_slice(html: &str) -> Result<&str, String> {
             _ => {}
         }
     }
-    Err("PageData incompleto".into())
+    Err(catalog_err("PageData incompleto"))
 }
 
 fn size_from_description(value: &Value) -> Option<u64> {
@@ -265,18 +276,19 @@ fn walk_driver_views(value: &Value, out: &mut Vec<CatalogEntry>) {
     }
 }
 
-fn parse_catalog_html(html: &str) -> Result<Vec<CatalogEntry>, String> {
+fn parse_catalog_html(html: &str) -> HardwareResult<Vec<CatalogEntry>> {
     if html.len() > PAGE_LIMIT {
-        return Err("Página excede o limite de 2 MiB".into());
+        return Err(catalog_err("Página excede o limite de 2 MiB"));
     }
     let data = page_data_slice(html)?;
-    let value: Value = serde_json::from_str(data).map_err(|e| format!("PageData inválido: {e}"))?;
+    let value: Value =
+        serde_json::from_str(data).map_err(|e| catalog_err(format!("PageData inválido: {e}")))?;
     let mut entries = Vec::new();
     walk_driver_views(&value, &mut entries);
     let mut seen = std::collections::HashSet::new();
     entries.retain(|entry| seen.insert((entry.id.clone(), entry.url.clone())));
     if entries.is_empty() {
-        return Err("PageData sem download_url válido".into());
+        return Err(catalog_err("PageData sem download_url válido"));
     }
     Ok(entries)
 }
@@ -332,7 +344,7 @@ fn apply_manifest_probe<F>(
     previous: Option<&DriverCatalogItem>,
     probe: F,
 ) where
-    F: FnOnce(&str) -> Result<Manifest, String>,
+    F: FnOnce(&str) -> HardwareResult<Manifest>,
 {
     match probe(&item.url) {
         Ok(manifest) => update_item_manifest(item, manifest, previous),
@@ -422,23 +434,27 @@ pub async fn refresh_driver_catalog() -> DriverCatalog {
             catalog
         }
         Err(reason) => match previous {
-            Some(stale) => stale_catalog(stale, reason),
-            None => DriverCatalog::failed(Some(model), reason),
+            Some(stale) => stale_catalog(stale, reason.to_string()),
+            None => DriverCatalog::failed(Some(model), reason.to_string()),
         },
     }
 }
 
-async fn bounded_body(mut response: reqwest::Response) -> Result<Vec<u8>, String> {
+async fn bounded_body(mut response: reqwest::Response) -> HardwareResult<Vec<u8>> {
     if response
         .content_length()
         .is_some_and(|n| n > PAGE_LIMIT as u64)
     {
-        return Err("Resposta excede o limite de 2 MiB".into());
+        return Err(catalog_err("Resposta excede o limite de 2 MiB"));
     }
     let mut body = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|e| catalog_err(e.to_string()))?
+    {
         if body.len().saturating_add(chunk.len()) > PAGE_LIMIT {
-            return Err("Resposta excede o limite de 2 MiB".into());
+            return Err(catalog_err("Resposta excede o limite de 2 MiB"));
         }
         body.extend_from_slice(&chunk);
     }
@@ -457,7 +473,7 @@ where
     let direct = match get(page_url.clone(), None).await {
         Ok((status, body)) if (200..300).contains(&status) => String::from_utf8(body)
             .map_err(|_| "Página do portal não é UTF-8".to_owned())
-            .and_then(|html| parse_catalog_html(&html))
+            .and_then(|html| parse_catalog_html(&html).map_err(|e| e.to_string()))
             .map(|items| (items, "portal".to_owned())),
         Ok((status, _)) => Err(format!("Portal HTTP {status}")),
         Err(reason) => Err(format!("Falha no portal: {reason}")),
@@ -486,19 +502,22 @@ where
         .get("data")
         .and_then(Value::as_str)
         .ok_or("Fallback sem HTML em data")?;
-    Ok((parse_catalog_html(html)?, "portal_fallback".to_owned()))
+    Ok((
+        parse_catalog_html(html).map_err(|e| e.to_string())?,
+        "portal_fallback".to_owned(),
+    ))
 }
 
 async fn fetch_and_parse(
     model: &str,
     previous: Option<&DriverCatalog>,
-) -> Result<DriverCatalog, String> {
+) -> HardwareResult<DriverCatalog> {
     let client = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(8))
         .timeout(Duration::from_secs(20))
         .redirect(reqwest::redirect::Policy::none())
         .build()
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| catalog_err(e.to_string()))?;
     let (entries, source) = load_catalog_page(model, |url, referer| {
         let client = client.clone();
         async move {
@@ -508,11 +527,12 @@ async fn fetch_and_parse(
             }
             let response = request.send().await.map_err(|e| e.to_string())?;
             let status = response.status().as_u16();
-            let body = bounded_body(response).await?;
+            let body = bounded_body(response).await.map_err(|e| e.to_string())?;
             Ok((status, body))
         }
     })
-    .await?;
+    .await
+    .map_err(catalog_err)?;
     let mut items: Vec<_> = entries
         .into_iter()
         .map(|e| DriverCatalogItem {
@@ -556,18 +576,20 @@ async fn fetch_and_parse(
     })
 }
 
-fn write_cache(model: &str, catalog: &DriverCatalog) -> Result<(), String> {
-    let path = cache_path(model).ok_or("LOCALAPPDATA indisponível")?;
-    let parent = path.parent().ok_or("Caminho de cache inválido")?;
-    std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+fn write_cache(model: &str, catalog: &DriverCatalog) -> HardwareResult<()> {
+    let path = cache_path(model).ok_or_else(|| catalog_err("LOCALAPPDATA indisponível"))?;
+    let parent = path
+        .parent()
+        .ok_or_else(|| catalog_err("Caminho de cache inválido"))?;
+    std::fs::create_dir_all(parent).map_err(|e| catalog_err(e.to_string()))?;
     let bytes = serde_json::to_vec(&CacheFile {
         schema: CACHE_VERSION,
         catalog: catalog.clone(),
     })
-    .map_err(|e| e.to_string())?;
+    .map_err(|e| catalog_err(e.to_string()))?;
     let temp = path.with_extension("json.tmp");
-    std::fs::write(&temp, bytes).map_err(|e| e.to_string())?;
-    std::fs::rename(temp, path).map_err(|e| e.to_string())
+    std::fs::write(&temp, bytes).map_err(|e| catalog_err(e.to_string()))?;
+    std::fs::rename(temp, path).map_err(|e| catalog_err(e.to_string()))
 }
 
 #[cfg(test)]
