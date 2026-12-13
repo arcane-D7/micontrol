@@ -317,12 +317,12 @@ fn raise_main_window(app: &tauri::AppHandle) {
 #[tauri::command]
 fn delete_all_user_data(
     app: tauri::AppHandle,
-) -> Result<util::data_deletion::DeleteDataReport, String> {
+) -> crate::hw::errors::HardwareResult<util::data_deletion::DeleteDataReport> {
     util::data_deletion::delete_all_user_data(&app)
 }
 
 #[tauri::command]
-fn rotate_logs(app: tauri::AppHandle) -> Result<u32, String> {
+fn rotate_logs(app: tauri::AppHandle) -> crate::hw::errors::HardwareResult<u32> {
     util::data_deletion::rotate_logs(&app)
 }
 
