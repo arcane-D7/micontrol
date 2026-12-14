@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 
 use clap::{Args, Parser, Subcommand};
-use micontrol_linux::{hwmon, profile, sysfs::Sysfs};
+use micontrol_linux::{battery, hwmon, profile, sysfs::Sysfs};
 use std::{error::Error, process};
 
 #[derive(Debug, Parser)]
@@ -20,6 +20,7 @@ enum Command {
     Profile(ProfileArgs),
     Fans,
     Temps,
+    Battery(BatteryArgs),
 }
 
 #[derive(Debug, Args)]
@@ -31,6 +32,17 @@ struct ProfileArgs {
 #[derive(Debug, Subcommand)]
 enum ProfileAction {
     Set { name: String },
+}
+
+#[derive(Debug, Args)]
+struct BatteryArgs {
+    #[command(subcommand)]
+    action: Option<BatteryAction>,
+}
+
+#[derive(Debug, Subcommand)]
+enum BatteryAction {
+    Limit { percent: u16 },
 }
 
 fn main() {
@@ -52,6 +64,12 @@ fn run() -> Result<(), Box<dyn Error>> {
         }) => serde_json::to_value(profile::set(&sysfs, &name)?)?,
         Command::Fans => serde_json::to_value(hwmon::fans(&sysfs)?)?,
         Command::Temps => serde_json::to_value(hwmon::temperatures(&sysfs)?)?,
+        Command::Battery(BatteryArgs { action: None }) => {
+            serde_json::to_value(battery::read(&sysfs)?)?
+        }
+        Command::Battery(BatteryArgs {
+            action: Some(BatteryAction::Limit { percent }),
+        }) => serde_json::to_value(battery::set_limit(&sysfs, percent)?)?,
     };
 
     println!("{}", serde_json::to_string(&report)?);

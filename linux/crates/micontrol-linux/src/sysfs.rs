@@ -57,6 +57,22 @@ impl Sysfs {
         let mut file = OpenOptions::new().write(true).open(self.resolve(path))?;
         file.write_all(value.as_bytes())
     }
+
+    pub fn is_writable(&self, path: impl AsRef<Path>) -> io::Result<Option<bool>> {
+        match OpenOptions::new().write(true).open(self.resolve(path)) {
+            Ok(_) => Ok(Some(true)),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem
+                ) =>
+            {
+                Ok(Some(false))
+            }
+            Err(error) => Err(error),
+        }
+    }
 }
 
 #[cfg(test)]

@@ -5,9 +5,9 @@ Branch: `hermes/linux-minimal`
 
 ## Summary
 
-- Closed: 4 of 8 tasks
+- Closed: 5 of 8 tasks
 - Blocked: 0 of 8 tasks
-- Next: implement battery and charge-limit access
+- Next: implement the aggregate probe report
 
 ## Task log
 
@@ -45,7 +45,11 @@ Gates: `cargo fmt --check` passed; `cargo clippy --all-targets -- -D warnings` p
 
 ### 5. Battery and charge limit
 
-Status: pending
+Status: complete
+
+Added battery discovery and reporting for presence, capacity, status, charge threshold, and current-process writability. Charge-limit writes validate the percentage and require the sysfs attribute to exist; permission errors are reported without privilege escalation. Added the `battery` and `battery limit <percent>` JSON CLI commands.
+
+Gates: `cargo fmt --check` passed; `cargo clippy --all-targets -- -D warnings` passed; `cargo test` passed with 11 passed, 0 failed, and 0 ignored; `cargo build --release` passed. Verified by gate runner `lab-micontrol-t05` on 2026-12-14.
 
 ### 6. Aggregate probe report
 
