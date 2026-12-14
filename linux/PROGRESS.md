@@ -5,9 +5,9 @@ Branch: `hermes/linux-minimal`
 
 ## Summary
 
-- Closed: 2 of 8 tasks
+- Closed: 3 of 8 tasks
 - Blocked: 0 of 8 tasks
-- Next: implement platform profile read and write
+- Next: implement sorted hwmon fan and temperature discovery
 
 ## Task log
 
@@ -29,7 +29,11 @@ Gates: `cargo fmt --check` passed; `cargo clippy --all-targets -- -D warnings` p
 
 ### 3. Platform profile read and write
 
-Status: pending
+Status: complete
+
+Added profile and choices reads from the ACPI sysfs attributes, validation against kernel-provided choices, safe writes without privilege escalation, and JSON CLI output for `profile` and `profile set <name>`. Missing profile support returns a clear error; permission errors are reported without attempting elevation.
+
+Gates: `cargo fmt --check` passed; `cargo clippy --all-targets -- -D warnings` passed; `cargo test` passed with 6 passed, 0 failed, and 0 ignored; `cargo build --release` passed. Verified by gate runner `lab-micontrol-t03` on 2026-12-14.
 
 ### 4. Hwmon fans and temperatures
 

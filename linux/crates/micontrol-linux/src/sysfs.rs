@@ -1,5 +1,6 @@
 use std::{
-    fs, io,
+    fs::{self, OpenOptions},
+    io::{self, Write},
     path::{Path, PathBuf},
 };
 
@@ -50,6 +51,11 @@ impl Sysfs {
     pub fn read_trimmed(&self, path: impl AsRef<Path>) -> io::Result<Option<String>> {
         self.read_string(path)
             .map(|value| value.map(|text| text.trim().to_owned()))
+    }
+
+    pub fn write_string(&self, path: impl AsRef<Path>, value: &str) -> io::Result<()> {
+        let mut file = OpenOptions::new().write(true).open(self.resolve(path))?;
+        file.write_all(value.as_bytes())
     }
 }
 
