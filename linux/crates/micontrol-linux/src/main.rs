@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 
 use clap::{Args, Parser, Subcommand};
-use micontrol_linux::{battery, hwmon, profile, sysfs::Sysfs};
+use micontrol_linux::{battery, hwmon, profile, report, sysfs::Sysfs};
 use std::{error::Error, process};
 
 #[derive(Debug, Parser)]
@@ -21,6 +21,7 @@ enum Command {
     Fans,
     Temps,
     Battery(BatteryArgs),
+    Probe,
 }
 
 #[derive(Debug, Args)]
@@ -70,6 +71,7 @@ fn run() -> Result<(), Box<dyn Error>> {
         Command::Battery(BatteryArgs {
             action: Some(BatteryAction::Limit { percent }),
         }) => serde_json::to_value(battery::set_limit(&sysfs, percent)?)?,
+        Command::Probe => serde_json::to_value(report::probe(&sysfs)?)?,
     };
 
     println!("{}", serde_json::to_string(&report)?);

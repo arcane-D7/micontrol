@@ -11,16 +11,26 @@ pub struct ProfileInfo {
     pub choices: Vec<String>,
 }
 
-pub fn read(sysfs: &Sysfs) -> io::Result<ProfileInfo> {
-    let current = sysfs
-        .read_trimmed(CURRENT_PROFILE_PATH)?
-        .ok_or_else(|| unsupported(CURRENT_PROFILE_PATH))?;
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ProfileSnapshot {
+    pub current: Option<String>,
+    pub choices: Option<Vec<String>>,
+}
+
+pub fn read_optional(sysfs: &Sysfs) -> io::Result<ProfileSnapshot> {
+    let current = sysfs.read_trimmed(CURRENT_PROFILE_PATH)?;
     let choices = sysfs
         .read_trimmed(PROFILE_CHOICES_PATH)?
-        .unwrap_or_default()
-        .split_whitespace()
-        .map(str::to_owned)
-        .collect();
+        .map(|value| value.split_whitespace().map(str::to_owned).collect());
+    Ok(ProfileSnapshot { current, choices })
+}
+
+pub fn read(sysfs: &Sysfs) -> io::Result<ProfileInfo> {
+    let snapshot = read_optional(sysfs)?;
+    let current = snapshot
+        .current
+        .ok_or_else(|| unsupported(CURRENT_PROFILE_PATH))?;
+    let choices = snapshot.choices.unwrap_or_default();
 
     Ok(ProfileInfo { current, choices })
 }

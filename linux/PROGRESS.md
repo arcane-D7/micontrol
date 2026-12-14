@@ -5,9 +5,9 @@ Branch: `hermes/linux-minimal`
 
 ## Summary
 
-- Closed: 5 of 8 tasks
+- Closed: 6 of 8 tasks
 - Blocked: 0 of 8 tasks
-- Next: implement the aggregate probe report
+- Next: add checked-in sysfs fixtures and CLI tests
 
 ## Task log
 
@@ -53,7 +53,11 @@ Gates: `cargo fmt --check` passed; `cargo clippy --all-targets -- -D warnings` p
 
 ### 6. Aggregate probe report
 
-Status: pending
+Status: complete
+
+Added the aggregate `probe` JSON report with UTC RFC 3339 generation time, optional profile fields, fans, temperatures, battery, and sorted keyboard LED readings. Unsupported or absent sensor values serialize as `null` or empty arrays without probing the real `/sys` tree in tests.
+
+Gates: `cargo fmt --check` passed; `cargo clippy --all-targets -- -D warnings` passed; `cargo test` passed with 14 passed, 0 failed, and 0 ignored; `cargo build --release` passed. Verified by gate runner `lab-micontrol-t06` on 2026-12-14.
 
 ### 7. Sysfs fixtures and CLI tests
 
