@@ -45,7 +45,7 @@ use std::time::Duration;
 
 use crate::util::panic::lock_or_recover;
 
-use crate::hw::errors::HardwareResult;
+use crate::hw::errors::{HardwareError, HardwareResult};
 use anyhow::Context;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -1710,7 +1710,7 @@ fn is_script_action_enabled() -> bool {
 /// attacks where an attacker places a malicious `cmd.exe` in
 /// `C:\Users\attacker\bin\cmd.exe` (CWE-22, CWE-426).
 #[cfg(windows)]
-fn validate_script_path(interpreter: &str, path: &str) -> Result<(), String> {
+fn validate_script_path(interpreter: &str, path: &str) -> HardwareResult<()> {
     // Named interpreters are always allowed (they use System32 binaries).
     if interpreter == "powershell" || interpreter == "cmd" {
         return Ok(());
@@ -1727,11 +1727,11 @@ fn validate_script_path(interpreter: &str, path: &str) -> Result<(), String> {
                     }
                 }
             }
-            Err(format!(
+            Err(HardwareError::Hotkey(format!(
                 "Script executable '{path}' is not in the allowlist. \
                  Only cmd.exe, powershell.exe, wscript.exe, and cscript.exe \
                  from System32 are permitted."
-            ))
+            )))
         }
         Err(_) => {
             // Path does not exist (yet) , fall back to checking the file name
@@ -1742,9 +1742,9 @@ fn validate_script_path(interpreter: &str, path: &str) -> Result<(), String> {
             let file_name = match p.file_name().and_then(|n| n.to_str()) {
                 Some(n) => n.to_lowercase(),
                 None => {
-                    return Err(format!(
+                    return Err(HardwareError::Hotkey(format!(
                         "Script executable '{path}' has no valid file name component."
-                    ))
+                    )))
                 }
             };
 
@@ -1773,18 +1773,20 @@ fn validate_script_path(interpreter: &str, path: &str) -> Result<(), String> {
                 }
             }
 
-            Err(format!(
+            Err(HardwareError::Hotkey(format!(
                 "Script executable '{path}' is not in the allowlist. \
                  Only cmd.exe, powershell.exe, wscript.exe, and cscript.exe \
                  from System32 are permitted."
-            ))
+            )))
         }
     }
 }
 
 #[cfg(not(windows))]
-fn validate_script_path(_interpreter: &str, _path: &str) -> Result<(), String> {
-    Err("Script actions are not supported on this platform".to_string())
+fn validate_script_path(_interpreter: &str, _path: &str) -> HardwareResult<()> {
+    Err(HardwareError::Hotkey(
+        "Script actions are not supported on this platform".to_string(),
+    ))
 }
 
 /// Compute the SHA-256 hash of a script identifier (interpreter + path + args).
@@ -1836,7 +1838,11 @@ fn has_consent(interpreter: &str, path: &str, args: &[String]) -> bool {
 ///
 /// S29-001: Removed `#[cfg(test)]` , this function must be available in production
 /// builds so the `grant_script_consent` Tauri command can call it.
-pub(crate) fn grant_consent(interpreter: &str, path: &str, args: &[String]) -> Result<(), String> {
+pub(crate) fn grant_consent(
+    interpreter: &str,
+    path: &str,
+    args: &[String],
+) -> HardwareResult<()> {
     let hash = script_hash(interpreter, path, args);
     let consent_file = consent_path();
 
@@ -1849,9 +1855,10 @@ pub(crate) fn grant_consent(interpreter: &str, path: &str, args: &[String]) -> R
         obj.insert(hash, serde_json::json!(true));
     }
 
-    let json =
-        serde_json::to_string_pretty(&map).map_err(|e| format!("Cannot serialize consent: {e}"))?;
-    std::fs::write(&consent_file, json).map_err(|e| format!("Cannot write consent file: {e}"))?;
+    let json = serde_json::to_string_pretty(&map)
+        .map_err(|e| HardwareError::Other(format!("Cannot serialize consent: {e}")))?;
+    std::fs::write(&consent_file, json)
+        .map_err(|e| HardwareError::Other(format!("Cannot write consent file: {e}")))?;
 
     // Restrict the ACL on the consent file.
     if let Err(e) = crate::util::auth::restrict_file_acl(&consent_file) {
@@ -1883,7 +1890,7 @@ fn check_script_action(interpreter: &str, path: &str, args: &[String]) -> Script
 
     // 2. Allowlist check
     if let Err(e) = validate_script_path(interpreter, path) {
-        return ScriptCheckResult::NotAllowlisted(e);
+        return ScriptCheckResult::NotAllowlisted(e.to_string());
     }
 
     // 3. Consent check
