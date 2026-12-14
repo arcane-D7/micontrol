@@ -16,7 +16,13 @@ function ObservationRow({
   detail?: string;
 }) {
   const value = loading ? t('common.loading') : (item?.value ?? t('system.systemHealth.unknown'));
-  const status = loading ? 'loading' : !item?.value ? 'unknown' : item.stale ? 'stale' : 'current';
+  const status = loading
+    ? 'loading'
+    : item?.stale
+      ? 'stale'
+      : item?.value == null || item.value === ''
+        ? 'unknown'
+        : 'current';
   const statusText =
     status === 'loading'
       ? t('common.loading')

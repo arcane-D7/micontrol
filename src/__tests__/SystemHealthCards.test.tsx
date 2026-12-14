@@ -90,6 +90,36 @@ it('shows separate loading states until ME and BIOS resolve, then shows source a
   expect(screen.getByText('SMBIOS · Observed at bios-time')).toBeInTheDocument();
 });
 
+it('shows stale status even when a stale reading has no value', async () => {
+  invoke.mockImplementation((command: string) => {
+    if (command === 'get_me_health') {
+      return Promise.resolve({
+        fw_version: { ...unknown('WMI FWVersion'), stale: true },
+        health_state: { value: '0', source: 'WMI HealthState', timestamp: 'me-time', stale: false },
+        manageability_mode: unknown('WMI ManageabilityMode'),
+        user_segment_type: unknown('WMI UserSegmentType'),
+        events: unknown('Event Log'),
+        services: [],
+      });
+    }
+    return Promise.resolve({
+      version: unknown('WMI BIOS'),
+      release_date: unknown('WMI BIOS date'),
+      cpuid: unknown('WMI Processor ID'),
+      cpuid_signature: unknown('CPUID signature'),
+      microcode_revision: unknown('Active CPU microcode'),
+      microcode_revision_raw: unknown('Raw registry revision'),
+    });
+  });
+  render(<SystemHealthCards />);
+
+  const firmwareRow = await screen.findByText('Firmware version');
+  expect(firmwareRow.closest('.system-health-row')).toHaveTextContent('Stale');
+  const healthRow = screen.getByText('Health state').closest('.system-health-row');
+  expect(healthRow).toHaveTextContent('0');
+  expect(healthRow).toHaveTextContent('Current');
+});
+
 it('shows Unknown only after an actual ME and BIOS request failure', async () => {
   invoke.mockRejectedValue(new Error('provider failed'));
   render(<SystemHealthCards />);
