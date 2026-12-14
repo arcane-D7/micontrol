@@ -1,0 +1,16 @@
+# MiControl Linux Port Complete
+
+Completed: 2026-12-14
+Branch: `hermes/linux-minimal`
+
+All eight tasks from `LINUX-BRIEF.md` are complete. The Linux-only Rust workspace provides the `micontrol-linux` CLI for platform profiles, hwmon fans and temperatures, battery status and charge limits, keyboard LEDs, and the aggregate JSON probe. Sysfs access is rooted at `MICONTROL_SYSFS_ROOT`, which defaults to `/`.
+
+Validation completed:
+
+- The four required gates passed for every task: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, and `cargo build --release`.
+- The complete suite contains 21 passing tests, 0 failures, and 0 ignored tests.
+- All hardware-dependent tests use sysfs fixtures. No test accessed the VM's real `/sys` tree.
+- The implementation adds no `unsafe`, daemon, runtime network access, or dependencies beyond `clap`, `serde`, and `serde_json`.
+- ERAM and EC Log remain out of scope.
+
+Software tasks: 8 complete, 0 blocked. The remaining real-hardware follow-up is to run the CLI on the Xiaomi TM2424 with a kernel that supports `bitland-mifs-wmi` and confirm which interfaces that laptop exposes.
