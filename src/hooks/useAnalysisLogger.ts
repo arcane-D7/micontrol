@@ -13,6 +13,7 @@ import { useEffect, useRef, useCallback } from 'react';
 import type { useHardware } from './useHardware';
 import type { useSettings as UseSettings } from './useSettings';
 import type { AnalysisLogEntry } from '../types/settings';
+import { getObservedPerformanceSnapshot } from '../lib/observedPerformance';
 
 type Hardware = ReturnType<typeof useHardware>;
 type Settings = ReturnType<typeof UseSettings>;
@@ -132,6 +133,8 @@ export function useAnalysisLogger(hw: Hardware, ai: Settings) {
     const fan = h.fan;
     const sys = h.systemInfo;
     const bat = h.battery;
+    const observed = getObservedPerformanceSnapshot(fan, sys);
+    if (!observed) return;
 
     let procs: Array<{ name: string; cpu_pct: number; memory_mb: number }> = [];
     try {
@@ -148,11 +151,11 @@ export function useAnalysisLogger(hw: Hardware, ai: Settings) {
       id: generateId(),
       ts: new Date().toISOString(),
       mode: h.performanceMode ?? 'unknown',
-      cpu_temp: fan?.cpu_temp_celsius ?? 0,
-      gpu_temp: fan?.gpu_temp_celsius ?? 0,
-      tdp_watts: fan?.tdp_watts ?? null,
-      cpu_pct: sys?.cpu_usage ?? 0,
-      gpu_pct: sys?.gpu_usage ?? 0,
+      cpu_temp: observed.cpu_temp_celsius,
+      gpu_temp: observed.gpu_temp_celsius,
+      tdp_watts: observed.tdp_watts,
+      cpu_pct: observed.cpu_usage,
+      gpu_pct: observed.gpu_usage,
       battery_level: bat?.level ?? null,
       is_charging: bat?.is_charging ?? false,
       top_processes: procs,

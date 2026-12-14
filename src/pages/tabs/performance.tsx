@@ -15,6 +15,7 @@ import {
 import type { Hardware, AiSettings, PerfDebugInfo } from './shared';
 import type { PowerProfilesController } from '../../hooks/usePowerProfiles';
 import { Icon } from '../../components/ui/icons';
+import { getObservedPerformanceSnapshot } from '../../lib/observedPerformance';
 
 interface Props {
   hw: Hardware;
@@ -49,15 +50,16 @@ function PerformanceTab({ hw, ai, pp, onOpenSettings }: Props) {
     const writeEntry = () => {
       const f = fanRef.current;
       const s = sysRef.current;
-      if (!f && !s) return;
+      const observed = getObservedPerformanceSnapshot(f, s);
+      if (!observed) return;
       const entry = {
         ts: new Date().toISOString().replace('T', ' ').slice(0, 19),
         mode: modeRef.current,
-        cpu_temp: f?.cpu_temp_celsius ?? 0,
-        gpu_temp: f?.gpu_temp_celsius ?? 0,
-        tdp_watts: f?.tdp_watts ?? null,
-        cpu_pct: s?.cpu_usage ?? 0,
-        gpu_pct: s?.gpu_usage ?? 0,
+        cpu_temp: observed.cpu_temp_celsius,
+        gpu_temp: observed.gpu_temp_celsius,
+        tdp_watts: observed.tdp_watts,
+        cpu_pct: observed.cpu_usage,
+        gpu_pct: observed.gpu_usage,
         note: null,
       };
       void hw.writeAiPerfLog(entry);
