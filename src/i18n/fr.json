@@ -744,12 +744,13 @@
     "applied": "Paramètre enregistré",
     "error": "Échec de l'application du paramètre du pavé tactile",
     "applyFailed": "Pavé tactile: échec d'écriture matérielle",
-    "toastSensitivity": "Sensibilité appliquée",
+    "toastSensitivity": "Sensibilité",
     "toastHaptics": "Retour haptique",
-    "toastHapticsIntensity": "Intensité de vibration appliquée",
+    "toastHapticsIntensity": "Intensité de vibration",
     "toastGestureScreenshot": "Capture par geste",
-    "toastRepress": "Repress appliqué",
-    "toastEdgeSlide": "Edge slide"
+    "toastRepress": "Repress",
+    "toastEdgeSlide": "Edge slide",
+    "toastUnverified": "{setting} : demande acceptée, état matériel non vérifié{value}"
   },
   "touchpadHelp": {
     "summary": "Où toucher, et comment",
