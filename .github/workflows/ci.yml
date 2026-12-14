@@ -1,5 +1,9 @@
 name: CI
 
+# Merge-minimum gate (owner policy): only what validates a merge —
+# setup, install, lint/typecheck/tests via the repo's single source of
+# truth (scripts/health-check.mjs). No matrix, no packaging, no signing,
+# no artifact upload. Release packaging lives in release.yml (tags v*).
 on:
   pull_request:
     branches: [main]
@@ -17,10 +21,13 @@ concurrency:
 permissions: read-all
 
 jobs:
-  quality:
-    name: Quality checks
+  checks:
+    name: Lint, typecheck & tests
     runs-on: windows-latest
-    timeout-minutes: 30
+    # Clippy + test-rust compile the workspace sequentially in one job
+    # (merged from the old quality/test split to avoid paying the
+    # toolchain + pnpm setup twice).
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
 
@@ -62,9 +69,11 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             src-tauri/target
-          key: ${{ runner.os }}-rust-${{ hashFiles('src-tauri/Cargo.lock') }}-${{ hashFiles('src-tauri/**/*.rs', 'src-tauri/**/Cargo.toml') }}
+          # Keyed on Cargo.lock only (S70): hashing all .rs sources
+          # guaranteed a miss on every Rust commit; cargo reuses a restored
+          # target dir incrementally via the prefix restore-key.
+          key: ${{ runner.os }}-rust-${{ hashFiles('src-tauri/Cargo.lock') }}
           restore-keys: |
-            ${{ runner.os }}-rust-${{ hashFiles('src-tauri/Cargo.lock') }}-
             ${{ runner.os }}-rust-
 
       # Exactly the same checks as the local health check (single source of

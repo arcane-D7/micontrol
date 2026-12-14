@@ -1,15 +1,7 @@
 name: DriverStore Integrity Check
 
+# Off the merge path (owner policy): weekly schedule or manual only.
 on:
-  push:
-    paths:
-      - 'scripts/check-driverstore-integrity.ps1'
-      - 'scripts/driverstore-allowlist.json'
-      - '.github/workflows/driverstore-integrity.yml'
-  pull_request:
-    paths:
-      - 'scripts/check-driverstore-integrity.ps1'
-      - 'scripts/driverstore-allowlist.json'
   schedule:
     # Run weekly to catch driver updates
     - cron: '0 6 * * 1'

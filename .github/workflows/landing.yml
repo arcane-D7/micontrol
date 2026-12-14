@@ -1,15 +1,7 @@
 name: Deploy Landing Page
 
+# Manual-only (owner policy): no deploy from a plain merge to main.
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'src/landing/**'
-      - 'src/mocks/**'
-      - 'landing.html'
-      - 'public/landing/**'
-      - 'vite.config.landing.ts'
-      - '.github/workflows/landing.yml'
   workflow_dispatch:
 
 permissions:
