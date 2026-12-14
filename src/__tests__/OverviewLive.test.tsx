@@ -116,7 +116,7 @@ describe('OverviewLive: honestidade', () => {
 
     // 7 espaços sem leitura: CPU %, temp CPU, GPU %, temp GPU, RAM, nível e
     // estado da bateria. Se alguém trocar um deles por 0, este teste falha.
-    expect(screen.getAllByText('N/A')).toHaveLength(7);
+    expect(screen.getAllByText('–')).toHaveLength(7);
     expect(screen.queryByText('%')).toBeNull();
     expect(screen.queryByText('GB')).toBeNull();
   });
@@ -124,7 +124,7 @@ describe('OverviewLive: honestidade', () => {
   it('temperatura ausente é ":" mesmo com utilização presente', () => {
     renderLive({ fan: { ...FAN, cpu_temp_celsius: null, gpu_temp_celsius: null } });
     expect(screen.getByTestId('live-cpu')).toHaveTextContent('23');
-    expect(screen.getByTestId('live-cpu')).toHaveTextContent('N/A');
+    expect(screen.getByTestId('live-cpu')).toHaveTextContent('–');
   });
 });
 

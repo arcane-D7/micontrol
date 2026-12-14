@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, act, waitFor } from '@testing-library/react';
 import SystemHealthCards from '../components/SystemHealthCards';
+import { mockHardwareObservation } from '../mocks/tauri-api';
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke }));
 
 function unknown(source: string) {
-  return { value: null, source, timestamp: '2026-12-12T12:00:00Z', stale: false };
+  return mockHardwareObservation<string>('unknown', source);
 }
 
 beforeEach(() => {
@@ -90,8 +91,38 @@ it('shows separate loading states until ME and BIOS resolve, then shows source a
   expect(screen.getByText('SMBIOS · Observed at bios-time')).toBeInTheDocument();
 });
 
+it('shows stale status even when a stale reading has no value', async () => {
+  invoke.mockImplementation((command: string) => {
+    if (command === 'get_me_health') {
+      return Promise.resolve({
+        fw_version: mockHardwareObservation<string>('stale', 'WMI FWVersion'),
+        health_state: { value: '0', source: 'WMI HealthState', timestamp: 'me-time', stale: false },
+        manageability_mode: mockHardwareObservation('null'),
+        user_segment_type: unknown('WMI UserSegmentType'),
+        events: unknown('Event Log'),
+        services: [],
+      });
+    }
+    return Promise.resolve({
+      version: unknown('WMI BIOS'),
+      release_date: unknown('WMI BIOS date'),
+      cpuid: unknown('WMI Processor ID'),
+      cpuid_signature: unknown('CPUID signature'),
+      microcode_revision: unknown('Active CPU microcode'),
+      microcode_revision_raw: unknown('Raw registry revision'),
+    });
+  });
+  render(<SystemHealthCards />);
+
+  const firmwareRow = await screen.findByText('Firmware version');
+  expect(firmwareRow.closest('.system-health-row')).toHaveTextContent('Stale');
+  const healthRow = screen.getByText('Health state').closest('.system-health-row');
+  expect(healthRow).toHaveTextContent('0');
+  expect(healthRow).toHaveTextContent('Current');
+});
+
 it('shows Unknown only after an actual ME and BIOS request failure', async () => {
-  invoke.mockRejectedValue(new Error('provider failed'));
+  invoke.mockRejectedValue(mockHardwareObservation('error', 'Mock ME/BIOS read'));
   render(<SystemHealthCards />);
   await waitFor(() => expect(screen.getAllByText('Unknown').length).toBeGreaterThan(1));
   expect(screen.queryByText('Loading...')).not.toBeInTheDocument();

@@ -9,18 +9,6 @@ interface Props {
   lastResult: PerformanceResult | null;
 }
 
-// Nominal PL1 (sustained) TDP setpoints per mode, used when RAPL measurement
-// is unavailable. Panther Lake firmware returns 0 from the ACPI Power Meter.
-const TDP_SETPOINTS: Record<string, number> = {
-  silence: 7,
-  balance: 15,
-  turbo: 25,
-  decepticon: 35,
-  smart: 15,
-  long_battery: 6,
-  smart_acceleration: 20,
-};
-
 function tempColor(temp: number): string {
   if (temp >= 90) return 'var(--error)';
   if (temp >= 75) return 'var(--warning)';
@@ -63,7 +51,12 @@ function Metric({ label, value, sub, bar }: MetricProps) {
   );
 }
 
-export default function PerformanceMonitor({ fan, systemInfo, currentMode, lastResult }: Props) {
+export default function PerformanceMonitor({
+  fan,
+  systemInfo,
+  currentMode: _currentMode,
+  lastResult,
+}: Props) {
   if (!fan && !systemInfo) return null;
 
   // Build METHOD_LABELS inside component so t() reflects current locale
@@ -80,26 +73,8 @@ export default function PerformanceMonitor({ fan, systemInfo, currentMode, lastR
   const cpuLoad = systemInfo?.cpu_usage ?? null;
   const gpuLoad = systemInfo?.gpu_usage ?? null;
 
-  // Setpoint for current mode (used as cap reference and fallback when RAPL is null)
-  const setpoint = TDP_SETPOINTS[currentMode] ?? null;
-  const tdpEstimated = tdp === null ? setpoint : null;
-  const tdpDisplay = tdp ?? tdpEstimated;
-  const tdpIsEstimated = tdp === null && tdpDisplay !== null;
-
-  const tdpLabel = tdpIsEstimated
-    ? t('performance.monitor.tdpEstLabel')
-    : t('performance.monitor.tdpRealLabel');
-  const tdpValueStr =
-    tdpDisplay !== null
-      ? tdpIsEstimated
-        ? `~${tdpDisplay.toFixed(0)} W`
-        : `${tdpDisplay.toFixed(1)} W`
-      : null;
-  // Below the real TDP, show the configured setpoint for context
-  const tdpSub =
-    !tdpIsEstimated && setpoint !== null
-      ? t('performance.monitor.tdpCapLine').replace('{value}', String(setpoint))
-      : undefined;
+  const tdpValueStr = tdp !== null ? `${tdp.toFixed(1)} W` : null;
+  const tdpLabel = t('performance.monitor.tdpRealLabel');
 
   return (
     <div className="card">
@@ -120,7 +95,7 @@ export default function PerformanceMonitor({ fan, systemInfo, currentMode, lastR
             cpuTemp != null ? (
               <span style={{ color: tempColor(cpuTemp) }}>{cpuTemp.toFixed(0)}°C</span>
             ) : (
-              <span style={{ color: 'var(--text-dim)', fontSize: 16 }}>N/A</span>
+              <span style={{ color: 'var(--text-dim)', fontSize: 16 }}>–</span>
             )
           }
           sub={
@@ -128,7 +103,9 @@ export default function PerformanceMonitor({ fan, systemInfo, currentMode, lastR
               <span style={{ color: 'var(--info)' }}>
                 {cpuLoad.toFixed(0)}% {t('performance.monitor.cpuLoad')}
               </span>
-            ) : undefined
+            ) : (
+              <span style={{ color: 'var(--text-dim)' }}>–</span>
+            )
           }
           bar={cpuTemp != null ? { pct: tempPct(cpuTemp), cls: 'temp' } : undefined}
         />
@@ -140,7 +117,7 @@ export default function PerformanceMonitor({ fan, systemInfo, currentMode, lastR
             gpuTemp != null ? (
               <span style={{ color: tempColor(gpuTemp) }}>{gpuTemp.toFixed(0)}°C</span>
             ) : (
-              <span style={{ color: 'var(--text-dim)', fontSize: 16 }}>N/A</span>
+              <span style={{ color: 'var(--text-dim)', fontSize: 16 }}>–</span>
             )
           }
           sub={
@@ -148,7 +125,9 @@ export default function PerformanceMonitor({ fan, systemInfo, currentMode, lastR
               <span style={{ color: 'var(--info)' }}>
                 {gpuLoad.toFixed(0)}% {t('performance.monitor.gpuLoad')}
               </span>
-            ) : undefined
+            ) : (
+              <span style={{ color: 'var(--text-dim)' }}>–</span>
+            )
           }
           bar={gpuTemp != null ? { pct: tempPct(gpuTemp), cls: 'gpu' } : undefined}
         />
@@ -157,18 +136,13 @@ export default function PerformanceMonitor({ fan, systemInfo, currentMode, lastR
         <Metric
           label={tdpLabel}
           value={
-            tdpValueStr !== null ? (
-              <span style={{ color: tdpColor(tdpDisplay!) }}>{tdpValueStr}</span>
+            tdp !== null ? (
+              <span style={{ color: tdpColor(tdp) }}>{tdpValueStr}</span>
             ) : (
-              <span style={{ color: 'var(--text-dim)', fontSize: 16 }}>N/A</span>
+              <span style={{ color: 'var(--text-dim)', fontSize: 16 }}>–</span>
             )
           }
-          sub={tdpSub}
-          bar={
-            tdpDisplay !== null
-              ? { pct: Math.min((tdpDisplay / 45) * 100, 100), cls: 'ram' }
-              : undefined
-          }
+          bar={tdp !== null ? { pct: Math.min((tdp / 45) * 100, 100), cls: 'ram' } : undefined}
         />
 
         {/* Fan , `null` RPM means "no sensor", which is not the same as 0 */}
