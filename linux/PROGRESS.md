@@ -5,9 +5,9 @@ Branch: `hermes/linux-minimal`
 
 ## Summary
 
-- Closed: 7 of 8 tasks
+- Closed: 8 of 8 tasks
 - Blocked: 0 of 8 tasks
-- Next: write Linux usage and driver troubleshooting documentation
+- Next: write `linux/DONE`, rerun final gates, commit, and verify the remote branch
 
 ## Task log
 
@@ -69,4 +69,8 @@ Gates: `cargo fmt --check` passed; `cargo clippy --all-targets -- -D warnings` p
 
 ### 8. README and driver troubleshooting
 
-Status: pending
+Status: complete
+
+Added `linux/README.md` with build and validation commands, CLI examples, the sysfs-root fixture workflow, write-permission behavior, a captured fixture report, and troubleshooting steps for `bitland-mifs-wmi`, the WMI GUIDs, and missing sysfs attributes. Documented that ERAM and EC Log are out of scope.
+
+Gates: `cargo fmt --check` passed; `cargo clippy --all-targets -- -D warnings` passed; `cargo test` passed with 21 passed, 0 failed, and 0 ignored; `cargo build --release` passed. Verified by gate runner `lab-micontrol-t08` on 2026-12-14.
