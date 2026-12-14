@@ -2132,8 +2132,7 @@ fn pipe_request(body: &str) -> HardwareResult<String> {
             }
         }
     }
-    write_result
-        .map_err(|e| HardwareError::Other(format!("WriteFile bridge pipe: {e}")))?;
+    write_result.map_err(|e| HardwareError::Other(format!("WriteFile bridge pipe: {e}")))?;
 
     // Read the response via overlapped I/O with per-read bounded waits until
     // the full JSON object is received (ends with '}').

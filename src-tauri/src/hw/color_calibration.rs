@@ -644,10 +644,8 @@ mod wcs {
             // ratchet (check-error-catalog gate).
             let result = (|| -> HardwareResult<()> {
                 let mscms = Mscms::load()?;
-                let proc = mscms.export(
-                    "WcsSetDefaultColorProfile",
-                    s!("WcsSetDefaultColorProfile"),
-                )?;
+                let proc =
+                    mscms.export("WcsSetDefaultColorProfile", s!("WcsSetDefaultColorProfile"))?;
                 // BOOL WcsSetDefaultColorProfile(scope, device, cpt, cpst, id, name)
                 let set_profile: unsafe extern "system" fn(
                     u32,

@@ -1838,11 +1838,7 @@ fn has_consent(interpreter: &str, path: &str, args: &[String]) -> bool {
 ///
 /// S29-001: Removed `#[cfg(test)]` , this function must be available in production
 /// builds so the `grant_script_consent` Tauri command can call it.
-pub(crate) fn grant_consent(
-    interpreter: &str,
-    path: &str,
-    args: &[String],
-) -> HardwareResult<()> {
+pub(crate) fn grant_consent(interpreter: &str, path: &str, args: &[String]) -> HardwareResult<()> {
     let hash = script_hash(interpreter, path, args);
     let consent_file = consent_path();
 

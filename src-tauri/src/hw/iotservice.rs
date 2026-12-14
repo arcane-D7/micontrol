@@ -449,8 +449,8 @@ fn derive_aes_key(key: &[u8]) -> [u8; 32] {
 fn encrypt_with_key(password: &str, key: &[u8], nonce_hex: &str) -> HardwareResult<String> {
     use aes_gcm::{aead::Aead, Aes256Gcm, KeyInit, Nonce};
 
-    let nonce_bytes = hex::decode(nonce_hex)
-        .map_err(|e| HardwareError::Other(format!("Invalid nonce: {e}")))?;
+    let nonce_bytes =
+        hex::decode(nonce_hex).map_err(|e| HardwareError::Other(format!("Invalid nonce: {e}")))?;
     // AES-GCM requires a 12-byte nonce; truncate the 16-byte nonce to 12 bytes
     let nonce_12: Vec<u8> = nonce_bytes.into_iter().take(12).collect();
     if nonce_12.len() != 12 {
@@ -488,8 +488,8 @@ fn decrypt_with_key(encrypted: &str, key: &[u8]) -> HardwareResult<String> {
     let nonce_hex = parts[0];
     let encrypted_hex = parts[1];
 
-    let nonce_bytes = hex::decode(nonce_hex)
-        .map_err(|e| HardwareError::Other(format!("Invalid nonce: {e}")))?;
+    let nonce_bytes =
+        hex::decode(nonce_hex).map_err(|e| HardwareError::Other(format!("Invalid nonce: {e}")))?;
     // AES-GCM requires a 12-byte nonce; truncate the 16-byte nonce to 12 bytes
     let nonce_12: Vec<u8> = nonce_bytes.into_iter().take(12).collect();
     if nonce_12.len() != 12 {

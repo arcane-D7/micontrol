@@ -168,7 +168,9 @@ pub async fn reveal_in_explorer(app: AppHandle, path: String) -> Result<(), Erro
 
     let is_allowed = canonical.starts_with(&app_data) || canonical.starts_with(&export_dir);
     if !is_allowed {
-        return Err("Access denied: path is outside the allowed directories".to_string().into());
+        return Err("Access denied: path is outside the allowed directories"
+            .to_string()
+            .into());
     }
 
     #[cfg(windows)]
