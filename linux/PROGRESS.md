@@ -5,9 +5,9 @@ Branch: `hermes/linux-minimal`
 
 ## Summary
 
-- Closed: 3 of 8 tasks
+- Closed: 4 of 8 tasks
 - Blocked: 0 of 8 tasks
-- Next: implement sorted hwmon fan and temperature discovery
+- Next: implement battery and charge-limit access
 
 ## Task log
 
@@ -37,7 +37,11 @@ Gates: `cargo fmt --check` passed; `cargo clippy --all-targets -- -D warnings` p
 
 ### 4. Hwmon fans and temperatures
 
-Status: pending
+Status: complete
+
+Added hwmon discovery, fan RPM reads, temperature conversion from millidegrees Celsius, optional labels, stable name-based ordering, and JSON CLI commands `fans` and `temps`. A missing hwmon root returns empty sensor lists; tests use synthetic sysfs trees.
+
+Gates: `cargo fmt --check` passed; `cargo clippy --all-targets -- -D warnings` passed; `cargo test` passed with 8 passed, 0 failed, and 0 ignored; `cargo build --release` passed. Verified by gate runner `lab-micontrol-t04` on 2026-12-14.
 
 ### 5. Battery and charge limit
 
