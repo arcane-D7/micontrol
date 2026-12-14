@@ -5,9 +5,9 @@ Branch: `hermes/linux-minimal`
 
 ## Summary
 
-- Closed: 1 of 8 tasks
+- Closed: 2 of 8 tasks
 - Blocked: 0 of 8 tasks
-- Next: implement configurable sysfs root and tolerant file reads
+- Next: implement platform profile read and write
 
 ## Task log
 
@@ -21,7 +21,11 @@ Gates: `cargo fmt --check` passed; `cargo clippy --all-targets -- -D warnings` p
 
 ### 2. Configurable sysfs root and tolerant reads
 
-Status: pending
+Status: complete
+
+Added `Sysfs` root injection, `MICONTROL_SYSFS_ROOT` resolution with `/` as the default, absolute sysfs path mapping beneath the configured root, and trimmed reads that treat missing files as absent while propagating other I/O errors. Unit tests use isolated temporary fixture roots, not `/sys`.
+
+Gates: `cargo fmt --check` passed; `cargo clippy --all-targets -- -D warnings` passed; `cargo test` passed with 3 passed, 0 failed, and 0 ignored; `cargo build --release` passed. Verified by gate runner `lab-micontrol-t02-r2` on 2026-12-14.
 
 ### 3. Platform profile read and write
 
