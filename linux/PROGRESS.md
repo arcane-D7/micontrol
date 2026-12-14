@@ -5,9 +5,9 @@ Branch: `hermes/linux-minimal`
 
 ## Summary
 
-- Closed: 6 of 8 tasks
+- Closed: 7 of 8 tasks
 - Blocked: 0 of 8 tasks
-- Next: add checked-in sysfs fixtures and CLI tests
+- Next: write Linux usage and driver troubleshooting documentation
 
 ## Task log
 
@@ -61,7 +61,11 @@ Gates: `cargo fmt --check` passed; `cargo clippy --all-targets -- -D warnings` p
 
 ### 7. Sysfs fixtures and CLI tests
 
-Status: pending
+Status: complete
+
+Added checked-in sysfs fixtures for all-present hardware, no battery, no hwmon, and a charge-limit attribute copied read-only during the test. CLI integration tests exercise `probe`, `profile`, fans, temperatures, battery reads, successful profile and battery writes, missing fields, and permission-denied handling. Every test passes an explicit `MICONTROL_SYSFS_ROOT` fixture path.
+
+Gates: `cargo fmt --check` passed; `cargo clippy --all-targets -- -D warnings` passed; `cargo test` passed with 21 passed, 0 failed, and 0 ignored; `cargo build --release` passed. Verified by gate runner `lab-micontrol-t07` on 2026-12-14.
 
 ### 8. README and driver troubleshooting
 
