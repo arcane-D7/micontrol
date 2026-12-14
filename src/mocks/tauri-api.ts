@@ -10,6 +10,7 @@ import type {
   BiosHardwareInfo,
   MeHealth,
   HardwareCapabilities,
+  HardwareObservation,
   HardwareProfile,
   OverviewSnapshot,
   PerformanceMode,
@@ -17,6 +18,31 @@ import type {
   UpdateStatus,
   XiaomiDriverInfo,
 } from '../types/hardware';
+
+// ── Hardware observation scenarios for UI tests and mock mode ────────────────
+
+export type MockObservationState = 'unknown' | 'null' | 'stale' | 'error';
+
+/** Build backend-shaped outcomes without turning missing data into a number. */
+export function mockHardwareObservation<T>(
+  state: 'unknown' | 'stale',
+  source?: string,
+): HardwareObservation<T>;
+export function mockHardwareObservation(state: 'null', source?: string): null;
+export function mockHardwareObservation(state: 'error', source?: string): Error;
+export function mockHardwareObservation<T>(
+  state: MockObservationState,
+  source = 'Mock hardware source',
+): HardwareObservation<T> | null | Error {
+  if (state === 'error') return new Error('Mock hardware read failed');
+  if (state === 'null') return null;
+  return {
+    value: null,
+    source,
+    timestamp: '2026-12-12T12:00:00Z',
+    stale: state === 'stale',
+  };
+}
 
 // ── Persisted mock state (simulates registry / IPC) ─────────────────────────
 

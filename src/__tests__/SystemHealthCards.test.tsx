@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, act, waitFor } from '@testing-library/react';
 import SystemHealthCards from '../components/SystemHealthCards';
+import { mockHardwareObservation } from '../mocks/tauri-api';
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke }));
 
 function unknown(source: string) {
-  return { value: null, source, timestamp: '2026-12-12T12:00:00Z', stale: false };
+  return mockHardwareObservation<string>('unknown', source);
 }
 
 beforeEach(() => {
@@ -94,9 +95,9 @@ it('shows stale status even when a stale reading has no value', async () => {
   invoke.mockImplementation((command: string) => {
     if (command === 'get_me_health') {
       return Promise.resolve({
-        fw_version: { ...unknown('WMI FWVersion'), stale: true },
+        fw_version: mockHardwareObservation<string>('stale', 'WMI FWVersion'),
         health_state: { value: '0', source: 'WMI HealthState', timestamp: 'me-time', stale: false },
-        manageability_mode: unknown('WMI ManageabilityMode'),
+        manageability_mode: mockHardwareObservation('null'),
         user_segment_type: unknown('WMI UserSegmentType'),
         events: unknown('Event Log'),
         services: [],
@@ -121,7 +122,7 @@ it('shows stale status even when a stale reading has no value', async () => {
 });
 
 it('shows Unknown only after an actual ME and BIOS request failure', async () => {
-  invoke.mockRejectedValue(new Error('provider failed'));
+  invoke.mockRejectedValue(mockHardwareObservation('error', 'Mock ME/BIOS read'));
   render(<SystemHealthCards />);
   await waitFor(() => expect(screen.getAllByText('Unknown').length).toBeGreaterThan(1));
   expect(screen.queryByText('Loading...')).not.toBeInTheDocument();
