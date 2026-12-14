@@ -342,20 +342,19 @@ export default function PerformanceModeSelector({
                       </span>
                     )}
                   </span>
-                  {/* S60b: measured power/thermal spec row , peak TDP,
-                      sustained TDP and expected peak temperature. */}
+                  {/* Power limits are preferences, not readings from the hardware. */}
                   <span className="mode-btn-specs">
                     <span className="mode-btn-spec">
                       <span className="mode-btn-spec-label">
                         {t('performance.techDetails.peak')}
                       </span>
-                      <span className="mode-btn-spec-value">{MODE_SPECS[m.key].peakW}</span>
+                      <span className="mode-btn-spec-value">–</span>
                     </span>
                     <span className="mode-btn-spec">
                       <span className="mode-btn-spec-label">
                         {t('performance.techDetails.sustained')}
                       </span>
-                      <span className="mode-btn-spec-value">{MODE_SPECS[m.key].sustW}</span>
+                      <span className="mode-btn-spec-value">–</span>
                     </span>
                   </span>
                   <span className="mode-btn-desc">

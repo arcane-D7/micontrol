@@ -21,6 +21,13 @@ describe('PerformanceModeSelector', () => {
     expect(screen.getByText('Smart Acceleration')).toBeInTheDocument();
   });
 
+  it('does not present mode TDP setpoints as measured hardware values', () => {
+    render(<PerformanceModeSelector current="balance" onChange={mockOnChange} />);
+    const balance = screen.getByText('Balance').closest('button');
+    expect(balance).toHaveTextContent('–');
+    expect(balance).not.toHaveTextContent(/~\\d+ W/);
+  });
+
   it('marks the current mode as active', () => {
     render(<PerformanceModeSelector current="turbo" onChange={mockOnChange} />);
     const turboBtn = screen.getByText('Turbo').closest('button');
