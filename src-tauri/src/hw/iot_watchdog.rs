@@ -11,7 +11,7 @@
 //! ecram service, exactly like the first-run install path does. Recovery is
 //! gated by a bounded cooldown so a persisting failure does not spin.
 //!
-//! Isolation: fully standalone — only reads `iotservice::is_pipe_available()`
+//! Isolation: fully standalone , only reads `iotservice::is_pipe_available()`
 //! and calls the public service-management function. It never touches other
 //! hardware modules or the UI.
 
@@ -96,16 +96,16 @@ pub fn check_once() {
     // for a permanently absent service. Check the cooldown first and log at
     // debug level when we are merely waiting it out.
     if !watchdog().recovery_allowed() {
-        log::debug!("[iot_watchdog] IoT pipe unavailable — recovery on cooldown, skipping");
+        log::debug!("[iot_watchdog] IoT pipe unavailable , recovery on cooldown, skipping");
         return;
     }
 
-    log::warn!("[iot_watchdog] IoT pipe unavailable — attempting service recovery");
+    log::warn!("[iot_watchdog] IoT pipe unavailable , attempting service recovery");
 
     // Route the recovery through the elevated chain (MiControlBridge SYSTEM
     // service pipe, else the scheduled task). Creating/replacing the
     // `IoTSvc` service and copying into the DriverStore requires
-    // Administrator rights — calling `sc create` from the unprivileged app
+    // Administrator rights , calling `sc create` from the unprivileged app
     // process ALWAYS fails with access denied (error 5), spamming the log.
     // The elevated path runs as SYSTEM, so it succeeds silently.
     tauri::async_runtime::spawn(async move {

@@ -1,22 +1,22 @@
 //! Keyboard hotkey interception via WH_KEYBOARD_LL (low-level keyboard hook).
 //!
-//! **Option A — 3 fixed Xiaomi laptop keys:**
-//!   • Xiaomi AI Key   (VK_LAUNCH_APP1, 0xB6) — original Xiaomi AI assistant button
-//!   • Xiaomi PCM Key  (VK_LAUNCH_APP2, 0xB7) — Xiaomi PC Manager button
-//!   • Copilot Key     (0xC3 / 0xB7)          — Windows Copilot key (Win11 24H2+)
+//! **Option A , 3 fixed Xiaomi laptop keys:**
+//!   • Xiaomi AI Key   (VK_LAUNCH_APP1, 0xB6) , original Xiaomi AI assistant button
+//!   • Xiaomi PCM Key  (VK_LAUNCH_APP2, 0xB7) , Xiaomi PC Manager button
+//!   • Copilot Key     (0xC3 / 0xB7)          , Windows Copilot key (Win11 24H2+)
 //!
 //! Each key can be bound to: Nothing | Open URL | Launch App.
 //! Config is persisted to `%LOCALAPPDATA%\MiControl\hotkeys.json`.
 //!
 //! ─────────────────────────────────────────────────────────────────────────────
-//! TODO (Option B — Full Keyboard Remapping Module):
+//! TODO (Option B , Full Keyboard Remapping Module):
 //!
 //! 1. Replace `HotkeyMap` (3 fixed keys) with `Vec<CustomHotkey>` where each entry
 //!    has its own `vk_code: u32`, `scan_code: u32`, and `display_name: String`.
 //!
-//! 2. Add "detect key" mode: DONE — `start_detect_mode` / `get_detected_vk` implemented.
+//! 2. Add "detect key" mode: DONE , `start_detect_mode` / `get_detected_vk` implemented.
 //!
-//! 3. New `HotkeyAction` variants: DONE — `SetPerformanceMode`, `ToggleAiBrightness`,
+//! 3. New `HotkeyAction` variants: DONE , `SetPerformanceMode`, `ToggleAiBrightness`,
 //!    `MediaControl`, `Script` all implemented.
 //!
 //! 4. Add modifier key support (e.g. Ctrl+VK, Alt+VK, Win+VK combos).
@@ -78,14 +78,14 @@ fn is_key_down(vk: u32) -> bool {
         fn GetAsyncKeyState(v_key: i32) -> i16;
     }
     // SAFETY: GetAsyncKeyState is a lightweight Win32 query with no safety
-    // invariants — it reads the async key state and returns a short. The FFI
+    // invariants , it reads the async key state and returns a short. The FFI
     // signature matches the Win32 API exactly.
     let state = unsafe { GetAsyncKeyState(vk as i32) };
     // High-order bit is set if the key is down
     (state as u16 & 0x8000) != 0
 }
 
-/// Global hotkey config — written by Tauri commands, read by the hook callback.
+/// Global hotkey config , written by Tauri commands, read by the hook callback.
 static HOTKEY_CONFIG: OnceLock<Arc<RwLock<HotkeyMap>>> = OnceLock::new();
 
 /// Raw HHOOK handle stored as usize so it is `Send`-compatible.
@@ -107,7 +107,7 @@ static FOCUS_CALLBACK: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
 /// MiControl application window.  Used by `OpenMainWindow` action.
 static OPEN_MAIN_CALLBACK: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
 
-/// Remap state machine — tracks whether the user is in key-detect mode.
+/// Remap state machine , tracks whether the user is in key-detect mode.
 ///
 /// All transitions (begin, capture, cancel) go through a single Mutex so that
 /// concurrent access from the hook callback, timeout thread, WMI listener, and
@@ -130,7 +130,7 @@ static WMI_DEBOUNCE: OnceLock<Mutex<HashMap<u32, std::time::Instant>>> = OnceLoc
 
 /// Returns `true` if the given key code should be debounced (i.e. it fired
 /// within the last 400 ms).  Otherwise records the current time and returns
-/// `false` — the caller should process the event.
+/// `false` , the caller should process the event.
 ///
 /// Stale entries older than 60 seconds are purged on each call.
 fn wmi_key_debounced(key_code: u32) -> bool {
@@ -245,7 +245,7 @@ impl Default for KeyBinding {
     }
 }
 
-/// The full hotkey configuration — 3 fixed keys for Option A.
+/// The full hotkey configuration , 3 fixed keys for Option A.
 ///
 /// TODO (Option B): Replace with `Vec<CustomHotkey>` where each entry carries
 /// its own `vk_code: u32` and `scan_code: u32` discovered via detect-key mode.
@@ -300,7 +300,7 @@ pub fn load_config() -> HotkeyMap {
     let path = config_path();
     if let Ok(data) = std::fs::read_to_string(&path) {
         if let Ok(cfg) = serde_json::from_str::<HotkeyMap>(&data) {
-            // Upgrade ACL on existing config file — silently ignore errors.
+            // Upgrade ACL on existing config file , silently ignore errors.
             let _ = crate::util::auth::restrict_file_acl(&path);
             return migrate_config(cfg);
         }
@@ -348,11 +348,11 @@ pub fn save_config(config: &HotkeyMap) -> HardwareResult<()> {
     let json = serde_json::to_string_pretty(config).context("serialize hotkey config")?;
     std::fs::write(&path, json).context("write hotkeys.json")?;
 
-    // Restrict ACL on the config file — prevents other users from modifying
+    // Restrict ACL on the config file , prevents other users from modifying
     // hotkey actions (Script/LaunchApp injection vector, CWE-1104).
     if let Err(e) = crate::util::auth::restrict_file_acl(&path) {
         log::warn!("[hotkeys] Failed to restrict ACL on hotkeys.json: {e}");
-        // Don't fail — the file is written, just without ACL protection.
+        // Don't fail , the file is written, just without ACL protection.
     }
 
     Ok(())
@@ -399,7 +399,7 @@ pub fn start_detect_mode() {
         let mut state = lock_or_recover(&REMAP_STATE);
         *state = RemapState::AwaitingKey { captured_vk: 0 };
     }
-    log::info!("[hotkeys] Key detect mode started (10 s max — press any key)");
+    log::info!("[hotkeys] Key detect mode started (10 s max , press any key)");
     std::thread::spawn(|| {
         // Poll every 100 ms; exit early as soon as a key is detected.
         for _ in 0..100 {
@@ -471,16 +471,16 @@ pub fn is_hook_active() -> bool {
 /// Windows 11 24H2+ intercepts the Copilot key at the Shell level
 /// before any user-mode hook can see it. This function applies two fixes:
 ///
-/// 1. **Disable Windows Copilot interception** via registry policies — this
+/// 1. **Disable Windows Copilot interception** via registry policies , this
 ///    prevents the Windows Shell from consuming the key, allowing it to pass
 ///    through to WH_KEYBOARD_LL and Raw Input.
 ///
-/// 2. **Scancode Map remapping** (optional, requires reboot) — writes a
+/// 2. **Scancode Map remapping** (optional, requires reboot) , writes a
 ///    Scancode Map registry entry that remaps the Copilot key's scan code
 ///    to the target key at the keyboard class driver level. This is the most
 ///    robust approach because it works even before Windows processes the key.
 ///    We remap BOTH known Copilot scan sources: 0x6E/E0 (standard, VK 0xC3)
-///    and 0x86/00 (raw F23, VK 0x86 — emitted by Xiaomi Book Pro 14 2024 and
+///    and 0x86/00 (raw F23, VK 0x86 , emitted by Xiaomi Book Pro 14 2024 and
 ///    other OEM boards).
 ///
 /// This function is async because it dispatches through the elevated bridge.
@@ -535,7 +535,7 @@ async fn apply_copilot_fix_inner() -> CopilotApplyOutcome {
                 false
             }
         } else {
-            // Config not loaded yet — check the config file directly
+            // Config not loaded yet , check the config file directly
             let cfg = load_config();
             cfg.copilot_key.enabled
                 && matches!(cfg.copilot_key.action, HotkeyAction::RemapToKey { .. })
@@ -543,7 +543,7 @@ async fn apply_copilot_fix_inner() -> CopilotApplyOutcome {
     };
 
     if !should_apply {
-        log::debug!("[hotkeys] Copilot key not bound to RemapToKey — skipping Copilot fix");
+        log::debug!("[hotkeys] Copilot key not bound to RemapToKey , skipping Copilot fix");
         return outcome;
     }
     outcome.applied = true;
@@ -561,7 +561,17 @@ async fn apply_copilot_fix_inner() -> CopilotApplyOutcome {
     {
         Ok(result) => {
             if let Some(stdout) = result.get("stdout").and_then(|v| v.as_str()) {
-                log::info!("[hotkeys] Copilot policy set: {}", stdout.trim());
+                // The elevated script returns one result per line. Log them
+                // joined: a multi-line message leaves every following line
+                // without a timestamp/level prefix, which breaks log parsing
+                // (4 such lines per start in production).
+                let summary = stdout
+                    .lines()
+                    .map(str::trim)
+                    .filter(|line| !line.is_empty())
+                    .collect::<Vec<_>>()
+                    .join("; ");
+                log::info!("[hotkeys] Copilot policy set: {summary}");
             }
         }
         Err(e) => {
@@ -600,7 +610,7 @@ async fn apply_copilot_fix_inner() -> CopilotApplyOutcome {
             target_hi
         );
         // Scancode Map entry format: [target_lo, target_hi, source_lo, source_hi]
-        // Standard Win11 Copilot key source: scan 0x6E, extended (0xE0) — VK 0xC3.
+        // Standard Win11 Copilot key source: scan 0x6E, extended (0xE0) , VK 0xC3.
         // Xiaomi Book Pro 14 2024 (and some OEM boards) emit the raw F23 scan
         // 0x86, non-extended (0x00), which surfaces as VK 0x86.  We remap BOTH
         // sources so the Scancode Map works regardless of which the firmware
@@ -629,9 +639,9 @@ async fn apply_copilot_fix_inner() -> CopilotApplyOutcome {
             }
         }
     } else {
-        log::debug!("[hotkeys] No known scancode for remap target — skipping Scancode Map");
+        log::debug!("[hotkeys] No known scancode for remap target , skipping Scancode Map");
         outcome.note =
-            "No known scancode for this remap target — hook-only remap (no reboot)".into();
+            "No known scancode for this remap target , hook-only remap (no reboot)".into();
         outcome.reboot_required = false;
     }
     outcome
@@ -673,7 +683,7 @@ fn vk_to_scancode(vk: u32, extended: bool) -> Option<(u8, u8)> {
         0x09 => 0x0F,
         // Letters A-Z (0x41-0x5A)
         v if (0x41..=0x5A).contains(&v) => {
-            // Scan codes for letters are not alphabetical — use MapVirtualKey
+            // Scan codes for letters are not alphabetical , use MapVirtualKey
             #[cfg(windows)]
             {
                 extern "system" {
@@ -757,7 +767,7 @@ pub fn start_hook() -> Result<(), crate::hw::errors::HardwareError> {
     start_virtual_control_hid();
 
     // After requesting the service start, spawn a delayed background thread that
-    // opens every interesting HID device file directly — bypassing the Raw Input
+    // opens every interesting HID device file directly , bypassing the Raw Input
     // registration path and catching any device the VHF driver creates.
     start_hid_raw_reader();
 
@@ -802,6 +812,76 @@ pub fn stop_hook() {
 
 // ── Hook thread ───────────────────────────────────────────────────────────────
 
+/// `ERROR_HOTKEY_ALREADY_REGISTERED` (0x80070581) as an HRESULT.
+///
+/// Raised when the exact (modifiers, VK) pair is already owned by another
+/// window or process , the P7 case: `Win+Shift+F23` failed on every startup.
+fn is_hotkey_already_registered(code: windows::core::HRESULT) -> bool {
+    use windows::Win32::Foundation::ERROR_HOTKEY_ALREADY_REGISTERED;
+    code == windows::core::HRESULT::from_win32(ERROR_HOTKEY_ALREADY_REGISTERED.0)
+}
+
+/// Register a global hotkey, recovering from a stale registration.
+///
+/// P7: `RegisterHotKey(Win+Shift+F23)` returned 0x80070581 (already
+/// registered) once per startup. The registration can belong to:
+/// * a previous MiControl instance that has not exited yet (watchdog
+///   relaunch / user restart), or
+/// * another process that permanently owns the combination.
+///
+/// Strategy: unregister our own id, register, and on ALREADY_REGISTERED wait
+/// briefly and retry once , a dying previous instance releases the hotkey
+/// within a few hundred ms. If it is still taken we emit ONE clear WARN
+/// naming the key and continue (Raw Input / the low-level hook still see the
+/// key); never crash, never retry on every poll.
+#[cfg(windows)]
+fn register_hotkey_with_recovery(
+    hwnd: windows::Win32::Foundation::HWND,
+    id: i32,
+    mods: windows::Win32::UI::Input::KeyboardAndMouse::HOT_KEY_MODIFIERS,
+    vk: u32,
+    label: &str,
+) -> bool {
+    use std::time::Duration;
+    use windows::Win32::UI::Input::KeyboardAndMouse::{RegisterHotKey, UnregisterHotKey};
+
+    // Clear a stale registration left by a previous instance. Ignored: it
+    // fails when the hotkey belongs to another process (then the driver/Shell
+    // owns it and our register below reports ALREADY_REGISTERED).
+    let _ = unsafe { UnregisterHotKey(hwnd, id) };
+
+    for attempt in 0..2 {
+        match unsafe { RegisterHotKey(hwnd, id, mods, vk) } {
+            Ok(()) => {
+                log::info!("[hotkeys] RegisterHotKey {label} id={id} OK");
+                return true;
+            }
+            Err(e) if is_hotkey_already_registered(e.code()) => {
+                if attempt == 0 {
+                    // A previous MiControl instance may still be tearing down;
+                    // give it a moment and retry exactly once.
+                    std::thread::sleep(Duration::from_millis(200));
+                    let _ = unsafe { UnregisterHotKey(hwnd, id) };
+                    continue;
+                }
+                log::warn!(
+                    "[hotkeys] RegisterHotKey {label} id={id} unavailable: \
+                     ERROR_HOTKEY_ALREADY_REGISTERED (0x{:08X}) , another process \
+                     owns this hotkey; key detection still works via Raw Input / \
+                     WH_KEYBOARD_LL (not retrying)",
+                    e.code().0 as u32
+                );
+                return false;
+            }
+            Err(e) => {
+                log::warn!("[hotkeys] RegisterHotKey {label} id={id} failed: {e}");
+                return false;
+            }
+        }
+    }
+    false
+}
+
 fn hook_thread_main() {
     use windows::core::PCWSTR;
     use windows::Win32::Foundation::{HINSTANCE, HMODULE};
@@ -814,7 +894,7 @@ fn hook_thread_main() {
     };
 
     // Record this thread's ID so stop_hook() can post WM_QUIT.
-    // SAFETY: GetCurrentThreadId is a simple Win32 call with no safety invariants — it always succeeds.
+    // SAFETY: GetCurrentThreadId is a simple Win32 call with no safety invariants , it always succeeds.
     let tid = unsafe { GetCurrentThreadId() };
     HOOK_THREAD_ID.store(tid, Ordering::Relaxed);
 
@@ -865,7 +945,7 @@ fn hook_thread_main() {
     // ── Register Raw Input with RIDEV_INPUTSINK ─────────────────────────────
     // Devices registered:
     //  • UsagePage 0x01 / UsageId 0x06 = Standard keyboard (all typing keys + Xiaomi Key).
-    //  • UsagePage 0x0C / UsageId 0x01 = HID Consumer Controls — standard multimedia keys
+    //  • UsagePage 0x0C / UsageId 0x01 = HID Consumer Controls , standard multimedia keys
     //    and Xiaomi special keys (via VirtualControlHID VHF device).
     //  • UsagePage 0xFF00 / UsageId 0x000E = Vendor-specific (Xiaomi USB keyboard col05)
     //  • UsagePage 0xFFBC / UsageId 0x0088 = Vendor-specific (Xiaomi USB keyboard col04)
@@ -921,7 +1001,7 @@ fn hook_thread_main() {
     // revisions emit that raw sequence instead of synthesising VK 0xC3.
     {
         use windows::Win32::UI::Input::KeyboardAndMouse::{
-            RegisterHotKey, UnregisterHotKey, HOT_KEY_MODIFIERS, MOD_NOREPEAT, MOD_SHIFT, MOD_WIN,
+            HOT_KEY_MODIFIERS, MOD_NOREPEAT, MOD_SHIFT, MOD_WIN,
         };
         // Standard VK registrations (AI key, Xiaomi key, Copilot key).
         for (id, vk) in [
@@ -929,31 +1009,15 @@ fn hook_thread_main() {
             (102i32, VK_XIAOMI_KEY),
             (103i32, VK_COPILOT),
         ] {
-            // SAFETY: RegisterHotKey takes a valid HWND (created via
-            // CreateWindowExW), a unique ID, and a VK code. The HWND is alive
-            // for the duration of the hook thread.
             let mods = HOT_KEY_MODIFIERS(MOD_NOREPEAT.0);
-            // Best-effort: unregister first in case a previous instance left
-            // a stale registration (common after app restart without reboot).
-            let _ = unsafe { UnregisterHotKey(hwnd, id) };
-            match unsafe { RegisterHotKey(hwnd, id, mods, vk) } {
-                Ok(()) => log::info!("[hotkeys] RegisterHotKey VK={:#04X} id={id} OK", vk),
-                Err(e) => log::warn!(
-                    "[hotkeys] RegisterHotKey VK={:#04X} id={id} failed: {e}",
-                    vk
-                ),
-            }
+            let label = format!("VK={vk:#04X}");
+            // P7: unregister + single retry on ALREADY_REGISTERED, one clear log.
+            register_hotkey_with_recovery(hwnd, id, mods, vk, &label);
         }
         // Also register Win+Shift+F23 (alternate Copilot key path on some boards).
         // VK_F23 = 0x86.  MOD_WIN | MOD_SHIFT | MOD_NOREPEAT.
-        // Best-effort: unregister first to clear stale registrations from
-        // previous app instances (0x80070581 = ERROR_HOTKEY_ALREADY_REGISTERED).
-        let _ = unsafe { UnregisterHotKey(hwnd, 104i32) };
         let copilot_alt_mods = HOT_KEY_MODIFIERS(MOD_WIN.0 | MOD_SHIFT.0 | MOD_NOREPEAT.0);
-        match unsafe { RegisterHotKey(hwnd, 104i32, copilot_alt_mods, 0x86) } {
-            Ok(()) => log::info!("[hotkeys] RegisterHotKey Win+Shift+F23 id=104 OK"),
-            Err(e) => log::warn!("[hotkeys] RegisterHotKey Win+Shift+F23 id=104 failed: {e}"),
-        }
+        register_hotkey_with_recovery(hwnd, 104i32, copilot_alt_mods, 0x86, "Win+Shift+F23");
 
         // Also register the PLAIN F23 (VK 0x86) hotkey with no modifiers.
         // Xiaomi Book Pro 14 2024 and other OEM boards emit the raw F23 scan
@@ -961,20 +1025,16 @@ fn hook_thread_main() {
         // RegisterHotKey claims the plain VK at the Win32 level BEFORE the
         // Windows Shell can intercept it and open the "Copilot key" Settings
         // page.  Best-effort: if the Shell or another app already claimed it
-        // (ERROR_HOTKEY_ALREADY_REGISTERED) we log and continue — the
-        // WH_KEYBOARD_LL hook path still covers the plain F23.
-        let _ = unsafe { UnregisterHotKey(hwnd, 105i32) };
+        // the helper logs once and continues , the WH_KEYBOARD_LL hook path
+        // still covers the plain F23.
         let plain_f23_mods = HOT_KEY_MODIFIERS(MOD_NOREPEAT.0);
-        match unsafe { RegisterHotKey(hwnd, 105i32, plain_f23_mods, 0x86) } {
-            Ok(()) => log::info!("[hotkeys] RegisterHotKey plain F23 (0x86) id=105 OK"),
-            Err(e) => log::warn!("[hotkeys] RegisterHotKey plain F23 (0x86) id=105 failed: {e}"),
-        }
+        register_hotkey_with_recovery(hwnd, 105i32, plain_f23_mods, 0x86, "plain F23 (0x86)");
     }
 
     // ── Install WH_KEYBOARD_LL for key suppression (best-effort) ─────────────
     // Action triggering is handled by Raw Input above. This hook only prevents
     // bound keys from reaching Windows default handlers (e.g. Copilot panel).
-    // SAFETY: SetWindowsHookExW with WH_KEYBOARD_LL installs a global low-level keyboard hook. The callback pointer is valid for the lifetime of the hook thread. HMODULE::default() (NULL) is correct for global hooks — the hook is loaded from the current module.
+    // SAFETY: SetWindowsHookExW with WH_KEYBOARD_LL installs a global low-level keyboard hook. The callback pointer is valid for the lifetime of the hook thread. HMODULE::default() (NULL) is correct for global hooks , the hook is loaded from the current module.
     let hhook = unsafe {
         SetWindowsHookExW(
             WH_KEYBOARD_LL,
@@ -990,7 +1050,7 @@ fn hook_thread_main() {
             log::info!("[hotkeys] WH_KEYBOARD_LL installed for key suppression (thread {tid})");
         }
         None => {
-            log::warn!("[hotkeys] WH_KEYBOARD_LL not available — key suppression disabled, detection via Raw Input still works");
+            log::warn!("[hotkeys] WH_KEYBOARD_LL not available , key suppression disabled, detection via Raw Input still works");
         }
     }
 
@@ -1050,7 +1110,7 @@ unsafe extern "system" fn raw_input_wnd_proc(
     DefWindowProcW(hwnd, msg, wparam, lparam)
 }
 
-/// Primary key detection — called from `raw_input_wnd_proc` on every WM_INPUT.
+/// Primary key detection , called from `raw_input_wnd_proc` on every WM_INPUT.
 ///
 /// Raw Input with `RIDEV_INPUTSINK` is the modern replacement for WH_KEYBOARD_LL
 /// background monitoring. It works regardless of foreground window elevation and
@@ -1059,7 +1119,7 @@ unsafe extern "system" fn raw_input_wnd_proc(
 /// # Safety
 /// `lparam` must be a valid LPARAM from a WM_INPUT message, pointing to a RAWINPUT struct.
 /// The caller (`raw_input_wnd_proc`) guarantees this because Windows provides it.
-/// The RAWINPUT struct is read via GetRawInputData — no direct pointer dereference of lparam.
+/// The RAWINPUT struct is read via GetRawInputData , no direct pointer dereference of lparam.
 unsafe fn handle_keyboard_raw_input(lparam: isize) {
     use windows::Win32::UI::Input::{
         GetRawInputData, HRAWINPUT, RAWINPUT, RAWINPUTHEADER, RAWKEYBOARD, RAWMOUSE, RID_INPUT,
@@ -1094,7 +1154,7 @@ unsafe fn handle_keyboard_raw_input(lparam: isize) {
     // Validate buffer is large enough to contain at least the RAWINPUTHEADER
     // (24 bytes). The full RAWINPUT union is 48 bytes, but keyboard events are
     // only 40 bytes (header 24 + RAWKEYBOARD 16) and HID events vary. We must
-    // NOT reject events just because they're smaller than sizeof(RAWINPUT) —
+    // NOT reject events just because they're smaller than sizeof(RAWINPUT) ,
     // that would silently drop ALL keyboard events.
     if (written as usize) < std::mem::size_of::<RAWINPUTHEADER>() {
         log::warn!(
@@ -1120,7 +1180,7 @@ unsafe fn handle_keyboard_raw_input(lparam: isize) {
         0 => std::mem::size_of::<RAWINPUTHEADER>() + std::mem::size_of::<RAWMOUSE>(),
         1 => std::mem::size_of::<RAWINPUTHEADER>() + std::mem::size_of::<RAWKEYBOARD>(),
         2 => {
-            // HID — size is variable, check after reading the header
+            // HID , size is variable, check after reading the header
             std::mem::size_of::<RAWINPUTHEADER>()
         }
         _ => {
@@ -1141,10 +1201,10 @@ unsafe fn handle_keyboard_raw_input(lparam: isize) {
 
     match dw_type {
         2 => {
-            // RIM_TYPEHID — Consumer Controls or vendor-specific HID device.
+            // RIM_TYPEHID , Consumer Controls or vendor-specific HID device.
             // On Xiaomi laptops, Fn+F4/F7/F10 and special keys arrive here via:
-            //  • Consumer Controls (UsagePage 0x0C) — standard multimedia keys
-            //  • Vendor-specific (0xFF00/0xFFBC) — Xiaomi-defined key codes
+            //  • Consumer Controls (UsagePage 0x0C) , standard multimedia keys
+            //  • Vendor-specific (0xFF00/0xFFBC) , Xiaomi-defined key codes
             let hid = &(*raw).data.hid;
             let total = (hid.dwSizeHid.saturating_mul(hid.dwCount)) as usize;
             // SAFETY: bRawData is a fixed-size array in HID_DATA; we only access up to `total` bytes which are verified to be ≤ 64 by the saturating multiplication guard above.
@@ -1190,7 +1250,7 @@ unsafe fn handle_keyboard_raw_input(lparam: isize) {
             }
             return;
         }
-        1 => {} // RIM_TYPEKEYBOARD — handled below
+        1 => {} // RIM_TYPEKEYBOARD , handled below
         _ => return,
     }
 
@@ -1245,8 +1305,8 @@ unsafe fn handle_keyboard_raw_input(lparam: isize) {
 /// Windows Shell cannot intercept them (e.g. Copilot opening Settings).
 /// Both detect-mode recording and action dispatch happen here.
 fn handle_hotkey_message(id: i32) {
-    // id=104 is the Win+Shift+F23 alternate Copilot key path — treat as Copilot.
-    // id=105 is the plain F23 (VK 0x86) path — treat as Copilot.  This catches
+    // id=104 is the Win+Shift+F23 alternate Copilot key path , treat as Copilot.
+    // id=105 is the plain F23 (VK 0x86) path , treat as Copilot.  This catches
     // boards (Xiaomi Book Pro 14 2024) that emit the raw F23 scan code for the
     // Copilot key without synthesising VK 0xC3.
     let vk = match id {
@@ -1257,7 +1317,7 @@ fn handle_hotkey_message(id: i32) {
     };
     log::info!("[hotkeys] WM_HOTKEY id={id} VK={:#04X}", vk);
 
-    // During key-detect mode we must NOT inject the remap target — the user is
+    // During key-detect mode we must NOT inject the remap target , the user is
     // probing the physical key, and RegisterHotKey fires in parallel with the
     // LL hook (which passed the key through for detection).  Record the VK and
     // return early so detect mode stays clean.
@@ -1292,26 +1352,66 @@ fn handle_hotkey_message(id: i32) {
     }
 }
 
+/// What a HID consumer-control usage means for the microphone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ConsumerAudioKey {
+    /// Usage 0x00E2 , "Mute": mutes *playback*. Windows handles it; MiControl
+    /// must not show a microphone OSD or touch the capture endpoint.
+    OutputMute,
+    /// Usage 0x00CF (Microphone) / 0x0169 (AC Mute Microphone): the real
+    /// capture-mute keys (Fn+F4 on the Xiaomi keyboards reports one of these).
+    MicMute,
+    /// Not an audio key for this domain.
+    NotAudio,
+}
+
+/// Classify a HID consumer-control usage before acting on it.
+///
+/// Split out of [`dispatch_consumer_usage`] so the mapping is unit-testable:
+/// conflating [`ConsumerAudioKey::OutputMute`] with [`ConsumerAudioKey::MicMute`]
+/// is exactly the bug that made the mic OSD lie.
+fn classify_consumer_audio_key(usage: u16) -> ConsumerAudioKey {
+    match usage {
+        0x00E2 => ConsumerAudioKey::OutputMute,
+        0x00CF | 0x0169 => ConsumerAudioKey::MicMute,
+        _ => ConsumerAudioKey::NotAudio,
+    }
+}
+
 /// Dispatch action based on a HID Consumer Control usage code.
 ///
 /// Consumer usages come from the physical keyboard's Consumer Controls collection
 /// (UsagePage 0x0C) and from the VirtualControlHID VHF device (if running).
 /// Key → usage mappings for Xiaomi Book Pro 14 2024:
-///   Fn+F4  = mic mute       → 0x00CF (Microphone) or 0x00E2 (Mute)
+///   Fn+F4  = mic mute       → 0x00CF (Microphone) / 0x0169 (AC Mute Microphone)
 ///   Fn+F7  = Xiaomi AI key  → VK_LAUNCH_APP1 (keyboard path) or 0x01B3/0x01B6 (consumer)
 ///   Fn+F10 = keyboard light → 0x0271 (Backlight) or vendor-specific
 /// NOTE: Run app with detect mode (Settings → Hotkeys → "Detect Key") to find exact values.
 fn dispatch_consumer_usage(usage: u16) {
     log::info!("[hotkeys] Consumer usage {:#06X}", usage);
+    match classify_consumer_audio_key(usage) {
+        // 0x00E2 is the *output* mute usage: Windows mutes playback itself. It
+        // is NOT the microphone key , showing a mic OSD here (and toggling an
+        // internal bool) is what made the OSD claim a mute that never happened.
+        ConsumerAudioKey::OutputMute => {
+            log::info!("[hotkeys] Consumer: output mute key → left to Windows (no mic OSD)");
+            return;
+        }
+        // 0x00CF (Microphone) and 0x0169 (AC Mute Microphone) are real capture
+        // mute keys. Read the endpoint's actual state, flip it, and show an OSD
+        // that mirrors what the hardware reports afterwards.
+        ConsumerAudioKey::MicMute => {
+            log::info!("[hotkeys] Consumer: mic mute key → toggle capture endpoint + OSD");
+            // Spawns its own COM thread and returns immediately; the OSD shows
+            // the state the endpoint reports after the toggle.
+            crate::hw::mic::toggle_system_mic_mute_osd();
+            return;
+        }
+        ConsumerAudioKey::NotAudio => {}
+    }
+
     match usage {
         // ── Standard Consumer Controls ────────────────────────────────────────
-        // 0x00E2 = Mute (audio output mute)
-        // 0x00CF = Microphone (mic mute toggle, also seen on Xiaomi Fn+F4)
-        // 0x0169 = AC Mute Microphone (newer standard, same function)
-        0x00E2 | 0x00CF | 0x0169 => {
-            log::info!("[hotkeys] Consumer: mic/audio mute key → show OSD");
-            std::thread::spawn(crate::hw::osd::show_mic_mute_osd_toggle);
-        }
         // 0x0271 = Keyboard Backlight Brightness (HID usage)
         // 0x01BB = Keyboard Backlight toggle (Xiaomi specific, may vary)
         0x0271 | 0x01BB | 0x0073 => {
@@ -1327,14 +1427,14 @@ fn dispatch_consumer_usage(usage: u16) {
             dispatch_action(&HotkeyAction::FocusMicontrol);
         }
         _ => {
-            // Unknown usage — only log if in detect mode (already logged above at debug)
+            // Unknown usage , only log if in detect mode (already logged above at debug)
         }
     }
 }
 
 // ── Hook callback ─────────────────────────────────────────────────────────────
 
-/// Low-level keyboard hook procedure — suppression + RemapToKey.
+/// Low-level keyboard hook procedure , suppression + RemapToKey.
 ///
 /// Action dispatch and key detection are handled by `handle_keyboard_raw_input`
 /// via the Raw Input path (WM_INPUT / RIDEV_INPUTSINK), which is more reliable.
@@ -1346,13 +1446,13 @@ fn dispatch_consumer_usage(usage: u16) {
 /// IMPORTANT: during detect mode we must NOT suppress, because returning
 /// LRESULT(1) without calling CallNextHookEx blocks the key from reaching both
 /// RegisterHotKey (no WM_HOTKEY) *and* Raw Input (no WM_INPUT), leaving the
-/// remap state with captured_vk permanently at 0.  We record the VK here —
-/// the earliest interception point — and pass the key through.
+/// remap state with captured_vk permanently at 0.  We record the VK here ,
+/// the earliest interception point , and pass the key through.
 ///
 /// # Safety
 /// This is a WH_KEYBOARD_LL hook callback, called by the Windows hook dispatcher.
 /// n_code, w_param, and l_param are provided by the OS. When n_code >= 0 (HC_ACTION),
-/// l_param MUST point to a valid KBDLLHOOKSTRUCT — this is checked with the null guard below.
+/// l_param MUST point to a valid KBDLLHOOKSTRUCT , this is checked with the null guard below.
 unsafe extern "system" fn keyboard_hook_proc(
     n_code: i32,
     w_param: windows::Win32::Foundation::WPARAM,
@@ -1474,13 +1574,13 @@ unsafe extern "system" fn keyboard_hook_proc(
     // Some hardware / firmware revisions fire the raw F23 scan code for the
     // Copilot key instead of synthesising VK 0xC3.  Two sub-cases:
     //
-    //   a) Win+Shift+F23 — early firmware revisions emit this sequence.
+    //   a) Win+Shift+F23 , early firmware revisions emit this sequence.
     //      Intercept F23 when it arrives while LWin and LShift are held.
     //
-    //   b) Plain F23 — Xiaomi Book Pro 14 2024 and other OEM boards emit the
+    //   b) Plain F23 , Xiaomi Book Pro 14 2024 and other OEM boards emit the
     //      bare F23 (VK 0x86) scan code for the Copilot key.  The Windows Shell
     //      intercepts it at the Win32 level and opens the "Copilot key"
-    //      Settings page — but if our RegisterHotKey (id=105) or this LL hook
+    //      Settings page , but if our RegisterHotKey (id=105) or this LL hook
     //      claims it first, we can remap/suppress it like VK 0xC3.
     if vk == 0x86
     /* VK_F23 */
@@ -1619,7 +1719,7 @@ fn validate_script_path(interpreter: &str, path: &str) -> Result<(), String> {
     // Direct execution: validate the path against the canonical allowlist.
     match std::fs::canonicalize(path) {
         Ok(resolved) => {
-            // Path exists — compare the canonical form against each allowed path.
+            // Path exists , compare the canonical form against each allowed path.
             for allowed in ALLOWED_CANONICAL_PATHS {
                 if let Ok(allowed_canonical) = std::fs::canonicalize(allowed) {
                     if resolved == allowed_canonical {
@@ -1634,7 +1734,7 @@ fn validate_script_path(interpreter: &str, path: &str) -> Result<(), String> {
             ))
         }
         Err(_) => {
-            // Path does not exist (yet) — fall back to checking the file name
+            // Path does not exist (yet) , fall back to checking the file name
             // component, but ONLY if the parent directory is System32 or the
             // PowerShell v1.0 subdirectory.  This prevents
             // `C:\Users\attacker\bin\cmd.exe` from matching.
@@ -1734,7 +1834,7 @@ fn has_consent(interpreter: &str, path: &str, args: &[String]) -> bool {
 /// Called by the frontend Tauri command when the user clicks "Always Allow"
 /// in the consent dialog.
 ///
-/// S29-001: Removed `#[cfg(test)]` — this function must be available in production
+/// S29-001: Removed `#[cfg(test)]` , this function must be available in production
 /// builds so the `grant_script_consent` Tauri command can call it.
 pub(crate) fn grant_consent(interpreter: &str, path: &str, args: &[String]) -> Result<(), String> {
     let hash = script_hash(interpreter, path, args);
@@ -1829,7 +1929,7 @@ fn dispatch_action(action: &HotkeyAction) {
 
         // RemapToKey is handled entirely in keyboard_hook_proc (keydown + keyup).
         // When this function is reached via Raw Input (WM_INPUT) the LL hook has
-        // already injected the correct keys — do nothing here to avoid doubling.
+        // already injected the correct keys , do nothing here to avoid doubling.
         HotkeyAction::RemapToKey { .. } => {}
 
         HotkeyAction::FocusMicontrol => {
@@ -1849,7 +1949,7 @@ fn dispatch_action(action: &HotkeyAction) {
         }
 
         HotkeyAction::OpenUrl { url } => {
-            // Validate URL — only http and https schemes are allowed to prevent
+            // Validate URL , only http and https schemes are allowed to prevent
             // code execution via file://, javascript:, data: schemes (CWE-807).
             // Using url::Url::parse() instead of a prefix check prevents
             // bypasses like "javascript://example.com/%0aalert(1)".
@@ -1858,17 +1958,17 @@ fn dispatch_action(action: &HotkeyAction) {
                     let scheme = parsed.scheme();
                     if scheme != "http" && scheme != "https" {
                         log::warn!(
-                            "[hotkeys] OpenUrl rejected — invalid scheme '{scheme}' (only http/https allowed): '{url}'"
+                            "[hotkeys] OpenUrl rejected , invalid scheme '{scheme}' (only http/https allowed): '{url}'"
                         );
                         return;
                     }
                 }
                 Err(e) => {
-                    log::warn!("[hotkeys] OpenUrl rejected — invalid URL: '{url}' ({e})");
+                    log::warn!("[hotkeys] OpenUrl rejected , invalid URL: '{url}' ({e})");
                     return;
                 }
             }
-            // Use `explorer <url>` — works for http/https links.
+            // Use `explorer <url>` , works for http/https links.
             let result = std::process::Command::new("explorer")
                 .arg(url)
                 .creation_flags(CREATE_NO_WINDOW)
@@ -2199,7 +2299,7 @@ fn inject_key_event(_vk: u16, _scan: u16, _is_up: bool, _extended: bool) {}
 
 /// Remap the Copilot key (or any key bound to `RemapToKey`) by:
 ///   1. Releasing the spurious `LShift` and `LWin` that travel with it
-///      (only if they are actually held — gated on `GetAsyncKeyState`
+///      (only if they are actually held , gated on `GetAsyncKeyState`
 ///      to avoid TOCTOU races with time-based heuristics).
 ///   2. Injecting the target key-down.
 ///      The matching key-up is handled in the LL hook when the source key is released.
@@ -2411,8 +2511,13 @@ fn handle_hid_wmi_event(class_name: &str, class_idx: u32, active: bool, detail: 
         return; // Only act on key-down events.
     }
 
-    // Log every active WMI key event regardless of what happens next.
-    log::info!("[hotkeys] WMI key: class={class_name} detail={detail:02X?}");
+    // Raw event trace. DEBUG since the recheck of 2026-11-14: the IoT driver
+    // re-announces the same Fn key while it is held and the sampler logged
+    // 1 063 of these in 53 h (11 % of the app log) with no action attached.
+    // The dispatched action below stays at INFO, which is what a support
+    // report needs ("which action fired"), and RUST_LOG=debug brings the raw
+    // line back for Fn-key investigations.
+    log::debug!("[hotkeys] WMI key: class={class_name} detail={detail:02X?}");
 
     // Per-key debounce: IoTDriver may fire active=true repeatedly while a
     // key is held.  Use the distinguish_byte (key code) as the debounce key
@@ -2424,16 +2529,20 @@ fn handle_hid_wmi_event(class_name: &str, class_idx: u32, active: bool, detail: 
 
     log::debug!("[hotkeys] WMI {class_name}: active detail={detail:02X?}");
 
-    // F4 and F10 have fixed OSD actions — not user-configurable.
+    // F4 and F10 have fixed OSD actions , not user-configurable.
     // IoTDriver encodes the resulting state in detail[2] for these keys.
     match (class_name, distinguish_byte) {
         ("HID_EVENT20", 0x21) => {
             // Fn+F4: mic mute.  detail[2]: 0x00 = muted, 0x01 = active.
             // (IoTDriver reports the NEW mic state after the key toggles it.)
             let muted = detail.get(2).copied().unwrap_or(1) == 0;
-            log::info!("[hotkeys] WMI Fn+F4 → mic mute OSD (muted={})", muted);
-            crate::hw::osd::show_mic_mute_osd(muted);
-            crate::hw::mic::set_system_mic_mute(muted);
+            log::info!(
+                "[hotkeys] WMI Fn+F4 → mic mute OSD (requested muted={})",
+                muted
+            );
+            // Apply first, then show what the endpoint reports back: the OSD
+            // must never claim a state the capture endpoint did not accept.
+            crate::hw::mic::set_system_mic_mute_osd(muted);
             return;
         }
         ("HID_EVENT20", 0x05) => {
@@ -2448,7 +2557,7 @@ fn handle_hid_wmi_event(class_name: &str, class_idx: u32, active: bool, detail: 
         }
         ("HID_EVENT20", 0x01) => {
             // Fn+F8: Project / display mode.
-            // Send Win+P via SendInput — opens the projection sidebar.
+            // Send Win+P via SendInput , opens the projection sidebar.
             // The ms-project: protocol is not registered on all Windows builds
             // (e.g. Win11 24H2/26200), causing "no app to open this link" errors.
             // Win+P is the standard Windows shortcut for projection modes.
@@ -2458,7 +2567,7 @@ fn handle_hid_wmi_event(class_name: &str, class_idx: u32, active: bool, detail: 
         }
         ("HID_EVENT20", 0x1B) => {
             // Fn+F9: Windows Settings.
-            // ShellExecuteW("ms-settings:") opens the Settings app directly —
+            // ShellExecuteW("ms-settings:") opens the Settings app directly ,
             // more reliable than synthetic Win+I.
             log::info!("[hotkeys] WMI Fn+F9 → Settings (ms-settings:)");
             shell_open(windows::core::w!("ms-settings:"));
@@ -2479,7 +2588,7 @@ fn handle_hid_wmi_event(class_name: &str, class_idx: u32, active: bool, detail: 
                 Some(binding.action.clone())
             } else {
                 log::info!(
-                    "[hotkeys] WMI key skipped — enabled={} action={:?}",
+                    "[hotkeys] WMI key skipped , enabled={} action={:?}",
                     binding.enabled,
                     binding.action
                 );
@@ -2575,7 +2684,7 @@ fn start_virtual_control_hid() {
                         {
                             log::warn!(
                                 "[hotkeys] VirtualControlHID: access denied \
-                                \u{2014} run micontrol as Administrator to enable \
+                                , run micontrol as Administrator to enable \
                                 Xiaomi special keys (Fn+F7 / Xiaomi / Copilot)"
                             );
                         } else {
@@ -2603,14 +2712,14 @@ fn start_virtual_control_hid() {
 /// `ReadFile`, bypassing the Raw Input delivery pipeline.
 ///
 /// This catches events from:
-/// * The VirtualControlHID VHF virtual device (once started) — Consumer Controls 0x0C/0x01
+/// * The VirtualControlHID VHF virtual device (once started) , Consumer Controls 0x0C/0x01
 /// * Physical keyboard vendor-specific interfaces (0xFF00, 0xFFBC, …)
 ///
 /// Two enumeration passes: 3 s and 6 s after app start.  The 3 s pass handles
 /// the case where VirtualControlHID was already running; the 6 s pass catches
 /// the VHF virtual device that appears after the driver finishes loading.
 fn start_hid_raw_reader() {
-    // leak-check: audited — every exit path closes the handle explicitly (S67).
+    // leak-check: audited , every exit path closes the handle explicitly (S67).
     for delay_ms in [3000u64, 6000u64] {
         std::thread::Builder::new()
             .name("hid-enum".into())
@@ -2862,7 +2971,7 @@ unsafe fn hid_device_read_loop(path_str: String, page: u16, dev_usage: u16, rpt_
                 dispatch_consumer_usage(usage);
             }
         } else {
-            // Vendor-specific page — log during debug so we can discover the format.
+            // Vendor-specific page , log during debug so we can discover the format.
             let hex: Vec<String> = data.iter().map(|b| format!("{:02X}", b)).collect();
             log::debug!(
                 "[hotkeys] HID-direct vendor page={:#06X}/usage={:#04X}: [{}]",
@@ -3089,7 +3198,7 @@ mod remap_state_tests {
         *state = RemapState::Idle;
         drop(state);
 
-        // Capture after cancel — should be a no-op
+        // Capture after cancel , should be a no-op
         assert!(
             !capture_key(0x42),
             "capture after cancel should return false"
@@ -3207,19 +3316,19 @@ mod wmi_debounce_tests {
         let _guard = lock_or_recover(&SERIAL);
         reset_debounce();
 
-        // Fire key A — should not be debounced.
+        // Fire key A , should not be debounced.
         assert!(
             !wmi_key_debounced(0x01),
             "first fire of key 0x01 should not be debounced"
         );
 
-        // Fire key B — should NOT be debounced, even though we just fired key A.
+        // Fire key B , should NOT be debounced, even though we just fired key A.
         assert!(
             !wmi_key_debounced(0x02),
             "key 0x02 within window of key 0x01 should NOT be debounced"
         );
 
-        // Fast re-fire of key A — should be debounced (same key).
+        // Fast re-fire of key A , should be debounced (same key).
         assert!(
             wmi_key_debounced(0x01),
             "key 0x01 re-fired within window should be debounced"
@@ -3279,5 +3388,76 @@ mod wmi_debounce_tests {
             wmi_key_debounced(key_a),
             "key_a second fire should be debounced"
         );
+    }
+}
+
+#[cfg(test)]
+mod hotkey_registration_tests {
+    use super::*;
+
+    /// P7: only `ERROR_HOTKEY_ALREADY_REGISTERED` (1409 / 0x80070581) is
+    /// treated as "owned by someone else". Other failures must still be
+    /// reported as-is, otherwise we would silently swallow real errors.
+    #[test]
+    fn already_registered_hresult_is_recognised() {
+        use windows::Win32::Foundation::ERROR_HOTKEY_ALREADY_REGISTERED;
+        let already = windows::core::HRESULT::from_win32(ERROR_HOTKEY_ALREADY_REGISTERED.0);
+        assert!(is_hotkey_already_registered(already));
+
+        let access_denied = windows::core::HRESULT::from_win32(5); // ERROR_ACCESS_DENIED
+        assert!(!is_hotkey_already_registered(access_denied));
+
+        let invalid_window = windows::core::HRESULT::from_win32(1400); // ERROR_INVALID_WINDOW_HANDLE
+        assert!(!is_hotkey_already_registered(invalid_window));
+    }
+
+    /// The constant must match the value observed in production logs
+    /// (`0x80070581`).
+    #[test]
+    fn already_registered_code_is_0x80070581() {
+        use windows::Win32::Foundation::ERROR_HOTKEY_ALREADY_REGISTERED;
+        let hr = windows::core::HRESULT::from_win32(ERROR_HOTKEY_ALREADY_REGISTERED.0);
+        assert_eq!(hr.0 as u32, 0x8007_0581);
+    }
+}
+
+#[cfg(test)]
+mod consumer_audio_tests {
+    use super::*;
+
+    /// 0x00E2 is the output-mute usage. Treating it as a microphone key is what
+    /// made the OSD claim a mic mute that never touched the capture endpoint.
+    #[test]
+    fn output_mute_usage_is_not_the_microphone() {
+        assert_eq!(
+            classify_consumer_audio_key(0x00E2),
+            ConsumerAudioKey::OutputMute
+        );
+    }
+
+    /// 0x00CF (Microphone) and 0x0169 (AC Mute Microphone) are the real capture
+    /// keys , Fn+F4 on the Xiaomi keyboards reports one of these.
+    #[test]
+    fn microphone_usages_target_the_capture_endpoint() {
+        assert_eq!(
+            classify_consumer_audio_key(0x00CF),
+            ConsumerAudioKey::MicMute
+        );
+        assert_eq!(
+            classify_consumer_audio_key(0x0169),
+            ConsumerAudioKey::MicMute
+        );
+    }
+
+    /// Backlight / app-launch / volume usages must not reach the mic branch.
+    #[test]
+    fn unrelated_usages_stay_out_of_the_audio_path() {
+        for usage in [0x0271u16, 0x01BB, 0x01B3, 0x01B6, 0x0221, 0x0073, 0x0000] {
+            assert_eq!(
+                classify_consumer_audio_key(usage),
+                ConsumerAudioKey::NotAudio,
+                "usage {usage:#06X} must not be classified as an audio key"
+            );
+        }
     }
 }

@@ -13,7 +13,7 @@ interface Props {
  * S53: wraps each touchpad setter with success/failure toasts.
  *
  * The backend setters throw on hardware failure (HID report rejection), but
- * the tab previously swallowed the result — the user toggled and got zero
+ * the tab previously swallowed the result , the user toggled and got zero
  * feedback, reinforcing the "does nothing" perception. Now: green toast on
  * success, red toast with the error message on failure.
  */
@@ -29,7 +29,7 @@ function TouchpadTab({ hw }: Props) {
       return async (value: never) => {
         try {
           await action(value);
-          toast.addToast(`${t(successKey)} — ${label}`, 'success');
+          toast.addToast(`${t(successKey)} N/A ${label}`, 'success');
         } catch (e) {
           const msg =
             typeof e === 'object' && e !== null && 'message' in e

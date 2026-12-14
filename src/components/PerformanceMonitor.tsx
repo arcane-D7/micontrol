@@ -1,5 +1,6 @@
 import { t } from '../hooks/useI18n';
 import type { FanInfo, SystemInfo, PerformanceMode, PerformanceResult } from '../types/hardware';
+import { Icon } from './ui/icons';
 
 interface Props {
   fan: FanInfo | null;
@@ -74,7 +75,7 @@ export default function PerformanceMonitor({ fan, systemInfo, currentMode, lastR
 
   const cpuTemp = fan?.cpu_temp_celsius ?? null;
   const gpuTemp = fan?.gpu_temp_celsius ?? null;
-  const fanRpm = fan?.speed_rpm ?? 0;
+  const fanRpm = fan?.speed_rpm ?? null;
   const tdp = fan?.tdp_watts ?? null;
   const cpuLoad = systemInfo?.cpu_usage ?? null;
   const gpuLoad = systemInfo?.gpu_usage ?? null;
@@ -102,7 +103,7 @@ export default function PerformanceMonitor({ fan, systemInfo, currentMode, lastR
 
   return (
     <div className="card">
-      <div className="card-title">{t('performance.monitor.title')}</div>
+      <h2 className="card-title">{t('performance.monitor.title')}</h2>
 
       <div
         style={{
@@ -119,7 +120,7 @@ export default function PerformanceMonitor({ fan, systemInfo, currentMode, lastR
             cpuTemp != null ? (
               <span style={{ color: tempColor(cpuTemp) }}>{cpuTemp.toFixed(0)}°C</span>
             ) : (
-              <span style={{ color: 'var(--text-dim)', fontSize: 16 }}>—</span>
+              <span style={{ color: 'var(--text-dim)', fontSize: 16 }}>N/A</span>
             )
           }
           sub={
@@ -139,7 +140,7 @@ export default function PerformanceMonitor({ fan, systemInfo, currentMode, lastR
             gpuTemp != null ? (
               <span style={{ color: tempColor(gpuTemp) }}>{gpuTemp.toFixed(0)}°C</span>
             ) : (
-              <span style={{ color: 'var(--text-dim)', fontSize: 16 }}>—</span>
+              <span style={{ color: 'var(--text-dim)', fontSize: 16 }}>N/A</span>
             )
           }
           sub={
@@ -159,7 +160,7 @@ export default function PerformanceMonitor({ fan, systemInfo, currentMode, lastR
             tdpValueStr !== null ? (
               <span style={{ color: tdpColor(tdpDisplay!) }}>{tdpValueStr}</span>
             ) : (
-              <span style={{ color: 'var(--text-dim)', fontSize: 16 }}>—</span>
+              <span style={{ color: 'var(--text-dim)', fontSize: 16 }}>N/A</span>
             )
           }
           sub={tdpSub}
@@ -170,17 +171,17 @@ export default function PerformanceMonitor({ fan, systemInfo, currentMode, lastR
           }
         />
 
-        {/* Fan */}
+        {/* Fan , `null` RPM means "no sensor", which is not the same as 0 */}
         <Metric
           label={t('performance.monitor.fan')}
           value={
-            fanRpm > 0 ? (
+            fanRpm != null ? (
               <span style={{ color: 'var(--text)' }}>{fanRpm.toLocaleString()}</span>
             ) : (
-              <span style={{ color: 'var(--text-dim)', fontSize: 16 }}>N/A</span>
+              <span style={{ color: 'var(--text-dim)', fontSize: 16 }}>{t('common.unknown')}</span>
             )
           }
-          sub={fanRpm > 0 ? t('performance.monitor.rpm') : t('performance.monitor.noWmiSensor')}
+          sub={fanRpm != null ? t('performance.monitor.rpm') : t('performance.monitor.noWmiSensor')}
         />
       </div>
 
@@ -199,15 +200,29 @@ export default function PerformanceMonitor({ fan, systemInfo, currentMode, lastR
           }}
         >
           <span className={`badge ${lastResult.success ? 'success' : 'error'}`}>
-            {lastResult.success
-              ? `✓ ${t('performance.monitor.modeActive')}`
-              : `✗ ${t('performance.monitor.failed')}`}
+            {lastResult.success ? (
+              <>
+                <Icon name="check" size={16} />{' '}
+                {lastResult.partial
+                  ? t('performance.monitor.partial')
+                  : t('performance.monitor.modeActive')}
+              </>
+            ) : (
+              <>
+                <Icon name="x" size={16} /> {t('performance.monitor.failed')}
+              </>
+            )}
           </span>
           <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
             {t('performance.monitor.via')}{' '}
             <span style={{ color: 'var(--text)', fontWeight: 500 }}>
               {METHOD_LABELS[lastResult.method] ?? lastResult.method}
             </span>
+            {lastResult.partial && lastResult.reason && (
+              <span role="status" style={{ display: 'block', marginTop: 4 }}>
+                {t('performance.monitor.partial')}: {lastResult.reason}
+              </span>
+            )}
           </span>
         </div>
       )}

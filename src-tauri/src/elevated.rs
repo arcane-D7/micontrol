@@ -14,17 +14,62 @@
 
 use crate::util::auth;
 use crate::util::panic::lock_or_recover;
+use crate::util::process_spawn;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
+use std::time::Duration;
 
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
 
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+// ── Spawn timeouts (contract: UNIVERSAL-CONTRACTS.md sections 1 and 4) ──────
+//
+// Every child in this file waits through `process_spawn`, which enforces a
+// mandatory timeout and kills the whole tree on expiry. The budgets below are
+// sized on the real cost of each operation, never tuned to make failures
+// pass.
+
+/// Allowlisted PowerShell diagnostic/registry scripts. PowerShell cold start
+/// costs 1-3 s and the scripts are short registry/service reads; 30 s caps a
+/// wedged PowerShell without ever killing a legitimate run.
+const PS_SPAWN_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// `taskkill /IM <image> /T /F` after a failed graceful service stop. A force
+/// kill completes well under a second; 10 s is headroom, not a target.
+#[cfg(windows)]
+const TASKKILL_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Service `install` subcommands (bridge / face svc): the known long
+/// operation in this file. Each removes the old SCM entry (its stop wait is
+/// bounded at 15 s), deletes and re-creates it. Under a slow SCM (this
+/// machine has already seen multi-minute resource stalls) a shorter budget
+/// would kill the child mid-reconfigure and leave a half-deleted service
+/// behind, hence 60 s rather than the 30 s default.
+#[cfg(windows)]
+const SVC_INSTALL_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// Format a spawn failure for the legacy `Result<Value, String>` wire while
+/// registering a timeout against the catalog: a timed-out child must never
+/// leave the command pending in the ledger, so the timeout is logged with
+/// its stable catalog id (`spawn.timeout`) and returned as a plain error.
+fn spawn_error_string(context: &str, err: process_spawn::SpawnError) -> String {
+    match &err {
+        process_spawn::SpawnError::Timeout { program, elapsed } => {
+            let id = crate::errors::ErrorCode::SpawnTimeout.spec().id;
+            log::warn!(
+                "[elevated] {context}: {id} timeout after {elapsed:?} for {program} (tree killed)"
+            );
+            format!("{context}: {id} timeout after {elapsed:?} for {program} (tree killed)")
+        }
+        _ => format!("{context}: {err}"),
+    }
+}
 
 // ── Entry point ──────────────────────────────────────────────────────────────
 
@@ -44,7 +89,7 @@ pub fn run() {
     // The app polls hardware every ~2 s (get_fan_info → thermal) and every
     // 15 s (perf/battery), each writing its own elev_cmd. The scheduled task
     // dispatches one helper process per /run, and that process must drain the
-    // whole queue — including set_performance_mode — or those requests starve
+    // whole queue , including set_performance_mode , or those requests starve
     // behind the newer thermal poll until their 15 s timeout expires.
     let pending_list = match select_all_pending_commands(&dir, wanted_request.as_deref()) {
         Ok(list) if list.is_empty() => {
@@ -83,18 +128,18 @@ pub fn run() {
 
     // S37-003: Flush nonces BEFORE the process ends, then return normally.
     // Using std::process::exit(0) here while COM/WMI state is alive triggered
-    // 0xc0000005 in combase.dll at shutdown — returning from main lets the
+    // 0xc0000005 in combase.dll at shutdown , returning from main lets the
     // runtime unwind properly.
     flush_nonces();
 
     // S66-001: returning from `main` turned out to be insufficient on
-    // combase 10.0.26100.9168 — the thread_local WMI cache (live IWbem
+    // combase 10.0.26100.9168 , the thread_local WMI cache (live IWbem
     // connections) is dropped during CRT teardown and faults in combase.dll
     // at a FIXED offset (0xd398d), 9,718 WER crashes observed between
     // 2026-10-20 and 2026-10-23 (~90-150/hour, one per helper invocation).
     // The result files are already written and flushed at this point, so
     // there is NOTHING left for teardown to do except destroy COM objects
-    // — the exact step that crashes. Terminate the process with exit code 0
+    // , the exact step that crashes. Terminate the process with exit code 0
     // WITHOUT running destructors: no CRT teardown, no COM Release storm,
     // no WER report. This is the same technique the Windows loader itself
     // uses for fast-path exits.
@@ -107,7 +152,7 @@ pub fn run() {
             let _ = TerminateProcess(GetCurrentProcess(), 0);
         }
         // Unreachable on success; fall through only if TerminateProcess
-        // itself failed (e.g. handle issue) — then exit the classic way.
+        // itself failed (e.g. handle issue) , then exit the classic way.
         std::process::exit(0);
     }
     #[cfg(not(windows))]
@@ -226,7 +271,7 @@ fn process_pending(pending: &PendingCommand) {
             log::warn!("Failed to write result file: {e}");
         }
     }
-    // Nonce persistence happens at the end of run() (S37-003) — this function
+    // Nonce persistence happens at the end of run() (S37-003) , this function
     // returns so run() can process the next pending command.
 }
 
@@ -258,7 +303,7 @@ fn save_nonces(nonces: &HashMap<String, u64>) {
                     log::warn!("Failed to restrict ACL on nonce store: {e}");
                 }
             } else {
-                // Rename failed — clean up the temp file to avoid littering.
+                // Rename failed , clean up the temp file to avoid littering.
                 let _ = std::fs::remove_file(&tmp_path);
                 log::warn!("Failed to atomically rename nonce store");
             }
@@ -325,17 +370,7 @@ struct ElevCmd {
 /// (fun2, fun3) → purpose. Anything else is rejected at the dispatcher so a
 /// compromised webview cannot probe arbitrary EC registers.
 fn is_allowed_wmi_read(fun2: u16, fun3: u16) -> bool {
-    // FUN2_EC_FUNC=0x0800, FUN2_MI_INFO=0x0A00, FUN2_MISC=0x0C00, FUN2_SENSOR=0x1000
-    matches!(
-        (fun2, fun3),
-        (0x0800, 0x00) // current performance mode
-            | (0x1000, 0x01) // battery health
-            | (0x1000, 0x06) // adapter power
-            | (0x0A00, 0x05) // mi usage type
-            | (0x0A00, 0x07) // wmid type
-            | (0x0C00, 0x02) // lid open type
-            | (0x0C00, 0x03) // removable type
-    )
+    crate::hw::wmi_inventory::wmaa_read_mode(fun2, fun3).is_some()
 }
 
 /// S32-002: Allowlist of WMAA write combinations used by the app.
@@ -349,7 +384,7 @@ fn is_allowed_wmi_write(fun2: u16, fun3: u16) -> bool {
             | (0x0800, 8) // set performance mode (SuperQuiet)
             | (0x0800, 9) // set performance mode (UltraPerformance)
             | (0x0800, 10) // set performance mode (Extreme)
-            | (0x1000, 0x02) // set brightness data
+            | (0x1000, 0x02) // set charging limit (firmware level code, not brightness)
             | (0x0C00, 0x06) // set sagv mode
             | (0x0C00, 0x04) // set pl1 flag
             | (0x0C00, 0x05) // set epof flag
@@ -392,10 +427,26 @@ fn dispatch(cmd: ElevCmd) -> Value {
                 Ok(v) => v,
                 Err(e) => return make_err(format!("Bad enabled arg: {e}")),
             };
-            match crate::hw::charging::set_battery_care(enabled) {
-                Ok(()) => make_ok(Value::Null),
+            // Care and limit are one firmware field: enable at the user's
+            // requested level (registry), disable → 100%.
+            let limit = crate::hw::charging::get_requested_threshold();
+            match crate::hw::charging::set_battery_care(enabled, limit) {
+                Ok(r) => make_ok(serde_json::to_value(r).unwrap_or(Value::Null)),
                 Err(e) => make_err(e.to_string()),
             }
+        }
+
+        // Real firmware state (read + readback) for the battery UI. Runs in
+        // the elevated helper because the MICommonInterface instance query is
+        // denied to non-admin callers (0x80041003).
+        "get_battery_care" => match crate::hw::charging::get_battery_care() {
+            Ok(v) => make_ok(serde_json::json!(v)),
+            Err(e) => make_err(e.to_string()),
+        },
+
+        "get_charge_limit_state" => {
+            let state = crate::hw::charging::get_charge_limit_state();
+            make_ok(serde_json::to_value(state).unwrap_or(Value::Null))
         }
 
         "set_eye_protection" => {
@@ -430,7 +481,7 @@ fn dispatch(cmd: ElevCmd) -> Value {
             Err(e) => make_err(e.to_string()),
         },
 
-        // S53: System Optimization tweaks (debloat/telemetry) — HKLM writes,
+        // S53: System Optimization tweaks (debloat/telemetry) , HKLM writes,
         // services and scheduled tasks need the SYSTEM context.
         "set_sys_opt_tweak" => {
             let id: String = match serde_json::from_value(cmd.args["id"].clone()) {
@@ -447,49 +498,6 @@ fn dispatch(cmd: ElevCmd) -> Value {
             }
         }
 
-        // S55 FIX 9: re-apply every enabled tweak at boot. This used to run
-        // in the app process as the plain user — every HKLM write failed with
-        // ERROR_ACCESS_DENIED (a full WARN line per tweak per boot). The
-        // elevated context has the rights the tweaks need.
-        //
-        // S55 FIX 14: run fire-and-forget. restore_all() takes MINUTES (each
-        // appx group runs PowerShell; services run sc stop per service) and
-        // it used to run inline — holding this pipe connection busy while the
-        // app's pollers (battery/thermal/fan, all elevated) queued behind the
-        // same bridge: the UI showed "data stuck for minutes" after every
-        // boot. Spawning a thread returns the pipe immediately.
-        "restore_sys_opt_all" => {
-            static RESTORE_RUNNING: std::sync::atomic::AtomicBool =
-                std::sync::atomic::AtomicBool::new(false);
-            if RESTORE_RUNNING
-                .compare_exchange(
-                    false,
-                    true,
-                    std::sync::atomic::Ordering::SeqCst,
-                    std::sync::atomic::Ordering::SeqCst,
-                )
-                .is_ok()
-            {
-                // S55 FIX 17: catch panics. A panic inside restore_all (Appx
-                // removal, PowerShell helpers, registry guards) previously
-                // unwound into the pipe-server thread and took the WHOLE
-                // SYSTEM service down, producing an endless crash/restart
-                // loop while the app kept re-dispatching. Now the panic is
-                // contained: the service survives, the flag resets, and the
-                // failure is reported on the next attempt.
-                std::thread::spawn(|| {
-                    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                        crate::hw::sys_opt::restore_all();
-                    }));
-                    if result.is_err() {
-                        eprintln!("[sys_opt] restore_all PANICKED — service kept alive");
-                    }
-                    RESTORE_RUNNING.store(false, std::sync::atomic::Ordering::SeqCst);
-                });
-            }
-            make_ok(Value::Null)
-        }
-
         "set_function_key" => {
             let mode: crate::hw::fn_key::FnKeyMode =
                 match serde_json::from_value(cmd.args["mode"].clone()) {
@@ -502,50 +510,50 @@ fn dispatch(cmd: ElevCmd) -> Value {
             }
         }
 
-        "set_mic_noise_canceling" => {
-            let enabled: bool = match serde_json::from_value(cmd.args["enabled"].clone()) {
-                Ok(v) => v,
-                Err(e) => return make_err(format!("Bad enabled arg: {e}")),
-            };
-            match crate::hw::audio_effects::set_mic_noise_canceling(enabled) {
-                Ok(()) => make_ok(Value::Null),
-                Err(e) => make_err(e.to_string()),
-            }
-        }
-
-        "set_speaker_noise_canceling" => {
-            let enabled: bool = match serde_json::from_value(cmd.args["enabled"].clone()) {
-                Ok(v) => v,
-                Err(e) => return make_err(format!("Bad enabled arg: {e}")),
-            };
-            match crate::hw::audio_effects::set_speaker_noise_canceling(enabled) {
-                Ok(()) => make_ok(Value::Null),
-                Err(e) => make_err(e.to_string()),
-            }
-        }
-
-        "set_voice_focus" => {
-            let enabled: bool = match serde_json::from_value(cmd.args["enabled"].clone()) {
-                Ok(v) => v,
-                Err(e) => return make_err(format!("Bad enabled arg: {e}")),
-            };
-            match crate::hw::audio_effects::set_voice_focus(enabled) {
-                Ok(()) => make_ok(Value::Null),
-                Err(e) => make_err(e.to_string()),
-            }
-        }
-
-        "clean_junk_files" => {
+        "clean_system_junk" => {
+            // Audit F2.1: ONLY the machine-wide categories may be cleaned from
+            // this process , it runs as LocalSystem, where TEMP/LOCALAPPDATA
+            // resolve to the service profile instead of the user's. The
+            // function itself refuses user-owned categories, so a bad/injected
+            // payload cannot turn this into a SYSTEM-profile cleanup.
             let categories: Vec<crate::hw::cleanup::CleanupCategory> =
                 match serde_json::from_value(cmd.args["categories"].clone()) {
                     Ok(v) => v,
                     Err(e) => return make_err(format!("Bad categories arg: {e}")),
                 };
-            match crate::hw::cleanup::clean_junk_files(categories) {
+            match crate::hw::cleanup::clean_system_junk(categories) {
                 Ok(results) => make_ok(serde_json::to_value(results).unwrap_or(Value::Null)),
                 Err(e) => make_err(e.to_string()),
             }
         }
+
+        // Event Log archival , the machine-wide `Application` channel has been
+        // at 100 % since 2026-10-22 and is dropping events. `wevtutil epl`
+        // (export) and `wevtutil cl` (clear) both need an administrator token:
+        // the channel ACL grants clear (0x4) only to BA / SY / SO. This
+        // dispatcher has it on both paths , `MiControlBridge` runs as
+        // LocalSystem (`sc qc` → SERVICE_START_NAME: LocalSystem) and
+        // `MiControlElevated` runs the interactive token at HighestAvailable
+        // (`schtasks /query /v` → Run As User: <user>, Logon Mode:
+        // Interactive only). The task path is therefore elevated-but-not-
+        // SYSTEM, so the implementation resolves paths from %PROGRAMDATA%
+        // only , never the caller's profile.
+        //
+        // Protections:
+        //   * the channel is a compile-time constant (`Application`) and this
+        //     arm reads NO args, so a forged payload cannot retarget the
+        //     export/clear at Security or System;
+        //   * at most one archival per hour per machine (latch at
+        //     %PROGRAMDATA%\MiControl\logs\.archive_latch) , a second call
+        //     returns an explicit `too soon` error instead of re-exporting;
+        //   * the archive keeps only the newest 5 `.evtx` files;
+        //   * returns { archived_to, cleared, size_bytes } (+ clear_error /
+        //     pruned when relevant); a failed export errors out and leaves no
+        //     latch, so the operator can retry immediately.
+        "archive_event_log" => match crate::hw::event_log::archive_event_log() {
+            Ok(outcome) => make_ok(serde_json::to_value(outcome).unwrap_or(Value::Null)),
+            Err(e) => make_err(e.to_string()),
+        },
 
         "set_brightness" => {
             let level: u8 = match serde_json::from_value(cmd.args["level"].clone()) {
@@ -604,7 +612,7 @@ fn dispatch(cmd: ElevCmd) -> Value {
                 Err(e) => return make_err(format!("Bad speed_percent arg: {e}")),
             };
             match crate::hw::fan::set_fan_mode(mode, speed_percent) {
-                Ok(()) => make_ok(Value::Null),
+                Ok(result) => make_ok(serde_json::to_value(result).unwrap_or(Value::Null)),
                 Err(e) => make_err(e.to_string()),
             }
         }
@@ -911,20 +919,12 @@ fn dispatch(cmd: ElevCmd) -> Value {
             if !ALLOWED_DIAG_SCRIPTS.contains(&script) {
                 return make_err("diag_ps rejected: script is not in the allowlist".to_string());
             }
+            // Bounded wait (PS_SPAWN_TIMEOUT): the old unbounded wait could
+            // hang the elevated helper forever on a wedged PowerShell.
             let output = {
-                #[cfg(windows)]
-                {
-                    std::process::Command::new("powershell")
-                        .args(["-NoProfile", "-NonInteractive", "-Command", script])
-                        .creation_flags(CREATE_NO_WINDOW)
-                        .output()
-                }
-                #[cfg(not(windows))]
-                {
-                    std::process::Command::new("powershell")
-                        .args(["-NoProfile", "-NonInteractive", "-Command", script])
-                        .output()
-                }
+                let mut c = std::process::Command::new("powershell");
+                c.args(["-NoProfile", "-NonInteractive", "-Command", script]);
+                process_spawn::run_capture(&mut c, PS_SPAWN_TIMEOUT)
             };
             match output {
                 Ok(out) => {
@@ -936,7 +936,7 @@ fn dispatch(cmd: ElevCmd) -> Value {
                         "exit_code": out.status.code().unwrap_or(-1),
                     }))
                 }
-                Err(e) => make_err(format!("Failed to run PowerShell: {e}")),
+                Err(e) => make_err(spawn_error_string("Failed to run PowerShell", e)),
             }
         }
 
@@ -948,11 +948,11 @@ fn dispatch(cmd: ElevCmd) -> Value {
         // level before any user-mode hook can see it. These commands provide
         // two kernel/driver-level approaches to make the key visible:
         //
-        // 1. set_scancode_map — writes a Scancode Map registry binary that
+        // 1. set_scancode_map , writes a Scancode Map registry binary that
         //    remaps the Copilot key's scan code to a different key at the
         //    keyboard class driver level. Requires reboot but is permanent.
         //
-        // 2. disable_copilot_key — sets registry policies that prevent
+        // 2. disable_copilot_key , sets registry policies that prevent
         //    Windows Shell from intercepting the Copilot key, allowing it to
         //    pass through to WH_KEYBOARD_LL and Raw Input.
         "set_scancode_map" => {
@@ -966,17 +966,17 @@ fn dispatch(cmd: ElevCmd) -> Value {
 
                 // The Scancode Map binary format:
                 //   Bytes 0-3:  Signature (0x00000000)
-                //   Bytes 4-7:  Version (0x00000000 — but some docs say 0x00000100)
+                //   Bytes 4-7:  Version (0x00000000 , but some docs say 0x00000100)
                 //   Bytes 8-11: Number of mappings (little-endian u32)
                 //   Then N × 4-byte entries: [source_scan_lo, source_scan_hi, target_scan_lo, target_scan_hi]
                 //   Terminated by a 4-byte null entry.
                 //
                 // The Copilot key on Win11 24H2+ keyboards emits scan code 0x6E
-                // (E0 6E — extended). We remap it to Right Ctrl (scan 0x1D, E0 1D).
+                // (E0 6E , extended). We remap it to Right Ctrl (scan 0x1D, E0 1D).
                 //
                 // Args:
                 //   mappings: [[src_lo, src_hi, dst_lo, dst_hi], ...]
-                //   clear: bool — if true, delete the Scancode Map value instead
+                //   clear: bool , if true, delete the Scancode Map value instead
 
                 let clear: bool = cmd
                     .args
@@ -1002,22 +1002,13 @@ fn dispatch(cmd: ElevCmd) -> Value {
                             }
                         }
                     "#;
-                    let output = {
-                        #[cfg(windows)]
-                        {
-                            std::process::Command::new("powershell")
-                                .args(["-NoProfile", "-NonInteractive", "-Command", script])
-                                .creation_flags(CREATE_NO_WINDOW)
-                                .output()
-                        }
-                        #[cfg(not(windows))]
-                        {
-                            std::process::Command::new("powershell")
-                                .args(["-NoProfile", "-NonInteractive", "-Command", script])
-                                .output()
-                        }
-                    };
-                    return match output {
+                    // Bounded wait (PS_SPAWN_TIMEOUT): the removal script is
+                    // a single registry write; a wedged PowerShell is killed
+                    // and the failure reported instead of hanging the helper.
+                    let mut ps = std::process::Command::new("powershell");
+                    ps.args(["-NoProfile", "-NonInteractive", "-Command", script]);
+                    let out = process_spawn::run_capture(&mut ps, PS_SPAWN_TIMEOUT);
+                    return match out {
                         Ok(out) => {
                             let stdout = String::from_utf8_lossy(&out.stdout).to_string();
                             let stderr = String::from_utf8_lossy(&out.stderr).to_string();
@@ -1027,7 +1018,7 @@ fn dispatch(cmd: ElevCmd) -> Value {
                                 "exit_code": out.status.code().unwrap_or(-1),
                             }))
                         }
-                        Err(e) => make_err(format!("Failed to remove Scancode Map: {e}")),
+                        Err(e) => make_err(spawn_error_string("Failed to remove Scancode Map", e)),
                     };
                 }
 
@@ -1236,44 +1227,36 @@ fn dispatch(cmd: ElevCmd) -> Value {
                 "#
                 );
 
-                let output = {
-                    #[cfg(windows)]
-                    {
-                        std::process::Command::new("powershell")
-                            .args(["-NoProfile", "-NonInteractive", "-Command", &script])
-                            .creation_flags(CREATE_NO_WINDOW)
-                            .output()
-                    }
-                    #[cfg(not(windows))]
-                    {
-                        std::process::Command::new("powershell")
-                            .args(["-NoProfile", "-NonInteractive", "-Command", &script])
-                            .output()
+                // Bounded wait (PS_SPAWN_TIMEOUT): a wedged PowerShell must
+                // never park the elevated helper; the timeout is surfaced
+                // through spawn_error_string and reported to the caller.
+                let mut ps = std::process::Command::new("powershell");
+                ps.args(["-NoProfile", "-NonInteractive", "-Command", script.as_str()]);
+                let out = process_spawn::run_capture(&mut ps, PS_SPAWN_TIMEOUT);
+                let out = match out {
+                    Ok(o) => o,
+                    Err(e) => {
+                        return make_err(spawn_error_string("Failed to set Copilot policies", e))
                     }
                 };
 
-                match output {
-                    Ok(out) => {
-                        let stdout = String::from_utf8_lossy(&out.stdout).to_string();
-                        let stderr = String::from_utf8_lossy(&out.stderr).to_string();
-                        let exit_code = out.status.code().unwrap_or(-1);
-                        log::info!(
-                            "[elevated] disable_copilot_key: exit={}, stdout={}",
-                            exit_code,
-                            stdout
-                        );
-                        if !stderr.is_empty() {
-                            log::warn!("[elevated] disable_copilot_key stderr: {}", stderr);
-                        }
-                        make_ok(serde_json::json!({
-                            "stdout": stdout,
-                            "stderr": stderr,
-                            "exit_code": exit_code,
-                            "enabled": enabled,
-                        }))
-                    }
-                    Err(e) => make_err(format!("Failed to set Copilot policies: {e}")),
+                let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+                let stderr = String::from_utf8_lossy(&out.stderr).to_string();
+                let exit_code = out.status.code().unwrap_or(-1);
+                log::info!(
+                    "[elevated] disable_copilot_key: exit={}, stdout={}",
+                    exit_code,
+                    stdout
+                );
+                if !stderr.is_empty() {
+                    log::warn!("[elevated] disable_copilot_key stderr: {}", stderr);
                 }
+                make_ok(serde_json::json!({
+                    "stdout": stdout,
+                    "stderr": stderr,
+                    "exit_code": exit_code,
+                    "enabled": enabled,
+                }))
             }
             #[cfg(not(windows))]
             make_err("Copilot key policies only available on Windows".to_string())
@@ -1530,7 +1513,7 @@ fn dispatch(cmd: ElevCmd) -> Value {
         "wmi_ec_read" => {
             let fun2 = cmd.args["fun2"].as_u64().unwrap_or(0) as u16;
             let fun3 = cmd.args["fun3"].as_u64().unwrap_or(0) as u16;
-            // S32-002: Allowlist check — only permit the exact (fun2, fun3)
+            // S32-002: Allowlist check , only permit the exact (fun2, fun3)
             // combinations the app uses. Arbitrary WMAA reads would expose
             // unvalidated hardware registers to a compromised webview.
             if !is_allowed_wmi_read(fun2, fun3) {
@@ -1548,7 +1531,7 @@ fn dispatch(cmd: ElevCmd) -> Value {
             let fun2 = cmd.args["fun2"].as_u64().unwrap_or(0) as u16;
             let fun3 = cmd.args["fun3"].as_u64().unwrap_or(0) as u16;
             let fun4 = cmd.args["fun4"].as_u64().unwrap_or(0) as u32;
-            // S32-002: Allowlist check — arbitrary (fun2, fun3, fun4) writes
+            // S32-002: Allowlist check , arbitrary (fun2, fun3, fun4) writes
             // could corrupt EC state (power limits, thermal, charging, fan).
             // Only the combinations used by the app's own set_* functions pass.
             if !is_allowed_wmi_write(fun2, fun3) {
@@ -1582,8 +1565,8 @@ fn dispatch(cmd: ElevCmd) -> Value {
             Err(e) => make_err(e.to_string()),
         },
 
-        "wmi_ec_read_adapter_power" => match crate::hw::wmi_ec::read_adapter_power() {
-            Ok(val) => make_ok(serde_json::json!(val)),
+        "wmi_ec_read_adapter_power" => match crate::hw::wmi_ec::read_adapter_power_status() {
+            Ok(reading) => make_ok(serde_json::to_value(reading).unwrap_or(Value::Null)),
             Err(e) => make_err(e.to_string()),
         },
 
@@ -1592,14 +1575,11 @@ fn dispatch(cmd: ElevCmd) -> Value {
             Err(e) => make_err(e.to_string()),
         },
 
-        "wmi_ec_set_brightness_data" => {
-            let level = cmd.args["level"].as_u64().unwrap_or(0) as u32;
-            match crate::hw::wmi_ec::set_brightness_data(level) {
-                Ok(()) => make_ok(Value::Null),
-                Err(e) => make_err(e.to_string()),
-            }
-        }
-
+        // `wmi_ec_set_brightness_data` was REMOVED: the pair it wrote
+        // (WMAA 0x1000/0x02, FUN4=level) is the charging-protection setter,
+        // not display brightness (see hw::charging and ssdt24.dsl WMAA).
+        // Writing a brightness level there silently rewrote the battery limit
+        // (FUN4=1 → 80%, 5 → 70%, 6 → 60%, 7 → 50%, 8 → 40%, 0 → no limit).
         "wmi_ec_set_sagv_mode" => {
             let mode = cmd.args["mode"].as_u64().unwrap_or(0) as u32;
             match crate::hw::wmi_ec::set_sagv_mode(mode) {
@@ -1669,6 +1649,80 @@ fn dispatch(cmd: ElevCmd) -> Value {
             match crate::hw::wmi_ec::set_label_mode(enabled) {
                 Ok(()) => make_ok(Value::Null),
                 Err(e) => make_err(e.to_string()),
+            }
+        }
+
+        // ── HQWmiCommonInterface BIOS writes (SEC-11) ──────────────────────
+        //
+        // The elevated side never trusts the caller's payload: each branch
+        // re-parses `cmd.args` into the typed, `deny_unknown_fields` envelope
+        // (rejecting unknown fields and out-of-allowlist values) and derives a
+        // fixed wire token from the semantic variant. Only that constant ever
+        // reaches the WMI BIOS method, so an arbitrary `req` string is
+        // unrepresentable even if the unprivileged side were bypassed.
+        "hq_set_performance_mode" => {
+            match crate::hw::hq_wmi::HqSetPerformanceModeReq::from_args(&cmd.args) {
+                Ok(req) => match crate::hw::hq_wmi::set_performance_mode(req.token()) {
+                    Ok(resp) => make_ok(serde_json::to_value(resp).unwrap_or(Value::Null)),
+                    Err(e) => make_err(e.to_string()),
+                },
+                Err(e) => make_err(format!("hq_set_performance_mode rejected: {e}")),
+            }
+        }
+
+        "hq_change_boot_option" => {
+            match crate::hw::hq_wmi::HqChangeBootOptionReq::from_args(&cmd.args) {
+                Ok(req) => match crate::hw::hq_wmi::change_boot_option(req.token()) {
+                    Ok(resp) => make_ok(serde_json::to_value(resp).unwrap_or(Value::Null)),
+                    Err(e) => make_err(e.to_string()),
+                },
+                Err(e) => make_err(format!("hq_change_boot_option rejected: {e}")),
+            }
+        }
+
+        "hq_load_default" => match crate::hw::hq_wmi::HqLoadDefaultReq::from_args(&cmd.args) {
+            Ok(req) => match crate::hw::hq_wmi::load_default(req.token()) {
+                Ok(resp) => make_ok(serde_json::to_value(resp).unwrap_or(Value::Null)),
+                Err(e) => make_err(e.to_string()),
+            },
+            Err(e) => make_err(format!("hq_load_default rejected: {e}")),
+        },
+
+        "hq_s5_rtc_wake_enable" => {
+            match crate::hw::hq_wmi::HqS5RtcWakeEnableReq::from_args(&cmd.args) {
+                Ok(req) => match crate::hw::hq_wmi::s5_rtc_wake_enable(req.token()) {
+                    Ok(resp) => make_ok(serde_json::to_value(resp).unwrap_or(Value::Null)),
+                    Err(e) => make_err(e.to_string()),
+                },
+                Err(e) => make_err(format!("hq_s5_rtc_wake_enable rejected: {e}")),
+            }
+        }
+
+        "hq_enable_pxe_boot" => match crate::hw::hq_wmi::HqEnablePxeBootReq::from_args(&cmd.args) {
+            Ok(req) => match crate::hw::hq_wmi::enable_pxe_boot(req.token()) {
+                Ok(resp) => make_ok(serde_json::to_value(resp).unwrap_or(Value::Null)),
+                Err(e) => make_err(e.to_string()),
+            },
+            Err(e) => make_err(format!("hq_enable_pxe_boot rejected: {e}")),
+        },
+
+        "hq_set_wifi_country_code" => {
+            match crate::hw::hq_wmi::HqSetWifiCountryCodeReq::from_args(&cmd.args) {
+                Ok(req) => match crate::hw::hq_wmi::set_wifi_country_code(req.token()) {
+                    Ok(resp) => make_ok(serde_json::to_value(resp).unwrap_or(Value::Null)),
+                    Err(e) => make_err(e.to_string()),
+                },
+                Err(e) => make_err(format!("hq_set_wifi_country_code rejected: {e}")),
+            }
+        }
+
+        "hq_set_shipping_country_code" => {
+            match crate::hw::hq_wmi::HqSetShippingCountryCodeReq::from_args(&cmd.args) {
+                Ok(req) => match crate::hw::hq_wmi::set_shipping_country_code(req.token()) {
+                    Ok(resp) => make_ok(serde_json::to_value(resp).unwrap_or(Value::Null)),
+                    Err(e) => make_err(e.to_string()),
+                },
+                Err(e) => make_err(format!("hq_set_shipping_country_code rejected: {e}")),
             }
         }
 
@@ -1773,8 +1827,8 @@ fn dispatch(cmd: ElevCmd) -> Value {
         // S45-001: Install a MiControl update "while the user is away".
         //
         // Triggered by the app UI (About/Updates tab) and intended to be run by
-        // the autonomous MiControlBridge service (SYSTEM) — the "Ponte Elevada"
-        // the user asked for — so the update installs WITHOUT a UAC prompt and
+        // the autonomous MiControlBridge service (SYSTEM) , the "Ponte Elevada"
+        // the user asked for , so the update installs WITHOUT a UAC prompt and
         // even when nobody is sitting at the machine.
         //
         // The installer is the Tauri-produced NSIS setup (`MiControl_*.exe`).
@@ -1788,7 +1842,7 @@ fn dispatch(cmd: ElevCmd) -> Value {
         //             it does NOT touch $APPDATA config, does NOT create new
         //             shortcuts, keeps the MiControlElevated task, and the
         //             POSTINSTALL hook re-creates the MiControlBridge service
-        //             (sc create, sc failure, sc start) — so the bridge is
+        //             (sc create, sc failure, sc start) , so the bridge is
         //             SELF-HEALED by the installer itself after this process
         //             exits.
         //   /R      → relaunch MiControl as the interactive user after
@@ -1798,7 +1852,7 @@ fn dispatch(cmd: ElevCmd) -> Value {
         //
         // CRITICAL: the old MiControl.exe + old bridge are killed BY THE
         // INSTALLER (KillAppProcess / KillBridgeProcess in installer.nsi), so
-        // we must NOT wait for setup.exe to exit here — this elevated helper
+        // we must NOT wait for setup.exe to exit here , this elevated helper
         // process IS the app until the installer replaces it. We spawn the
         // installer detached, report the exit code it returned to us, and
         // return ok. The installer's own retry loops handle lock collisions
@@ -1819,6 +1873,16 @@ fn dispatch(cmd: ElevCmd) -> Value {
             Err(e) => make_err(e.to_string()),
         },
 
+        // Startup manager: flip one machine-wide `StartupApproved` blob or one
+        // scheduled task. The payload is enum-only (`kind`, `hive`, `key`) plus
+        // a bounded value/task path; `startup_manager::validate_toggle_args`
+        // rejects everything else, so this arm cannot be turned into an
+        // arbitrary registry-write primitive by a compromised webview.
+        "startup_toggle" => match crate::hw::startup_manager::apply_elevated_toggle(&cmd.args) {
+            Ok(()) => make_ok(Value::Null),
+            Err(e) => make_err(e),
+        },
+
         // S42-020: Install + start the MiControlFace auth service (LocalSystem).
         // Called from the Face Unlock tab when `service_installed` is false.
         // Uses the bundled micontrol_face_svc.exe `install` command. Runs via
@@ -1830,7 +1894,7 @@ fn dispatch(cmd: ElevCmd) -> Value {
         },
 
         // Post-reboot self-heal: MiControlFace crashes ~60 min after boot
-        // (0xc0000005 in FrameServerClient.dll_unloaded — MSMF camera in a
+        // (0xc0000005 in FrameServerClient.dll_unloaded , MSMF camera in a
         // Session-0 SYSTEM service) and the SCM never restarts it because the
         // service has NO failure actions configured (unlike MiControlBridge /
         // IoTSvc which have RESTART 5/10/30s and therefore survive). This
@@ -1838,14 +1902,14 @@ fn dispatch(cmd: ElevCmd) -> Value {
         // (a) configures failure actions (RESTART 5/10/30s, reset 1 day) so the
         // SCM auto-restarts it after future crashes, and (b) starts it if it is
         // STOPPED. Runs via the autonomous MiControlBridge service or the
-        // MiControlElevated task — never a UAC prompt.
+        // MiControlElevated task , never a UAC prompt.
         "ensure_face_service" => match ensure_face_service() {
             Ok(status) => make_ok(serde_json::to_value(status).unwrap_or(Value::Null)),
             Err(e) => make_err(e.to_string()),
         },
 
         // S43-001: Store the Windows sign-in password in an LSA Secret. Requires
-        // `POLICY_CREATE_SECRET` (SYSTEM/elevated) — routed through the elevated
+        // `POLICY_CREATE_SECRET` (SYSTEM/elevated) , routed through the elevated
         // helper so the unprivileged app UI can save it once at enrollment time.
         // The password is wiped from memory by the caller-side SecureZeroMemory.
         "face_set_password" => {
@@ -1865,7 +1929,7 @@ fn dispatch(cmd: ElevCmd) -> Value {
 
         // S43-002: Check whether an LSA Secret exists for `user`. Read requires
         // `POLICY_GET_PRIVATE_INFORMATION` (SYSTEM/elevated), so this must run
-        // elevated too — but it should never prompt UAC (read-only probe).
+        // elevated too , but it should never prompt UAC (read-only probe).
         "face_password_configured" => {
             let user = cmd.args["user"].as_str().unwrap_or_default().to_string();
             if user.is_empty() {
@@ -1873,6 +1937,27 @@ fn dispatch(cmd: ElevCmd) -> Value {
             }
             let configured = crate::hw::face::credvault::read_password(&user).is_ok();
             make_ok(serde_json::json!({ "configured": configured, "unknown": false }))
+        }
+
+        // ICC catalogue install: copy a validated profile from the fixed
+        // staging directory (`%PROGRAMDATA%\MiControl\icc\downloads`) into
+        // `%SystemRoot%\System32\spool\drivers\color`.
+        //
+        // The file name is matched against the *bundled catalogue* , not merely
+        // sanitised , so a compromised webview cannot install an arbitrary ICC
+        // profile by dropping one into staging. The bytes are re-validated and
+        // the pinned sha256 re-checked here, and the result is verified by
+        // reading the destination back. Installation is separate from applying:
+        // the unelevated app associates it with the display afterwards.
+        "install_icc_profile" => {
+            let file_name = cmd.args["file_name"].as_str().unwrap_or_default();
+            if file_name.is_empty() {
+                return make_err("install_icc_profile: missing file_name".to_string());
+            }
+            match crate::hw::icc_catalog::install_staged_profile(file_name) {
+                Ok(result) => make_ok(serde_json::to_value(result).unwrap_or(Value::Null)),
+                Err(e) => make_err(e.to_string()),
+            }
         }
 
         unknown => make_err(format!("Unknown elevated command: {unknown}")),
@@ -1902,12 +1987,11 @@ pub fn dispatch_cmd(cmd: &str, args: Value) -> Value {
 /// Returns a status object describing the outcome.
 #[cfg(windows)]
 fn install_bridge_service() -> Result<Value, String> {
-    use std::os::windows::process::CommandExt;
     use std::process::Command;
 
     // ── S68 (bridge hot-upgrade): a NEWER bridge in %LOCALAPPDATA% wins ────
     // The S55 FIX 25 no-op guard below means a RUNNING service is never
-    // touched — correct for the pipe path (self-kill protection), but it also
+    // touched , correct for the pipe path (self-kill protection), but it also
     // made it impossible to deploy a fixed bridge to a live machine without
     // a full installer run (observed 2026-10-25: the TLS-crash fix sat in
     // LOCALAPPDATA while the crashing binary kept being restarted by the SCM).
@@ -1915,7 +1999,7 @@ fn install_bridge_service() -> Result<Value, String> {
     // Contract: when the candidate binary (LOCALAPPDATA, per find_bridge_exe's
     // priority 0) is STRICTLY NEWER than the installed Program Files copy,
     // this command stops the service, copies the new binary over, and starts
-    // it again. The pipe dies mid-flight when called THROUGH the pipe — the
+    // it again. The pipe dies mid-flight when called THROUGH the pipe , the
     // caller must tolerate that (the app already retries through the task
     // path). Called via the scheduled task (helper process, separate from the
     // service) it is a clean stop/copy/start.
@@ -1942,46 +2026,39 @@ fn install_bridge_service() -> Result<Value, String> {
             };
             if cand.is_file() && inst.is_file() && cand_newer() {
                 log::info!(
-                    "install_bridge_service: newer bridge in LOCALAPPDATA — hot-upgrading ({:?} > {:?})",
+                    "install_bridge_service: newer bridge in LOCALAPPDATA , hot-upgrading ({:?} > {:?})",
                     cand, inst
                 );
-                // Stop (best-effort; a stopped service is fine too).
-                let _ = Command::new("sc.exe")
-                    .args(["stop", "MiControlBridge"])
-                    .creation_flags(CREATE_NO_WINDOW)
-                    .output();
-                // Wait for STOPPED (bounded) so the file is not locked.
-                let mut stopped = false;
-                for _ in 0..30 {
-                    std::thread::sleep(std::time::Duration::from_millis(500));
-                    let q = Command::new("sc.exe")
-                        .args(["query", "MiControlBridge"])
-                        .creation_flags(CREATE_NO_WINDOW)
-                        .output();
-                    if let Ok(q) = q {
-                        let text = String::from_utf8_lossy(&q.stdout).to_string();
-                        if !text.contains("RUNNING") && !text.contains("STOP_PENDING") {
-                            stopped = true;
-                            break;
-                        }
-                    }
-                }
+                // Stop (best-effort; a stopped service is fine too), then
+                // wait for STOPPED (bounded, 15 s) so the file is not locked
+                // , the exact loop the old `sc stop` + 30 x `sc query` poll
+                // performed.
+                let _ = crate::util::win_service::stop_request("MiControlBridge");
+                let stopped = crate::util::win_service::wait_for_state(
+                    "MiControlBridge",
+                    crate::util::win_service::ServiceState::Stopped,
+                    std::time::Duration::from_millis(15_000),
+                )
+                .is_ok();
                 if !stopped {
-                    // Not stopped (locked): kill the process so the copy can proceed.
-                    let _ = Command::new("taskkill.exe")
-                        .args(["/IM", "micontrol_bridge.exe", "/T", "/F"])
-                        .creation_flags(CREATE_NO_WINDOW)
-                        .output();
+                    // Not stopped (locked): kill the process so the copy can
+                    // proceed. Best-effort as before, but the wait is now
+                    // bounded (TASKKILL_TIMEOUT) and a spawn failure,
+                    // timeout included, is logged instead of swallowed.
+                    let mut kill = Command::new("taskkill.exe");
+                    kill.args(["/IM", "micontrol_bridge.exe", "/T", "/F"]);
+                    if let Err(e) = process_spawn::run_capture(&mut kill, TASKKILL_TIMEOUT) {
+                        log::warn!(
+                            "install_bridge_service: taskkill micontrol_bridge.exe failed: {e}"
+                        );
+                    }
                     std::thread::sleep(std::time::Duration::from_secs(2));
                 }
                 match std::fs::copy(cand, inst) {
                     Ok(_) => {
                         log::info!("install_bridge_service: hot-upgrade copy OK");
                         // Start (or let `install` below do a full re-create).
-                        let _ = Command::new("sc.exe")
-                            .args(["start", "MiControlBridge"])
-                            .creation_flags(CREATE_NO_WINDOW)
-                            .output();
+                        let _ = crate::util::win_service::start("MiControlBridge");
                         let out = "bridge hot-upgraded from LOCALAPPDATA (newer binary)";
                         return Ok(json!({
                             "service_installed": true,
@@ -2000,10 +2077,12 @@ fn install_bridge_service() -> Result<Value, String> {
 
     // S55 FIX 25: if the bridge service is ALREADY installed and running, do
     // nothing. This command can arrive through the pipe itself (the app's
-    // thermal poller calls ensure_bridge_service whenever a transient
-    // ERROR_PIPE_BUSY makes `is_bridge_service_available` return false).
+    // health supervisor calls ensure_bridge_service when the pipe looks dead ,
+    // including the C-01 case of a RUNNING service with a wedged accept loop,
+    // which is also why the client-side decision no longer treats the pipe as
+    // proof of absence: see elev_bridge::decide_bridge_action).
     // Without this guard the running service would run `micontrol_bridge.exe
-    // install`, whose first step is remove_service_wait — stopping and
+    // install`, whose first step is remove_service_wait , stopping and
     // DELETING the very service executing it. The pipe dies mid-request, the
     // app logs "No response from bridge service" every ~2.5 min, and the
     // service only recovers via its SCM failure actions. A no-op here is
@@ -2025,7 +2104,7 @@ fn install_bridge_service() -> Result<Value, String> {
                     let _ = Services::CloseServiceHandle(scm);
                     if running {
                         log::info!(
-                            "install_bridge_service: service already running — no-op (S55 FIX 25)"
+                            "install_bridge_service: service already running , no-op (S55 FIX 25)"
                         );
                         return Ok(json!({
                             "service_installed": true,
@@ -2081,11 +2160,14 @@ fn install_bridge_service() -> Result<Value, String> {
     // at a stable path.
     let install_exe = find_deployed_bridge_exe().unwrap_or(bridge_exe);
 
-    let output = Command::new(&install_exe)
-        .arg("install")
-        .creation_flags(CREATE_NO_WINDOW)
-        .output()
-        .map_err(|e| format!("Failed to run micontrol_bridge install: {e}"))?;
+    let mut install = Command::new(&install_exe);
+    install.arg("install");
+    // Known long operation (SVC_INSTALL_TIMEOUT): `install` stops and deletes
+    // the old SCM entry (stop wait bounded at 15 s) before re-creating it; on
+    // expiry the child tree dies and the timeout reaches the ledger with its
+    // catalog id instead of leaving the command pending forever.
+    let output = process_spawn::run_capture(&mut install, SVC_INSTALL_TIMEOUT)
+        .map_err(|e| spawn_error_string("Failed to run micontrol_bridge install", e))?;
 
     let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
     let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
@@ -2110,7 +2192,7 @@ fn install_bridge_service() -> Result<Value, String> {
 /// The installer kills the current micontrol.exe + micontrol_bridge.exe itself,
 /// replaces the binaries, and re-creates the MiControlBridge service via the
 /// installer-hooks POSTINSTALL macro. We therefore spawn it DETACHED (fire &
-/// forget) and return the spawn result — waiting for it would deadlock our own
+/// forget) and return the spawn result , waiting for it would deadlock our own
 /// process (the installer's KillAppProcess would kill us mid-wait) and would
 /// also be pointless because the installer restarts the app via /R.
 #[cfg(windows)]
@@ -2162,26 +2244,43 @@ fn install_update(installer: Option<Value>, paths: Option<Value>) -> Result<Valu
     // ── DECOUPLED INSTALLER: a .zip payload is applied by the static setup ──
     // shell (`<appdir>\setup\micontrol_setup.exe`). The shell is a permanent,
     // version-independent component: it kills the app + services, extracts
-    // the payload, re-applies every install point and relaunches the app —
+    // the payload, re-applies every install point and relaunches the app ,
     // WITHOUT ever replacing itself (the old NSIS flow had to kill the very
     // bridge service that launched it; that race class is now impossible).
     if installer_exe.to_ascii_lowercase().ends_with("_payload.zip") {
         let app_dir = current_app_dir();
         let shell = app_dir.join("setup").join("micontrol_setup.exe");
 
-        // ── S65-002: legacy installs (NSIS) have no shell — bootstrap it ──
+        // ── S65-002: legacy installs (NSIS) have no shell , bootstrap it ──
         // Download + Authenticode-verify the static shell binary from the
         // latest GitHub release before writing it into the install dir.
         // Config, user data, services and registry entries are all preserved;
         // the shell only re-applies install points (see bootstrap.rs docs).
         // The response includes `bootstrapped: true` and `sig_verified` so
         // the app UI can report the migration outcome to the user.
-        let boot_result = if !shell.is_file() {
+        //
+        // VAGA F4 (audit 2026-11-08 §8.1): the previous gate was
+        // `!shell.is_file()`, and a **0-byte** `setup\micontrol_setup.exe`
+        // deployed by a bad bundle resource IS a file , so the bootstrap was
+        // skipped, the 0-byte exe was spawned, and the update died with an
+        // opaque "Failed to launch setup shell" (ERROR_BAD_EXE_FORMAT) after
+        // the app had already begun shutting down. Validate the real size
+        // window instead, and if the shell cannot be restored, fail HERE,
+        // before spawning anything: the payload is never handed to a shell
+        // that cannot run and the installed app is left untouched.
+        let boot_result = if crate::bootstrap::is_valid_shell(&shell) {
+            None
+        } else {
+            log::warn!(
+                "[install_update] setup shell unusable ({}); attempting bootstrap",
+                crate::bootstrap::shell_problem(&shell)
+            );
             let result = crate::bootstrap::ensure_shell(&app_dir, None).map_err(|e| {
                 format!(
-                    "Bootstrap of the setup shell failed ({e}). \
-                     Legacy installation cannot apply the payload update. \
-                     Reinstall MiControl manually to deploy the decoupled installer."
+                    "Setup shell unusable: {}. The automatic re-download also failed ({e}). \
+                     The payload update was NOT started , MiControl is unchanged and still running. \
+                     Reinstall MiControl (NSIS installer) to restore the decoupled updater.",
+                    crate::bootstrap::shell_problem(&shell)
                 )
             })?;
             log::info!(
@@ -2191,9 +2290,26 @@ fn install_update(installer: Option<Value>, paths: Option<Value>) -> Result<Valu
                 result.sig_verified,
             );
             Some(result)
-        } else {
-            None
         };
+
+        // Hard gate: never spawn a shell that is still not a real binary.
+        if !crate::bootstrap::is_valid_shell(&shell) {
+            return Err(format!(
+                "Setup shell is still unusable after bootstrap: {}. \
+                 The payload update was NOT started , MiControl is unchanged.",
+                crate::bootstrap::shell_problem(&shell)
+            ));
+        }
+
+        // ── VAGA F4: Windows Firewall rules (best effort) ──────────────────
+        // The bridge runs as SYSTEM, so netsh needs no further elevation.
+        // This only suppresses the "Allow MiControl to communicate on these
+        // networks" dialog (allow on private/domain, block on public); a
+        // failure must NEVER block an update , the app still works, it may
+        // just prompt again.
+        if let Err(e) = crate::util::firewall::apply(&app_dir) {
+            log::warn!("[install_update] firewall rules not applied: {e}");
+        }
 
         let child = {
             // S65-004: hand the shell the version it should expect from the
@@ -2239,7 +2355,8 @@ fn install_update(installer: Option<Value>, paths: Option<Value>) -> Result<Valu
     //       upgrade (creates no new desktop icon, keeps autostart).
     // /R   relaunch the app (as the interactive user) after install.
     //
-    // NOTE: we must NOT `.wait()` or `.output()` here. The installer's own
+    // NOTE: we must NOT wait for the installer here, and we must not capture
+    // its output. The installer's own
     // KillAppProcess / KillBridgeProcess sections terminate this elevated
     // helper (the bridge service) and the running MiControl process while the
     // setup runs. Waiting would kill our own reply before the app UI sees it.
@@ -2248,7 +2365,7 @@ fn install_update(installer: Option<Value>, paths: Option<Value>) -> Result<Valu
     // binaries and /R relaunches the new version (~2–5 s later).
     // S55 FIX 26: /P (passive) makes the reinstall page auto-resolve instead
     // of leaving the same-version reinstall dialog in an undefined state in
-    // silent mode — the observed cause of "installer kills the app, updates
+    // silent mode , the observed cause of "installer kills the app, updates
     // nothing, aborts silently" on same-version update attempts.
     let child = Command::new(&installer_exe)
         .args(["/S", "/P", "/UPDATE", "/R"])
@@ -2280,7 +2397,6 @@ fn install_update(_installer: Option<Value>, _paths: Option<Value>) -> Result<Va
 /// before registering the SCM service so the record points at a stable path.
 #[cfg(windows)]
 fn install_face_service() -> Result<Value, String> {
-    use std::os::windows::process::CommandExt;
     use std::process::Command;
 
     let svc_exe = find_face_svc_exe().ok_or_else(|| {
@@ -2311,11 +2427,13 @@ fn install_face_service() -> Result<Value, String> {
 
     let install_exe = find_deployed_face_svc_exe().unwrap_or(svc_exe);
 
-    let output = Command::new(&install_exe)
-        .arg("install")
-        .creation_flags(CREATE_NO_WINDOW)
-        .output()
-        .map_err(|e| format!("Failed to run micontrol_face_svc install: {e}"))?;
+    let mut install = Command::new(&install_exe);
+    install.arg("install");
+    // Known long operation (SVC_INSTALL_TIMEOUT), same reasoning as the
+    // bridge install: SCM stop/delete/create with bounded internal waits; on
+    // expiry the child dies and the timeout is reported, never left pending.
+    let output = process_spawn::run_capture(&mut install, SVC_INSTALL_TIMEOUT)
+        .map_err(|e| spawn_error_string("Failed to run micontrol_face_svc install", e))?;
 
     let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
     let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
@@ -2348,28 +2466,29 @@ fn install_face_service() -> Result<Value, String> {
 ///   3. Return a status object (service_installed / running / action taken).
 #[cfg(windows)]
 fn ensure_face_service() -> Result<Value, String> {
-    use std::os::windows::process::CommandExt;
-    use std::process::Command;
+    use crate::util::win_service::{self, ServiceState};
 
-    // ── 1. Query SCM state via `sc query` (robust parsing, no win32 structs).
-    let query = Command::new("sc.exe")
-        .args(["query", "MiControlFace"])
-        .creation_flags(CREATE_NO_WINDOW)
-        .output()
-        .map_err(|e| format!("sc query MiControlFace failed: {e}"))?;
-    let query_text = String::from_utf8_lossy(&query.stdout).to_string();
-    let state = query_text
-        .lines()
-        .find(|l| l.contains("STATE"))
-        .map(|l| l.trim().to_string())
-        .unwrap_or_else(|| "unknown".to_string());
+    // Label for the status JSON / reinstall path, from the SCM's own answer.
+    let state_label = |state: ServiceState| match state {
+        ServiceState::Running => "RUNNING",
+        ServiceState::Stopped => "STOPPED",
+        ServiceState::Pending => "PENDING",
+        ServiceState::Paused => "PAUSED",
+        ServiceState::Absent => "ABSENT",
+        ServiceState::Unknown => "UNKNOWN",
+    };
 
-    if query_text.contains("does not exist") || query_text.contains("service has not been started")
-    {
+    // ── 1. Query the SCM directly (QueryServiceStatusEx + QueryServiceConfigW;
+    // no more text parsing).
+    let info = win_service::query("MiControlFace")
+        .map_err(|e| format!("query MiControlFace failed: {e}"))?;
+    let state = state_label(info.state).to_string();
+
+    if info.state == ServiceState::Absent {
         // ── S66-003: the SCM entry vanished (observed 2026-10-23 16:48:
         // stop → start → stop, then 1060 forever) while the deployed binary
         // is still in Program Files. The old behavior returned `not_installed`
-        // and never recovered — the health supervisor called this every 30 s
+        // and never recovered , the health supervisor called this every 30 s
         // as a no-op (4,869 no-ops over 4 days) and Face Unlock stayed dead
         // until a manual reinstall. Reinstall through the idempotent
         // `install` command, rate-limited so a persistently-failing install
@@ -2377,45 +2496,34 @@ fn ensure_face_service() -> Result<Value, String> {
         return ensure_face_service_reinstall(&state);
     }
 
-    let running = state.contains("RUNNING");
-    let stopped = state.contains("STOPPED");
-    let start_pending = state.contains("START_PENDING");
+    let running = info.state == ServiceState::Running;
+    let stopped = info.state == ServiceState::Stopped;
+    // Pending covers START_PENDING (start attempt settles it) and the rare
+    // STOP_PENDING window (the attempt fails benignly and is reported as
+    // start_failed; the next supervisor cycle starts the service).
+    let start_pending = info.state == ServiceState::Pending;
 
-    // ── 2. Configure failure actions (idempotent; `sc failure` overwrites).
-    let failure = Command::new("sc.exe")
-        .args([
-            "failure",
-            "MiControlFace",
-            "reset=",
-            "86400",
-            "actions=",
-            "restart/5000/restart/10000/restart/30000",
-        ])
-        .creation_flags(CREATE_NO_WINDOW)
-        .output()
-        .map_err(|e| format!("sc failure MiControlFace failed: {e}"))?;
-    let failure_ok = failure.status.success();
-    if !failure_ok {
-        log::warn!(
-            "[ensure_face_service] sc failure action failed: {}",
-            String::from_utf8_lossy(&failure.stderr).trim()
-        );
-    }
+    // ── 2. Configure failure actions (idempotent; replaces the whole list ,
+    // the old `sc failure reset= 86400 actions= restart/5000/...`).
+    let actions = [
+        win_service::FailureAction::restart(5000),
+        win_service::FailureAction::restart(10000),
+        win_service::FailureAction::restart(30000),
+    ];
+    let failure_ok = match win_service::set_failure_actions("MiControlFace", &actions, 86400) {
+        Ok(()) => true,
+        Err(e) => {
+            log::warn!("[ensure_face_service] failure actions could not be set: {e}");
+            false
+        }
+    };
 
-    // ── 3. Start if stopped (or pending — let it settle, report as started).
+    // ── 3. Start if stopped (or pending , let it settle, report as started).
     let mut action = "already_running".to_string();
     if stopped || start_pending {
-        let start = Command::new("sc.exe")
-            .args(["start", "MiControlFace"])
-            .creation_flags(CREATE_NO_WINDOW)
-            .output()
-            .map_err(|e| format!("sc start MiControlFace failed: {e}"))?;
-        let start_text = String::from_utf8_lossy(&start.stdout).to_string();
-        // 1056 = ERROR_SERVICE_ALREADY_RUNNING (benign), 1058 = DISABLED.
-        let started = start.status.success()
-            || start_text.contains("1056")
-            || start_text.contains("ALREADY_RUNNING");
-        action = if started {
+        // 1056 = ERROR_SERVICE_ALREADY_RUNNING (benign), tolerated inside
+        // start(); 1058 = DISABLED surfaces as a real failure.
+        action = if win_service::start("MiControlFace").is_ok() {
             "started".to_string()
         } else {
             "start_failed".to_string()
@@ -2438,12 +2546,11 @@ fn ensure_face_service() -> Result<Value, String> {
 
 /// S66-003: reinstall the MiControlFace service when its SCM entry is gone
 /// but the deployed binary still exists. Rate-limited to one attempt per
-/// 10 minutes (the health supervisor probes every 30 s — without the limit
+/// 10 minutes (the health supervisor probes every 30 s , without the limit
 /// a persistently-failing install would spawn `micontrol_face_svc install`
 /// 120×/hour).
 #[cfg(windows)]
 fn ensure_face_service_reinstall(state: &str) -> Result<Value, String> {
-    use std::os::windows::process::CommandExt;
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -2473,20 +2580,26 @@ fn ensure_face_service_reinstall(state: &str) -> Result<Value, String> {
             "service_running": false,
             "state": state,
             "action": "reinstall_cooldown",
-            "note": "SCM entry missing and binary present; reinstall attempted recently — retrying later.",
+            "note": "SCM entry missing and binary present; reinstall attempted recently , retrying later.",
         }));
     }
     LAST_REINSTALL_MS.store(now_ms, Ordering::Relaxed);
 
     log::warn!(
-        "[ensure_face_service] S66-003: SCM entry missing but binary present ({}) — reinstalling",
+        "[ensure_face_service] S66-003: SCM entry missing but binary present ({}) , reinstalling",
         svc_exe.display()
     );
-    let output = std::process::Command::new(&svc_exe)
-        .arg("install")
-        .creation_flags(CREATE_NO_WINDOW)
-        .output()
-        .map_err(|e| format!("reinstall: failed to run {}: {e}", svc_exe.display()))?;
+    let mut reinstall = std::process::Command::new(&svc_exe);
+    reinstall.arg("install");
+    // Known long operation (SVC_INSTALL_TIMEOUT), same SCM stop/delete/create
+    // shape as the other service installs; a timeout kills the child and is
+    // reported with the catalog id.
+    let output = process_spawn::run_capture(&mut reinstall, SVC_INSTALL_TIMEOUT).map_err(|e| {
+        spawn_error_string(
+            &format!("reinstall: failed to run {}", svc_exe.display()),
+            e,
+        )
+    })?;
 
     let exit_ok = output.status.success();
     let out_text = String::from_utf8_lossy(&output.stdout).trim().to_string();
@@ -2567,7 +2680,7 @@ fn find_deployed_face_svc_exe() -> Option<PathBuf> {
 /// Locate the bundled `micontrol_bridge.exe`.
 #[cfg(windows)]
 fn find_bridge_exe() -> Option<PathBuf> {
-    // 0. %LOCALAPPDATA%\MiControl\micontrol_bridge.exe — an explicitly updated
+    // 0. %LOCALAPPDATA%\MiControl\micontrol_bridge.exe , an explicitly updated
     // copy the app can write to without admin (used to deploy a fixed bridge).
     if let Ok(base) = std::env::var("LOCALAPPDATA") {
         let candidate = PathBuf::from(base)
@@ -2684,7 +2797,7 @@ fn select_all_pending_commands(
     dir: &std::path::Path,
     wanted: Option<&str>,
 ) -> Result<Vec<PendingCommand>, String> {
-    // Fast path: explicit --request-id (UAC fallback) — exactly one command.
+    // Fast path: explicit --request-id (UAC fallback) , exactly one command.
     if let Some(request_id) = wanted {
         let cmd_path = cmd_path_for_request(request_id);
         if !cmd_path.exists() {
@@ -2757,7 +2870,7 @@ mod tests {
     /// fixed offset 0xd398d, 9,718 WER events 2026-10-20..23). We cannot call
     /// `run()` from a test (it would terminate the test process), so we assert
     /// the structural contract instead: after `flush_nonces()`, the exit is a
-    /// raw TerminateProcess — verified by the source marker below and by the
+    /// raw TerminateProcess , verified by the source marker below and by the
     /// dispatch-then-exit integration in `process_pending` (which must fully
     /// write the result file BEFORE any exit path is taken).
     #[test]
@@ -2768,7 +2881,7 @@ mod tests {
         let src = include_str!("elevated.rs");
         assert!(
             src.contains("S66-001: returning from `main` turned out to be insufficient"),
-            "S66-001: the raw TerminateProcess exit marker is missing — \
+            "S66-001: the raw TerminateProcess exit marker is missing , \
              returning from main crashes in combase.dll teardown"
         );
         assert!(
@@ -2778,12 +2891,12 @@ mod tests {
     }
 
     /// S66-001 corollary: `process_pending` must write the result file
-    /// atomically and completely BEFORE the process can exit — the exit
+    /// atomically and completely BEFORE the process can exit , the exit
     /// path skips destructors, so nothing may be left buffered. The
     /// atomic-write (tmp + rename) contract is already exercised by
     /// dispatch tests; here we verify the result JSON is complete and
     /// self-contained (request_id + ok + data/error + HMAC) even when the
-    /// dispatched command FAILS (degraded WMI provider, 0x80041002) —
+    /// dispatched command FAILS (degraded WMI provider, 0x80041002) ,
     /// the exact condition of the crash-looping helpers.
     #[test]
     fn s66_001_failed_dispatch_still_writes_complete_result() {
@@ -2796,10 +2909,90 @@ mod tests {
         );
     }
 
+    // ── SEC-11: the elevated BIOS dispatcher re-validates, never trusts ────
+    //
+    // These feed the dispatcher INVALID payloads only. On a Windows test host
+    // a *valid* BIOS payload would really write firmware (ChangeBootOption /
+    // LoadDefault), which no test may do; an invalid one is rejected by
+    // `from_args` before any WMI call, proving the allowlist boundary holds on
+    // the elevated side too. The rejection string ("rejected") is distinct from
+    // the WMI/NotSupported path, so we can assert the payload never reached the
+    // firmware.
+
+    #[test]
+    fn hq_dispatcher_rejects_free_form_req_before_wmi() {
+        for cmd in [
+            "hq_set_performance_mode",
+            "hq_change_boot_option",
+            "hq_load_default",
+            "hq_s5_rtc_wake_enable",
+            "hq_enable_pxe_boot",
+            "hq_set_wifi_country_code",
+            "hq_set_shipping_country_code",
+        ] {
+            // The legacy raw-`req` shape is not a valid envelope: it must be
+            // refused (deny_unknown_fields + missing required field).
+            let result = super::dispatch_cmd(cmd, serde_json::json!({ "req": "arbitrary" }));
+            assert_eq!(result["ok"].as_bool(), Some(false), "{cmd} must fail");
+            let err = result["error"].as_str().unwrap_or("");
+            assert!(
+                err.contains("rejected"),
+                "{cmd}: expected allowlist rejection before WMI, got: {err}"
+            );
+        }
+    }
+
+    #[test]
+    fn hq_dispatcher_rejects_out_of_allowlist_values_before_wmi() {
+        // Valid envelope shape, but the value is outside the allowlist. Each
+        // must be refused at the type boundary, never sent to the firmware.
+        let cases: &[(&str, serde_json::Value)] = &[
+            (
+                "hq_set_performance_mode",
+                serde_json::json!({ "mode": "turbo" }),
+            ),
+            (
+                "hq_change_boot_option",
+                serde_json::json!({ "target": "my_usb_stick" }),
+            ),
+            ("hq_load_default", serde_json::json!({ "confirm": "yes" })),
+            ("hq_enable_pxe_boot", serde_json::json!({ "enabled": "1" })),
+            (
+                "hq_set_wifi_country_code",
+                serde_json::json!({ "countryCode": "ZZ" }),
+            ),
+            (
+                "hq_set_shipping_country_code",
+                serde_json::json!({ "countryCode": "pt" }),
+            ),
+        ];
+        for (cmd, args) in cases {
+            let result = super::dispatch_cmd(cmd, args.clone());
+            assert_eq!(result["ok"].as_bool(), Some(false), "{cmd} must fail");
+            let err = result["error"].as_str().unwrap_or("");
+            assert!(
+                err.contains("rejected"),
+                "{cmd}: expected allowlist rejection before WMI, got: {err}"
+            );
+        }
+    }
+
+    #[test]
+    fn hq_dispatcher_rejects_smuggled_extra_field_before_wmi() {
+        // A well-formed field plus a smuggled arbitrary `req` is rejected
+        // wholesale by deny_unknown_fields - the injection vector is gone.
+        let result = super::dispatch_cmd(
+            "hq_set_performance_mode",
+            serde_json::json!({ "mode": "balanced", "req": "rm -rf /" }),
+        );
+        assert_eq!(result["ok"].as_bool(), Some(false));
+        assert!(result["error"].as_str().unwrap_or("").contains("rejected"));
+    }
+
     /// S66-003 regression: `ensure_face_service_reinstall` must be wired into
     /// `ensure_face_service` for the "SCM entry missing" branch (the 2026-10-23
     /// incident: entry vanished, binary present, 4,869 no-op probes, Face
-    /// Unlock dead). Source-marker test — the function itself needs a live
+    /// Unlock dead). Source-marker test , the function itself needs a live
     /// SCM/binary, which unit tests cannot provide.
     #[test]
     fn s66_003_missing_scm_entry_routes_to_reinstall() {
@@ -2825,14 +3018,14 @@ mod tests {
             "created_at_ms": auth::now_ms(),
             "nonce": auth::generate_nonce(),
         });
-        // Do NOT sign the payload — simulate an attacker who wrote a command
+        // Do NOT sign the payload , simulate an attacker who wrote a command
         // file without knowing the key.
         let result = auth::verify_payload(&mut payload, key);
         assert!(
             result.is_err(),
             "Unauthenticated command should be rejected"
         );
-        let err_msg = result.unwrap_err();
+        let err_msg = result.unwrap_err().to_string();
         assert!(
             err_msg.to_lowercase().contains("hmac"),
             "Error should mention HMAC"
@@ -2924,6 +3117,7 @@ mod tests {
         use std::collections::HashMap;
         let _lock = NONCE_TEST_LOCK.lock().unwrap();
 
+        let _env_lock = crate::util::PROCESS_ENV_LOCK.lock().unwrap();
         let orig = std::env::var("LOCALAPPDATA").ok();
         let tmp = std::env::temp_dir().join("micontrol_test_nonce_persist");
         std::env::set_var("LOCALAPPDATA", &tmp);
@@ -2958,6 +3152,7 @@ mod tests {
         use std::collections::HashMap;
         let _lock = NONCE_TEST_LOCK.lock().unwrap();
 
+        let _env_lock = crate::util::PROCESS_ENV_LOCK.lock().unwrap();
         let orig = std::env::var("LOCALAPPDATA").ok();
         let tmp = std::env::temp_dir().join("micontrol_test_nonce_expire");
         std::env::set_var("LOCALAPPDATA", &tmp);
@@ -2990,6 +3185,7 @@ mod tests {
         use std::collections::HashMap;
         let _lock = NONCE_TEST_LOCK.lock().unwrap();
 
+        let _env_lock = crate::util::PROCESS_ENV_LOCK.lock().unwrap();
         let orig = std::env::var("LOCALAPPDATA").ok();
         let tmp = std::env::temp_dir().join("micontrol_test_flush");
         std::env::set_var("LOCALAPPDATA", &tmp);
@@ -3032,7 +3228,7 @@ fn install_update(_installer: Option<Value>, _paths: Option<Value>) -> Result<Va
 ///
 /// The release bundle is named `MiControl_<version>[-<channel>]_x64-setup.exe`
 /// (e.g. `MiControl_0.2.9-beta_x64-setup.exe`). This is the authoritative gate
-/// used by the SYSTEM bridge before launching any installer — an arbitrary
+/// used by the SYSTEM bridge before launching any installer , an arbitrary
 /// `.exe` renamed to look like MiControl is rejected.
 pub fn is_micontrol_installer_name(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
@@ -3185,5 +3381,93 @@ mod install_update_name_tests {
             payload_version_from_name("MiControl_0.2.20_x64-setup.exe"),
             None
         );
+    }
+}
+
+// ── C2a: bounded spawn tests ─────────────────────────────────────────────────
+//
+// The migrated call sites wait exclusively through `process_spawn`, whose
+// timeout kills the whole child tree. These tests pin that contract in the
+// exact shape the elevated helper depends on: a sleeping child answers
+// SpawnError::Timeout and is really dead, the timeout reaches the caller
+// tagged with its catalog id, and no direct child-wait calls remain in this
+// file.
+
+#[cfg(all(test, windows))]
+mod spawn_timeout_tests {
+    use super::spawn_error_string;
+    use crate::util::process_spawn::{self, SpawnError};
+    use std::time::{Duration, Instant};
+
+    /// A child that sleeps past its budget answers SpawnError::Timeout and
+    /// the whole tree is dead. The sleeper is a hidden PowerShell process with
+    /// a unique marker; it never opens a socket, so this test cannot trigger a
+    /// firewall prompt or a visible console.
+    #[test]
+    fn elevated_timeout_kills_sleeping_child() {
+        let marker = crate::util::process_spawn::test_sleep::marker("elevated-timeout");
+        let mut cmd = crate::util::process_spawn::test_sleep::sleeper(&marker);
+        let start = Instant::now();
+        let err = process_spawn::run_capture(&mut cmd, Duration::from_millis(500))
+            .expect_err("a sleeping child must hit the timeout");
+        assert!(
+            matches!(err, SpawnError::Timeout { .. }),
+            "expected Timeout, got {err:?}"
+        );
+        assert!(
+            start.elapsed() < Duration::from_secs(2),
+            "kill took too long: {:?}",
+            start.elapsed()
+        );
+
+        crate::util::process_spawn::test_sleep::assert_gone(&marker);
+    }
+
+    /// A timeout maps onto the catalog (`spawn.timeout`) and names the
+    /// program, so the ledger entry records why the command died; other
+    /// spawn failures keep the plain legacy wording.
+    #[test]
+    fn elevated_timeout_maps_to_catalog_code() {
+        let msg = spawn_error_string(
+            "Failed to run micontrol_bridge install",
+            SpawnError::Timeout {
+                program: "micontrol_bridge.exe".to_string(),
+                elapsed: Duration::from_secs(60),
+            },
+        );
+        let id = crate::errors::ErrorCode::SpawnTimeout.spec().id;
+        assert!(msg.contains(id), "catalog id missing: {msg}");
+        assert!(
+            msg.contains("micontrol_bridge.exe"),
+            "program missing: {msg}"
+        );
+
+        let io = spawn_error_string(
+            "Failed to run PowerShell",
+            SpawnError::Io(std::io::Error::other("boom")),
+        );
+        assert!(!io.contains(id), "non-timeout must not carry the id: {io}");
+        assert!(io.contains("boom"));
+    }
+
+    /// The migrated sites must spawn exclusively through process_spawn: no
+    /// direct child-wait calls remain anywhere in this file (the static
+    /// spawn-timeout gate holds the same invariant at build time).
+    #[test]
+    fn elevated_sites_use_no_direct_child_waits() {
+        let src = include_str!("elevated.rs");
+        // Assembled from parts so this test's own source text cannot match
+        // the tokens it forbids.
+        let direct_waits = [
+            format!(".{}{}{}", "out", "put", "()"),
+            format!(".{}{}{}", "sta", "tus", "()"),
+            format!(".{}{}", "wait", "()"),
+        ];
+        for token in &direct_waits {
+            assert!(
+                !src.contains(token.as_str()),
+                "direct child wait present: {token}"
+            );
+        }
     }
 }

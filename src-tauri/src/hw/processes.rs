@@ -1,6 +1,6 @@
 //! Per-process resource usage snapshot.
 //!
-//! Data source: `Win32_PerfFormattedData_PerfProc_Process` — the same cooked
+//! Data source: `Win32_PerfFormattedData_PerfProc_Process` , the same cooked
 //! counter that Task Manager uses.  Fields are automatically normalized by
 //! the WMI performance-counter infrastructure, so a single WMI query gives
 //! the current rate without needing a two-sample delta.
@@ -37,7 +37,7 @@ pub fn get_process_list() -> Vec<ProcessInfo> {
         use std::collections::HashMap;
 
         let logical_cpus = *CPU_LOGICAL_PROCESSORS.get_or_init(|| {
-            // Number of logical processors — used to normalize CPU%.
+            // Number of logical processors , used to normalize CPU%.
             // This value is static and cached forever.
             wmi_cache::with_cimv2(|wmi| {
                 let cpu_q: Vec<HashMap<String, wmi::Variant>> = wmi

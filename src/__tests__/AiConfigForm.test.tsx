@@ -79,7 +79,7 @@ describe('AiConfigForm', () => {
     const user = userEvent.setup();
     renderForm();
 
-    // Find the GPT-4o preset button (not mini) — mock i18n returns the key
+    // Find the GPT-4o preset button (not mini) , mock i18n returns the key
     const gpt4oButton = screen.getByText('settings.presetGpt4o');
     await user.click(gpt4oButton);
 
@@ -118,5 +118,17 @@ describe('AiConfigForm', () => {
     await vi.waitFor(() => {
       expect(mockOnTestConnection).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it('does not warn for OpenAI endpoints (exact host)', () => {
+    renderForm();
+    expect(screen.queryByText('settings.customEndpointWarning')).not.toBeInTheDocument();
+  });
+
+  it('warns for a look-alike host that merely contains openai.com', () => {
+    renderForm({
+      settings: { ...mockSettings, openai_base_url: 'https://openai.com.evil.example/v1' },
+    });
+    expect(screen.getByText('settings.customEndpointWarning')).toBeInTheDocument();
   });
 });

@@ -3,7 +3,7 @@
 //! Probes the system on first launch to detect hardware paths and
 //! saves the result to a JSON profile, refreshed at most once a week.
 
-/// Hardware Discovery — Phase 10
+/// Hardware Discovery , Phase 10
 ///
 /// On first launch (or when the profile is stale / missing), this module
 /// probes the system to find every hardware path that would otherwise be
@@ -55,7 +55,7 @@ static PROFILE: OnceLock<RwLock<HardwareProfile>> = OnceLock::new();
 /// Access the global hardware profile.
 ///
 /// # Panics
-/// This function does NOT panic — it returns `None` if `init()` has not been
+/// This function does NOT panic , it returns `None` if `init()` has not been
 /// called yet. After `init()` is called in `lib.rs::run()`, this always
 /// returns `Some`.
 pub fn global_profile() -> Option<HardwareProfile> {
@@ -93,22 +93,22 @@ pub struct MissingDriver {
     pub bundled_inf: Option<String>,
 }
 
-/// Derived set of boolean capability flags — what this hardware can actually do.
+/// Derived set of boolean capability flags , what this hardware can actually do.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct HardwareCapabilities {
-    /// VHF performance device found — performance modes via DeviceIoControl
+    /// VHF performance device found , performance modes via DeviceIoControl
     pub has_vhf_performance: bool,
-    /// Touchpad vendor HID channel found — haptics / sensitivity via HID
+    /// Touchpad vendor HID channel found , haptics / sensitivity via HID
     pub has_touchpad_hid: bool,
     /// Touchscreen digitizer found (UsagePage=0x000D, Usage=0x0004)
     pub has_touchscreen: bool,
     /// Stylus / pen digitizer found (UsagePage=0x000D, Usage=0x0002/0x0022)
     pub has_stylus: bool,
-    /// Intel IGCL (ControlLib.dll) available — AI brightness, advanced display
+    /// Intel IGCL (ControlLib.dll) available , AI brightness, advanced display
     pub has_igcl: bool,
-    /// IoT charging service found — threshold control via IPC pipe
+    /// IoT charging service found , threshold control via IPC pipe
     pub has_iot_charging: bool,
-    /// HKLM\SOFTWARE\MI present — Xiaomi-specific registry features
+    /// HKLM\SOFTWARE\MI present , Xiaomi-specific registry features
     pub has_mi_registry: bool,
 }
 
@@ -131,6 +131,12 @@ pub struct HardwareProfile {
     pub iot_pipe_path: Option<String>,
     /// Windows service name for IoTService ("IoTSvc" or similar)
     pub iot_service_name: Option<String>,
+    /// Startup readiness of the IoT backend: available, degraded or unavailable.
+    #[serde(default)]
+    pub iot_status: String,
+    /// Reason for a degraded or unavailable IoT backend.
+    #[serde(default)]
+    pub iot_status_reason: Option<String>,
     /// Absolute path to Intel ControlLib.dll
     pub igcl_dll_path: Option<String>,
     /// Whether HKLM\SOFTWARE\MI exists on this machine
@@ -154,7 +160,7 @@ pub fn rediscover(app_data_dir: Option<PathBuf>) -> HardwareProfile {
 }
 
 /// Try to install a bundled driver using `pnputil /add-driver … /install`.
-/// Requires administrator rights — returns a descriptive error if access is denied.
+/// Requires administrator rights , returns a descriptive error if access is denied.
 pub fn install_driver(inf_path: &str) -> HardwareResult<String> {
     let output = no_window_command("pnputil")
         .args(["/add-driver", inf_path, "/install"])
@@ -284,7 +290,7 @@ fn load_or_discover(data_dir: Option<&Path>) -> HardwareProfile {
                                     content.as_bytes(),
                                     &stored_hmac,
                                 ) {
-                                    log::warn!("Hardware profile HMAC verification failed — re-discovering");
+                                    log::warn!("Hardware profile HMAC verification failed , re-discovering");
                                     let profile = run_discovery();
                                     save_profile(&profile, data_dir);
                                     return profile;
@@ -316,7 +322,7 @@ fn load_or_discover(data_dir: Option<&Path>) -> HardwareProfile {
                         // now and update the persisted profile.  This ensures we
                         // never show "Unknown" when the information is obtainable.
                         let p = ensure_device_model(p, data_dir);
-                        return p;
+                        return refresh_iot_readiness(p);
                     }
                     log::info!("Hardware profile is stale, re-discovering...");
                 }
@@ -353,6 +359,17 @@ fn save_profile(profile: &HardwareProfile, data_dir: Option<&Path>) {
     }
 }
 
+fn refresh_iot_readiness(mut profile: HardwareProfile) -> HardwareProfile {
+    let iot = probe_iot_backend();
+    profile.iot_pipe_path = iot.pipe_path;
+    profile.iot_service_name = iot.service_name;
+    profile.iot_status = iot.status;
+    profile.iot_status_reason = iot.reason;
+    profile.capabilities.has_iot_charging =
+        profile.iot_pipe_path.is_some() || profile.iot_service_name.is_some();
+    profile
+}
+
 /// Ensure `device_model` is populated.  If it is `None` in the cached profile,
 /// attempt to probe it now and persist the updated profile.  This prevents
 /// the UI from showing "Unknown" when the information is readily obtainable
@@ -361,13 +378,13 @@ fn ensure_device_model(mut profile: HardwareProfile, data_dir: Option<&Path>) ->
     if profile.device_model.is_some() {
         return profile;
     }
-    log::info!("device_model missing from cached profile — probing...");
+    log::info!("device_model missing from cached profile , probing...");
     if let Some(model) = probe_device_model() {
         log::info!("device_model probed successfully: {model}");
         profile.device_model = Some(model);
         save_profile(&profile, data_dir);
     } else {
-        log::warn!("device_model probe failed — will retry on next discovery");
+        log::warn!("device_model probe failed , will retry on next discovery");
     }
     profile
 }
@@ -413,7 +430,7 @@ fn run_discovery() -> HardwareProfile {
     if p.device_model.is_none() {
         if let Some(prev) = global_profile() {
             if let Some(prev_model) = prev.device_model {
-                log::info!("device_model probe failed — preserving cached value: {prev_model}");
+                log::info!("device_model probe failed , preserving cached value: {prev_model}");
                 p.device_model = Some(prev_model);
             }
         }
@@ -423,8 +440,11 @@ fn run_discovery() -> HardwareProfile {
     p.touchpad_hid_path = probe_touchpad_hid();
     p.touchscreen_hid_path = probe_touchscreen_hid();
     p.stylus_hid_path = probe_stylus_hid();
-    p.iot_pipe_path = probe_iot_pipe();
-    p.iot_service_name = probe_iot_service();
+    let iot = probe_iot_backend();
+    p.iot_pipe_path = iot.pipe_path;
+    p.iot_service_name = iot.service_name;
+    p.iot_status = iot.status;
+    p.iot_status_reason = iot.reason;
     p.igcl_dll_path = probe_igcl_dll();
     p.mi_registry_present = probe_mi_registry();
     p.missing_drivers = probe_missing_drivers();
@@ -576,7 +596,7 @@ fn probe_vhf_device() -> Option<String> {
 }
 
 /// Enumerate standard HID devices and find the vendor-defined output-report
-/// interface (Usage Page >= 0xFF00, OutputReportByteLength > 0) — the touchpad's
+/// interface (Usage Page >= 0xFF00, OutputReportByteLength > 0) , the touchpad's
 /// custom control channel.  Path is identified by HID caps, not by chip name,
 /// so this works across BLTP7853, Elan, Synaptics, etc.
 ///
@@ -683,7 +703,7 @@ fn probe_touchscreen_hid() -> Option<String> {
         let paths = enumerate_device_interfaces(&hid_guid);
         for path in &paths {
             if let Some(caps) = hid_caps_for_path(path) {
-                // HID Digitizer (0x000D) — Touch Screen (0x0004)
+                // HID Digitizer (0x000D) , Touch Screen (0x0004)
                 if caps.UsagePage == 0x000D && caps.Usage == 0x0004 {
                     log::info!("Touchscreen HID found: {}", path);
                     return Some(path.clone());
@@ -708,7 +728,7 @@ fn probe_stylus_hid() -> Option<String> {
         let paths = enumerate_device_interfaces(&hid_guid);
         for path in &paths {
             if let Some(caps) = hid_caps_for_path(path) {
-                // HID Digitizer (0x000D) — Pen (0x0002) or Integrated Pen / Tablet PC (0x0022)
+                // HID Digitizer (0x000D) , Pen (0x0002) or Integrated Pen / Tablet PC (0x0022)
                 if caps.UsagePage == 0x000D && (caps.Usage == 0x0002 || caps.Usage == 0x0022) {
                     log::info!("Stylus HID found: {}", path);
                     return Some(path.clone());
@@ -720,35 +740,100 @@ fn probe_stylus_hid() -> Option<String> {
     None
 }
 
-/// Try to open each known IoT pipe path and return the first that connects.
-fn probe_iot_pipe() -> Option<String> {
-    let candidates = [
-        r"\\.\pipe\LOCAL\IoTService_IPC_Broker",
-        r"\\.\pipe\IoTService",
-        r"\\.\pipe\LOCAL\IoTDriver",
-        // Our custom ecram_service pipe — provides ECRAM access without XPM
-        r"\\.\pipe\ecram_service",
-    ];
-    for path in &candidates {
-        if std::fs::metadata(path).is_ok() {
-            log::info!("IoT pipe found: {}", path);
-            return Some(path.to_string());
-        }
-    }
-    log::warn!("IoT pipe not reachable — IoTSvc may not be running");
-    None
+/// Probe budget for the service-startup pipe race (1.5 s total sleep).
+const IOT_PIPE_RETRY_DELAYS: [std::time::Duration; 4] = [
+    std::time::Duration::from_millis(100),
+    std::time::Duration::from_millis(200),
+    std::time::Duration::from_millis(400),
+    std::time::Duration::from_millis(800),
+];
+
+struct IotReadiness {
+    service_name: Option<String>,
+    pipe_path: Option<String>,
+    status: String,
+    reason: Option<String>,
 }
 
-/// Check which Windows service name IoTService is registered under.
-fn probe_iot_service() -> Option<String> {
-    let candidates = ["IoTSvc", "IoTDriver", "XiaomiIoT", "MiIoT"];
-    for name in &candidates {
-        if service_exists(name) {
-            log::info!("IoT service found: {}", name);
-            return Some(name.to_string());
+/// Probe pipe paths after identifying the service. When SCM reports the
+/// service, tolerate its short startup window before warning and marking it
+/// unavailable. The injected sleeper keeps the retry policy deterministic in tests.
+fn probe_iot_backend_with(
+    mut service_probe: impl FnMut() -> Option<String>,
+    mut pipe_probe: impl FnMut() -> Option<String>,
+    mut sleep: impl FnMut(std::time::Duration),
+) -> IotReadiness {
+    let service_name = service_probe();
+    if let Some(service) = service_name.as_deref() {
+        log::info!("IoT service found: {service}");
+    }
+    if let Some(path) = pipe_probe() {
+        return IotReadiness {
+            service_name,
+            pipe_path: Some(path),
+            status: "available".into(),
+            reason: None,
+        };
+    }
+
+    let Some(service) = service_name.as_ref() else {
+        return IotReadiness {
+            service_name: None,
+            pipe_path: None,
+            status: "unavailable".into(),
+            reason: Some("IoT service is not registered".into()),
+        };
+    };
+
+    log::info!("IoT service {service} exists; pipe startup is still pending");
+    for delay in IOT_PIPE_RETRY_DELAYS {
+        sleep(delay);
+        if let Some(path) = pipe_probe() {
+            log::info!("IoT pipe found after service startup: {path}");
+            return IotReadiness {
+                service_name,
+                pipe_path: Some(path),
+                status: "available".into(),
+                reason: None,
+            };
         }
     }
-    None
+
+    let reason = format!(
+        "service {service} exists but no supported IoT pipe appeared within the startup retry budget"
+    );
+    log::warn!("IoT backend unavailable: {reason}");
+    IotReadiness {
+        service_name,
+        pipe_path: None,
+        status: "degraded".into(),
+        reason: Some(reason),
+    }
+}
+
+fn probe_iot_backend() -> IotReadiness {
+    probe_iot_backend_with(
+        || {
+            ["IoTSvc", "IoTDriver", "XiaomiIoT", "MiIoT"]
+                .into_iter()
+                .find(|name| service_exists(name))
+                .map(str::to_string)
+        },
+        || {
+            if crate::hw::ecram::is_pipe_broker_available() {
+                return Some(crate::hw::ecram::ECRAM_PIPE_NAME.to_string());
+            }
+            [
+                r"\\.\pipe\LOCAL\IoTService_IPC_Broker",
+                r"\\.\pipe\IoTService",
+                r"\\.\pipe\LOCAL\IoTDriver",
+            ]
+            .into_iter()
+            .find(|path| std::fs::metadata(path).is_ok())
+            .map(str::to_string)
+        },
+        std::thread::sleep,
+    )
 }
 
 /// Find Intel ControlLib.dll (IGCL).
@@ -930,7 +1015,7 @@ fn enumerate_device_interfaces(guid: &GUID) -> Vec<String> {
 /// Open a HID device (read-only, shared) and return its capability snapshot.
 #[cfg(windows)]
 fn hid_caps_for_path(path: &str) -> Option<HIDP_CAPS> {
-    // leak-check: audited — every exit path closes the handle explicitly (S67).
+    // leak-check: audited , every exit path closes the handle explicitly (S67).
     // SAFETY: FFI calls to CreateFileW (opens device), HidD_GetPreparsedData
     // (allocates preparsed data), HidP_GetCaps (reads caps from preparsed data),
     // CloseHandle, and HidD_FreePreparsedData. The path_w wide string is
@@ -942,7 +1027,7 @@ fn hid_caps_for_path(path: &str) -> Option<HIDP_CAPS> {
         let path_w: Vec<u16> = OsStr::new(path).encode_wide().chain(Some(0)).collect();
         let handle = CreateFileW(
             windows::core::PCWSTR(path_w.as_ptr()),
-            0, // no access flags — just open for caps query
+            0, // no access flags , just open for caps query
             FILE_SHARE_READ | FILE_SHARE_WRITE,
             None,
             OPEN_EXISTING,
@@ -1072,7 +1157,7 @@ fn is_touchpad_vendor_channel_path(path: &str) -> bool {
         if !(entry.caps.UsagePage >= 0xFF00 && entry.caps.OutputReportByteLength > 0) {
             return false;
         }
-        // Prefer COL05 — if the cached path is COL04, invalidate so
+        // Prefer COL05 , if the cached path is COL04, invalidate so
         // re-discovery can find the correct COL05 vendor channel.
         // Xiaomi's SvrCModule.dll specifically searches for "col05".
         if !target.contains("&col05#") {
@@ -1094,6 +1179,70 @@ fn is_touchpad_vendor_channel_path(path: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn iot_pipe_probe_retries_when_service_exists_but_pipe_is_not_ready_yet() {
+        let mut attempts = 0;
+        let mut delays = Vec::new();
+        let readiness = probe_iot_backend_with(
+            || Some("IoTSvc".to_string()),
+            || {
+                attempts += 1;
+                (attempts == 3).then(|| r"\\.\pipe\LOCAL\IoTService_IPC_Broker".to_string())
+            },
+            |delay| delays.push(delay),
+        );
+        assert_eq!(readiness.status, "available");
+        assert_eq!(
+            readiness.pipe_path.as_deref(),
+            Some(r"\\.\pipe\LOCAL\IoTService_IPC_Broker")
+        );
+        assert_eq!(attempts, 3);
+        assert_eq!(delays.len(), 2);
+    }
+
+    #[test]
+    fn iot_pipe_probe_reports_degraded_reason_after_startup_budget() {
+        let mut attempts = 0;
+        let mut delays = Vec::new();
+        let readiness = probe_iot_backend_with(
+            || Some("IoTSvc".to_string()),
+            || {
+                attempts += 1;
+                None
+            },
+            |delay| delays.push(delay),
+        );
+        assert_eq!(readiness.status, "degraded");
+        assert!(readiness
+            .reason
+            .as_deref()
+            .unwrap_or_default()
+            .contains("IoTSvc"));
+        assert_eq!(attempts, 5);
+        assert_eq!(delays.len(), 4);
+    }
+
+    #[test]
+    fn iot_pipe_probe_skips_retries_when_service_is_absent() {
+        let mut pipe_checks = 0;
+        let mut delays = Vec::new();
+        let readiness = probe_iot_backend_with(
+            || None,
+            || {
+                pipe_checks += 1;
+                None
+            },
+            |delay| delays.push(delay),
+        );
+        assert_eq!(readiness.status, "unavailable");
+        assert_eq!(
+            readiness.reason.as_deref(),
+            Some("IoT service is not registered")
+        );
+        assert_eq!(pipe_checks, 1);
+        assert!(delays.is_empty());
+    }
 
     #[test]
     fn test_is_stale_old_timestamp() {
@@ -1118,7 +1267,7 @@ mod tests {
     fn test_probe_igcl_returns_path_or_none() {
         let result = probe_igcl_dll();
         // On the dev machine ControlLib.dll should exist
-        // In CI it may not — either way it must not panic
+        // In CI it may not , either way it must not panic
         let _ = result;
     }
 

@@ -2,7 +2,7 @@
  * AI prompt construction logic.
  *
  * Extracted from `src/hooks/useSettings.ts` (S28-004).
- * Pure functions — no React, no side effects.
+ * Pure functions , no React, no side effects.
  */
 
 import type { SystemContext, AnalysisLogEntry } from '../types/settings';
@@ -22,7 +22,7 @@ export function buildPrompt(ctx: SystemContext): string {
 
 == HARDWARE ==
 Device: ${ctx.deviceModel ?? 'Unknown'}
-CPU: ${sys?.cpu_name ?? 'Unknown'} — usage: ${sys?.cpu_usage?.toFixed(0) ?? '?'}%
+CPU: ${sys?.cpu_name ?? 'Unknown'}: usage: ${sys?.cpu_usage?.toFixed(0) ?? '?'}%
 RAM: ${sys?.ram_used_gb?.toFixed(1) ?? '?'} / ${sys?.ram_total_gb ?? '?'} GB used
 OS: ${sys?.os_version ?? 'Unknown'}
 
@@ -34,21 +34,21 @@ Capacity: ${bat?.full_capacity_mwh ?? '?'} mWh (designed: ${bat?.designed_capaci
 
 == PERFORMANCE ==
 Current mode: ${ctx.performanceMode ?? 'unknown'}
-Fan: ${fan?.mode ?? '?'} — ${fan?.speed_rpm ?? '?'}rpm  |  GPU temp: ${fan?.gpu_temp_celsius ?? '?'}°C
+Fan: ${fan?.mode ?? '?'} N/A ${fan?.speed_rpm ?? '?'}rpm  |  GPU temp: ${fan?.gpu_temp_celsius ?? '?'}°C
 Display: brightness ${disp?.brightness ?? '?'}%  |  refresh ${disp?.refresh_rate_hz ?? '?'}Hz  |  HDR: ${disp?.hdr_enabled ?? false}
 
 == HARDWARE CAPABILITIES ==
-VHF performance control: ${cap?.has_vhf_performance ? '✓' : '✗ (registry fallback)'}
-IoT charging service: ${cap?.has_iot_charging ? '✓' : '✗ (registry fallback)'}
-Intel IGCL display: ${cap?.has_igcl ? '✓' : '✗'}
-Touchpad HID channel: ${cap?.has_touchpad_hid ? '✓' : '✗'}
-Touchscreen: ${cap?.has_touchscreen ? '✓' : '✗'}
-Stylus: ${cap?.has_stylus ? '✓' : '✗'}
+VHF performance control: ${cap?.has_vhf_performance ? 'yes' : 'no (registry fallback)'}
+IoT charging service: ${cap?.has_iot_charging ? 'yes' : 'no (registry fallback)'}
+Intel IGCL display: ${cap?.has_igcl ? 'yes' : 'no'}
+Touchpad HID channel: ${cap?.has_touchpad_hid ? 'yes' : 'no'}
+Touchscreen: ${cap?.has_touchscreen ? 'yes' : 'no'}
+Stylus: ${cap?.has_stylus ? 'yes' : 'no'}
 
 == REQUESTED ANALYSIS ==
-1. Battery health assessment — is the health/cycle count concerning? Recommend optimal charging threshold (values: 60, 70, 80, 100).
-2. Performance mode recommendation — is the current mode suitable for the measured CPU/GPU load?
-3. Thermal assessment — is the GPU temperature healthy?
+1. Battery health assessment: is the health/cycle count concerning? Recommend optimal charging threshold (values: 60, 70, 80, 100).
+2. Performance mode recommendation: is the current mode suitable for the measured CPU/GPU load?
+3. Thermal assessment: is the GPU temperature healthy?
 4. Any issues or warnings detected from the capability flags.
 5. Two specific optimisation tips for this device profile.
 

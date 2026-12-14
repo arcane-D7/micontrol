@@ -5,7 +5,7 @@ import { getUserFriendlyMessage, parseErrorResponse, type TranslateFn } from '..
 import InfoModal, { InfoRow, InfoSection } from './InfoModal';
 
 // `t` from useI18n types keys as a literal union; error.ts' TranslateFn takes
-// any string — wrap it (matches the pattern used across the codebase).
+// any string , wrap it (matches the pattern used across the codebase).
 const translate: TranslateFn = (key) => t(key as never);
 
 interface Props {
@@ -76,9 +76,9 @@ export default function ChargingThreshold({ threshold, onThresholdChange }: Prop
           marginBottom: 12,
         }}
       >
-        <div className="card-title" style={{ margin: 0 }}>
+        <h2 className="card-title" style={{ margin: 0 }}>
           {t('charging.title')}
-        </div>
+        </h2>
         <button
           onClick={() => setShowInfo(true)}
           title={t('charging.infoModal.title')}
@@ -119,7 +119,7 @@ export default function ChargingThreshold({ threshold, onThresholdChange }: Prop
         </label>
       </div>
 
-      {/* Threshold level buttons — only shown when enabled */}
+      {/* Threshold level buttons , only shown when enabled */}
       <div
         style={{
           marginBottom: 8,
@@ -175,8 +175,8 @@ export default function ChargingThreshold({ threshold, onThresholdChange }: Prop
         <InfoSection>
           <div
             style={{
-              background: 'oklch(from var(--warning, #ff9800) l c h / 0.12)',
-              border: '1px solid oklch(from var(--warning, #ff9800) l c h / 0.3)',
+              background: 'color-mix(in oklab, var(--warning) 12%, transparent)',
+              border: '1px solid color-mix(in oklab, var(--warning) 30%, transparent)',
               borderRadius: 'var(--r-sm)',
               padding: '10px 12px',
               fontSize: 12,

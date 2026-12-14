@@ -100,7 +100,7 @@ fn is_known_msg_type(msg_type: u32) -> bool {
             | msg_type::READ_WIFI_STATUS
             | msg_type::EMPTY_WIFI_ITEMS
             | msg_type::CONNECT_WIFI
-            // UNCONFIRMED — see msg_type module docs
+            // UNCONFIRMED , see msg_type module docs
             | msg_type::EC_EVENT
             | msg_type::POWER_EVENT
     )
@@ -116,7 +116,7 @@ fn is_known_msg_type(msg_type: u32) -> bool {
 ///
 /// ## Unconfirmed types
 ///
-/// EC_EVENT (0x5001) and POWER_EVENT (0x5002) are **unconfirmed** — they were
+/// EC_EVENT (0x5001) and POWER_EVENT (0x5002) are **unconfirmed** , they were
 /// inferred from string analysis but their handler signatures were not located
 /// in the decompiled output. The IoTService internally monitors EC events via
 /// WMI (`SELECT * FROM HID_EVENT20`) and power events via
@@ -125,7 +125,7 @@ fn is_known_msg_type(msg_type: u32) -> bool {
 ///
 /// These types are kept in the known-type list so they are not rejected
 /// by the fail-closed response validator, but they are marked as potentially
-/// unused or incorrect. Use with caution — verify via traffic capture before
+/// unused or incorrect. Use with caution , verify via traffic capture before
 /// relying on them in production.
 pub mod msg_type {
     // Device info (read-only, no JSON payload needed)
@@ -164,13 +164,13 @@ pub mod msg_type {
 /// Packed binary representation of an IPC message header on the wire.
 ///
 /// Layout (16 bytes total, from Ghidra decompilation of FUN_140043ac0):
-///   - magic: u32 (offset 0)  — must be `MCPI_MAGIC` (0x4950434D)
+///   - magic: u32 (offset 0)  , must be `MCPI_MAGIC` (0x4950434D)
 ///   - src_id: u16 (offset 4)
 ///   - dst_id: u16 (offset 6)
-///   - type_lo: u16 (offset 8)  — low 16 bits of msg_type
-///   - routing: i16 (offset 10) — 0=normal, -1=broadcast
-///   - field: u16 (offset 12)  — sub-type/routing, 0 for normal
-///   - payload_len: u16 (offset 14) — total message size (header + payload)
+///   - type_lo: u16 (offset 8)  , low 16 bits of msg_type
+///   - routing: i16 (offset 10) , 0=normal, -1=broadcast
+///   - field: u16 (offset 12)  , sub-type/routing, 0 for normal
+///   - payload_len: u16 (offset 14) , total message size (header + payload)
 #[repr(C)]
 struct IpcWireHeader {
     magic: u32,
@@ -514,13 +514,37 @@ fn encrypt_wifi_password(password: &str) -> Result<String, String> {
 
 // ── Pipe communication ───────────────────────────────────────────────────────
 
-/// Resolve the pipe path: use discovered path if available, otherwise default.
+/// True when `path` is the JSON-over-pipe ecram_service endpoint.
+///
+/// That pipe speaks `{"op":...}` JSON, not the 16-byte binary MCPI frame
+/// header. Sending an MCPI header there wedges the single-threaded service
+/// (it waits for a `}` that never arrives), the app's recovery then finds the
+/// pipe busy and force-kills the service , which is what produced the
+/// `7031 terminated unexpectedly` events. Never let the two protocols mix.
+pub fn is_json_ecram_pipe(path: &str) -> bool {
+    #[cfg(windows)]
+    {
+        path.trim_end_matches('/')
+            .eq_ignore_ascii_case(crate::hw::ecram::ECRAM_PIPE_NAME)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+        false
+    }
+}
+
+/// Resolve the MCPI pipe path: use the discovered MCPI path when available,
+/// otherwise the default. The ecram_service JSON pipe is explicitly excluded:
+/// `iot_pipe_path` is reserved for the binary MCPI broker, and persisted
+/// profiles written by older builds may still point at `ecram_service`.
 pub fn resolve_pipe_path() -> String {
     #[cfg(windows)]
     {
-        crate::hw::discovery::global_profile()
-            .and_then(|p| p.iot_pipe_path)
-            .unwrap_or_else(|| IOT_PIPE.to_string())
+        match crate::hw::discovery::global_profile().and_then(|p| p.iot_pipe_path) {
+            Some(path) if !is_json_ecram_pipe(&path) => path,
+            _ => IOT_PIPE.to_string(),
+        }
     }
     #[cfg(not(windows))]
     {
@@ -528,7 +552,7 @@ pub fn resolve_pipe_path() -> String {
     }
 }
 
-/// Rate limiter for IPC writes — max 100 writes per second.
+/// Rate limiter for IPC writes , max 100 writes per second.
 static IPC_WRITE_TIMES: Mutex<Vec<Instant>> = Mutex::new(Vec::new());
 const RATE_LIMIT_MAX_WRITES: usize = 100;
 const RATE_LIMIT_WINDOW: Duration = Duration::from_secs(1);
@@ -584,6 +608,15 @@ fn send_ipc_message(dst_id: u16, msg_type: u32, payload: &[u8]) -> Result<Vec<u8
             );
 
             let pipe_path = resolve_pipe_path();
+            if is_json_ecram_pipe(&pipe_path) {
+                // Guard: this path is the binary MCPI broker. Speaking MCPI
+                // to the JSON ecram_service pipe wedges it (waits for a `}`
+                // that never arrives) and triggered the SCM 7031 kill cycle ,
+                // fail closed instead.
+                anyhow::bail!(
+                    "Refusing to send an MCPI binary frame to the JSON ecram_service pipe ({pipe_path})"
+                );
+            }
 
             // Open the pipe using CreateFileW so we can set MESSAGE mode.
             // The IoTService creates the pipe with PIPE_TYPE_MESSAGE|PIPE_READMODE_MESSAGE,
@@ -623,7 +656,7 @@ fn send_ipc_message(dst_id: u16, msg_type: u32, payload: &[u8]) -> Result<Vec<u8
             if set_result.is_err() {
                 log::warn!(
                     target: "hw::iotservice",
-                    "Failed to set pipe to MESSAGE mode: {:?} — continuing in BYTE mode",
+                    "Failed to set pipe to MESSAGE mode: {:?} , continuing in BYTE mode",
                     set_result
                 );
             }
@@ -679,7 +712,7 @@ fn send_ipc_message(dst_id: u16, msg_type: u32, payload: &[u8]) -> Result<Vec<u8
             if resp_header.magic != MCPI_MAGIC {
                 log::warn!(
                     target: "hw::iotservice",
-                    "Invalid MCPI magic in response: 0x{:08X} — dropping",
+                    "Invalid MCPI magic in response: 0x{:08X} , dropping",
                     resp_header.magic
                 );
                 return Ok(Vec::new());
@@ -693,7 +726,7 @@ fn send_ipc_message(dst_id: u16, msg_type: u32, payload: &[u8]) -> Result<Vec<u8
             if !is_known_msg_type(resp_msg_type) {
                 log::warn!(
                     target: "hw::iotservice",
-                    "Unknown IoT message type 0x{:04X} in response — dropping (fail-closed)",
+                    "Unknown IoT message type 0x{:04X} in response , dropping (fail-closed)",
                     resp_msg_type
                 );
                 return Ok(Vec::new());
@@ -754,7 +787,7 @@ fn read_exact_timeout(
 
     // Create an event for overlapped I/O
     // SAFETY: CreateEventW with null name creates an unnamed event.
-    // S67: RAII — the event is closed on EVERY exit path. Before, the
+    // S67: RAII , the event is closed on EVERY exit path. Before, the
     // `GetOverlappedResult(...)?` below returned WITHOUT CloseHandle,
     // leaking one event handle per failed overlapped read.
     let event_guard = crate::util::win_handle::OwnedEvent::new(unsafe {
@@ -817,7 +850,7 @@ fn read_exact_timeout(
             let wait_result = unsafe { WaitForSingleObject(event, timeout.as_millis() as u32) };
 
             if wait_result != WAIT_OBJECT_0 {
-                // Timeout — cancel the pending I/O
+                // Timeout , cancel the pending I/O
                 // SAFETY: handle is valid, overlapped is from the pending operation.
                 unsafe {
                     let _ = CancelIoEx(handle, Some(&overlapped as *const OVERLAPPED));
@@ -955,7 +988,7 @@ fn ec_pipe_active() -> bool {
 /// Get the device model string (e.g., "Mi NoteBook Pro X 15").
 pub fn get_model() -> HardwareResult<String> {
     if ec_pipe_active() {
-        return query_ec_string("model").map_err(HardwareError::from);
+        return query_ec_string("model");
     }
     let info: ModelInfo = send_query(DST_IOT_DRIVER, msg_type::GET_MODEL)?;
     Ok(info.model)
@@ -964,7 +997,7 @@ pub fn get_model() -> HardwareResult<String> {
 /// Get the firmware version string.
 pub fn get_fw_version() -> HardwareResult<String> {
     if ec_pipe_active() {
-        return query_ec_string("fw_version").map_err(HardwareError::from);
+        return query_ec_string("fw_version");
     }
     let info: FwVersionInfo = send_query(DST_IOT_DRIVER, msg_type::GET_FW_VERSION)?;
     Ok(info.fw_version)
@@ -973,7 +1006,7 @@ pub fn get_fw_version() -> HardwareResult<String> {
 /// Get the IoT device bind status (whether a Xiaomi account is linked).
 pub fn get_bind_status() -> HardwareResult<BindStatusInfo> {
     if ec_pipe_active() {
-        return query_ec_bind_status().map_err(HardwareError::from);
+        return query_ec_bind_status();
     }
     send_query::<BindStatusInfo>(DST_IOT_DRIVER, msg_type::GET_BIND_STATUS)
         .map_err(HardwareError::from)
@@ -982,7 +1015,7 @@ pub fn get_bind_status() -> HardwareResult<BindStatusInfo> {
 /// Get the IoT device ID.
 pub fn get_device_id() -> HardwareResult<i64> {
     if ec_pipe_active() {
-        return query_ec_device_id().map_err(HardwareError::from);
+        return query_ec_device_id();
     }
     let info: DeviceIdInfo = send_query(DST_IOT_DRIVER, msg_type::GET_DEVICE_ID)?;
     Ok(info.device_id)
@@ -1242,7 +1275,7 @@ pub fn get_wifi_by_index(index: u32) -> HardwareResult<WiFiItemInfo> {
 /// Get the number of provisioned WiFi networks.
 pub fn read_wifi_count() -> HardwareResult<u32> {
     if ec_pipe_active() {
-        return query_ec_wifi_count().map_err(HardwareError::from);
+        return query_ec_wifi_count();
     }
     let info: WiFiCountInfo = send_query(DST_IOT_DRIVER, msg_type::READ_WIFI_COUNT)?;
     Ok(info.count)
@@ -1251,7 +1284,7 @@ pub fn read_wifi_count() -> HardwareResult<u32> {
 /// Get the current WiFi connection status.
 pub fn read_wifi_status() -> HardwareResult<WiFiStatusInfo> {
     if ec_pipe_active() {
-        return query_ec_wifi_status().map_err(HardwareError::from);
+        return query_ec_wifi_status();
     }
     send_query::<WiFiStatusInfo>(DST_IOT_DRIVER, msg_type::READ_WIFI_STATUS)
         .map_err(HardwareError::from)
@@ -1304,7 +1337,7 @@ pub fn connect_wifi() -> HardwareResult<()> {
 /// With the original IoTService, the client sends power events to the service
 /// via the MCPI pipe. Our ecram_service IS the IoTService replacement and
 /// monitors power/EC events itself (via WMI/EC RAM), so when the EC pipe is
-/// active these notifications are already handled internally — we no-op to
+/// active these notifications are already handled internally , we no-op to
 /// avoid failing against a service that does not implement the MCPI pipe.
 pub fn notify_power_event(event: &PowerEvent) -> HardwareResult<()> {
     if ec_pipe_active() {
@@ -1352,6 +1385,11 @@ pub fn notify_event(event: &IotEvent) -> HardwareResult<()> {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct IotDeviceInfo {
     pub pipe_available: bool,
+    pub status: String,
+    pub source: String,
+    pub timestamp: u64,
+    pub stale: bool,
+    pub reason: Option<String>,
     pub model: Option<String>,
     pub fw_version: Option<String>,
     pub bind_status: Option<BindStatusInfo>,
@@ -1377,43 +1415,50 @@ pub struct IotDeviceInfo {
 ///    status, etc.  This path is kept for forward compatibility.
 ///
 /// 3. **No pipe available**: Fall back to cached hardware profile (WMI).
-pub fn get_device_info() -> IotDeviceInfo {
-    // Check which pipe is available
-    let ecram_pipe_available = crate::hw::ecram::is_pipe_broker_available();
-    // MCPI availability is checked directly against its pipe path — NOT via
-    // `is_available()`, which also reports the ecram pipe as available.
-    let mcpi_pipe_available = {
-        #[cfg(windows)]
-        {
-            let pipe_path = resolve_pipe_path();
-            std::fs::OpenOptions::new()
-                .read(true)
-                .write(true)
-                .open(&pipe_path)
-                .is_ok()
-        }
-        #[cfg(not(windows))]
-        {
-            false
-        }
-    };
-
-    log::info!(
-        "[iot] get_device_info: ecram_pipe={ecram_pipe_available}, mcpi_pipe={mcpi_pipe_available}"
-    );
-
-    // Get cached model from hardware profile (discovered via WMI)
-    let cached_model = crate::hw::discovery::global_profile().and_then(|p| p.device_model);
-
-    if let Some(ref model) = cached_model {
-        log::info!("[iot] Using cached device model: {model}");
+fn classify_iot_state(
+    pipe_available: bool,
+    service_exists: bool,
+    identity_read: bool,
+) -> (&'static str, Option<String>) {
+    if pipe_available && identity_read {
+        ("available", None)
+    } else if pipe_available || service_exists {
+        let reason = if pipe_available {
+            "ecram_service answered, but all IoT identity reads failed"
+        } else {
+            "IoT service exists, but ecram_service did not answer"
+        };
+        ("degraded", Some(reason.into()))
+    } else {
+        (
+            "unavailable",
+            Some("ecram_service is not responding; identity was not read".into()),
+        )
     }
+}
 
-    // If neither pipe is available, return minimal info
-    if !ecram_pipe_available && !mcpi_pipe_available {
+/// Get all available device information through our local service. The Xiaomi
+/// MCPI broker is deliberately not a prerequisite for product identity state.
+pub fn get_device_info() -> IotDeviceInfo {
+    let timestamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    let pipe_available = crate::hw::ecram::is_pipe_broker_available();
+    let service_name =
+        crate::hw::discovery::global_profile().and_then(|profile| profile.iot_service_name);
+    let service_exists = service_name.is_some();
+
+    if !pipe_available {
+        let (status, reason) = classify_iot_state(false, service_exists, false);
         return IotDeviceInfo {
             pipe_available: false,
-            model: cached_model,
+            status: status.into(),
+            source: "ecram_service".into(),
+            timestamp,
+            stale: false,
+            reason,
+            model: None,
             fw_version: None,
             bind_status: None,
             device_id: None,
@@ -1423,88 +1468,25 @@ pub fn get_device_info() -> IotDeviceInfo {
         };
     }
 
-    // If the original MCPI pipe is available, use the full MCPI protocol
-    // to query device info (model, firmware, bind status, WiFi, etc.)
-    if mcpi_pipe_available {
-        log::info!("[iot] MCPI pipe available — querying device info via MCPI protocol");
-        return IotDeviceInfo {
-            pipe_available: true,
-            model: get_model()
-                .map_err(|e| log::warn!("[iot] Failed to query model: {e}"))
-                .ok()
-                .or(cached_model),
-            fw_version: get_fw_version()
-                .map_err(|e| log::warn!("[iot] Failed to query firmware version: {e}"))
-                .ok(),
-            bind_status: get_bind_status()
-                .map_err(|e| log::warn!("[iot] Failed to query bind status: {e}"))
-                .ok(),
-            device_id: get_device_id()
-                .map_err(|e| log::warn!("[iot] Failed to query device ID: {e}"))
-                .ok(),
-            device_status: get_device_status()
-                .map_err(|e| log::warn!("[iot] Failed to query device status: {e}"))
-                .ok(),
-            wifi_status: read_wifi_status()
-                .map_err(|e| log::warn!("[iot] Failed to read WiFi status: {e}"))
-                .ok(),
-            wifi_network_count: read_wifi_count()
-                .map_err(|e| log::warn!("[iot] Failed to read WiFi network count: {e}"))
-                .ok(),
-        };
-    }
-
-    // Our custom ecram_service pipe is available but not the MCPI pipe.
-    // The custom service now implements the EC command protocol, which allows
-    // us to query the IoT chip directly for device info.
-    // We use the ecram_service pipe's "iot_get" operations to query:
-    //   - Model: from IoT chip via EC command (cmd_id 0x0B)
-    //   - Firmware: from IoT chip via EC command (cmd_id 0x0A)
-    //   - Device ID: from IoT chip via EC command (cmd_id 0x0D)
-    //   - Bind status: from IoT chip via EC command (cmd_id 0x01)
-    //   - WiFi status: from IoT chip via EC command (cmd_id 0x07)
-    //   - WiFi count: from IoT chip via EC command (cmd_id 0x08)
-    // If EC commands fail, we fall back to registry/WMI/cached values.
-    log::info!("[iot] ecram_service pipe available — querying IoT chip via EC commands");
-
-    // Try to query model from EC command, fall back to cached model
-    let model = query_ec_string("model")
-        .map_err(|e| log::warn!("[iot] EC command get_model failed: {e}"))
-        .ok()
-        .or(cached_model);
-
-    // Try to query firmware version from EC command, fall back to registry
-    let fw_version = query_ec_string("fw_version")
-        .map_err(|e| log::warn!("[iot] EC command get_fw_version failed: {e}"))
-        .ok()
-        .or_else(read_fw_version_from_registry);
-
-    // Try to query device ID from EC command
-    let device_id = query_ec_device_id()
-        .map_err(|e| log::warn!("[iot] EC command get_device_id failed: {e}"))
-        .ok();
-
-    // Try to query bind status from EC command, fall back to registry
-    let bind_status = query_ec_bind_status()
-        .map_err(|e| log::warn!("[iot] EC command get_bind_status failed: {e}"))
-        .ok()
-        .or_else(read_bind_status_from_registry);
-
-    // Try to read device status from ECRAM IOT_STATUS region
+    let model = query_ec_string("model").ok();
+    let fw_version = query_ec_string("fw_version").ok();
+    let bind_status = query_ec_bind_status().ok();
+    let device_id = query_ec_device_id().ok();
     let device_status = read_device_status_from_ecram();
+    let wifi_status = query_ec_wifi_status().ok();
+    let wifi_network_count = query_ec_wifi_count().ok();
 
-    // Try to query WiFi status from EC command
-    let wifi_status = query_ec_wifi_status()
-        .map_err(|e| log::warn!("[iot] EC command read_wifi_status failed: {e}"))
-        .ok();
-
-    // Try to query WiFi count from EC command
-    let wifi_network_count = query_ec_wifi_count()
-        .map_err(|e| log::warn!("[iot] EC command read_wifi_count failed: {e}"))
-        .ok();
+    let identity_read =
+        model.is_some() || fw_version.is_some() || bind_status.is_some() || device_id.is_some();
+    let (status, reason) = classify_iot_state(pipe_available, service_exists, identity_read);
 
     IotDeviceInfo {
-        pipe_available: true,
+        pipe_available,
+        status: status.into(),
+        source: "ecram_service".into(),
+        timestamp,
+        stale: false,
+        reason,
         model,
         fw_version,
         bind_status,
@@ -1513,79 +1495,6 @@ pub fn get_device_info() -> IotDeviceInfo {
         wifi_status,
         wifi_network_count,
     }
-}
-
-/// Read firmware version from the Windows registry.
-///
-/// The original IoTService.exe stores the firmware version in
-/// `HKLM\SOFTWARE\MI\IoTDriver\FwVersion`.
-#[cfg(windows)]
-fn read_fw_version_from_registry() -> Option<String> {
-    use windows::Win32::System::Registry::{
-        RegCloseKey, RegOpenKeyExW, RegQueryValueExW, HKEY_LOCAL_MACHINE, KEY_READ,
-    };
-
-    let subkey: Vec<u16> = "SOFTWARE\\MI\\IoTDriver\0".encode_utf16().collect();
-
-    let mut hkey = windows::Win32::System::Registry::HKEY::default();
-    let result = unsafe {
-        RegOpenKeyExW(
-            HKEY_LOCAL_MACHINE,
-            windows::core::PCWSTR(subkey.as_ptr()),
-            0,
-            KEY_READ,
-            &mut hkey,
-        )
-    };
-    if result.is_err() {
-        return None;
-    }
-
-    let value_name: Vec<u16> = "FwVersion\0".encode_utf16().collect();
-    let mut buf_len: u32 = 256;
-    let mut buf = [0u8; 256];
-    let value_type = windows::Win32::System::Registry::REG_NONE;
-    let result = unsafe {
-        RegQueryValueExW(
-            hkey,
-            windows::core::PCWSTR(value_name.as_ptr()),
-            None,
-            Some(&mut value_type.clone() as *mut _),
-            Some(buf.as_mut_ptr()),
-            Some(&mut buf_len),
-        )
-    };
-
-    unsafe {
-        let _ = RegCloseKey(hkey);
-    }
-
-    if result.is_err() || buf_len == 0 {
-        return None;
-    }
-
-    // Interpret as REG_SZ (UTF-16LE string)
-    let utf16_len = (buf_len as usize) / 2;
-    let utf16: Vec<u16> = buf[..buf_len as usize]
-        .as_chunks::<2>()
-        .0
-        .iter()
-        .map(|chunk| u16::from_le_bytes(*chunk))
-        .take(utf16_len)
-        .collect();
-
-    let s = String::from_utf16_lossy(&utf16);
-    let trimmed = s.trim_end_matches('\0').trim();
-    if trimmed.is_empty() {
-        None
-    } else {
-        Some(trimmed.to_string())
-    }
-}
-
-#[cfg(not(windows))]
-fn read_fw_version_from_registry() -> Option<String> {
-    None
 }
 
 /// Read device status from the ECRAM IOT_STATUS region.
@@ -1616,79 +1525,6 @@ fn read_device_status_from_ecram() -> Option<String> {
     Some(format!("{status} (0x{status_byte:02X})"))
 }
 
-/// Read bind status from the Windows registry.
-///
-/// The original IoTService.exe stores bind info in
-/// `HKLM\SOFTWARE\MI\IoTDriver\Uid` (REG_DWORD) and
-/// `HKLM\SOFTWARE\MI\IoTDriver\SSID` (REG_SZ).
-#[cfg(windows)]
-fn read_bind_status_from_registry() -> Option<BindStatusInfo> {
-    use windows::Win32::System::Registry::{
-        RegCloseKey, RegOpenKeyExW, RegQueryValueExW, HKEY_LOCAL_MACHINE, KEY_READ,
-    };
-
-    let subkey: Vec<u16> = "SOFTWARE\\MI\\IoTDriver\0".encode_utf16().collect();
-
-    let mut hkey = windows::Win32::System::Registry::HKEY::default();
-    let result = unsafe {
-        RegOpenKeyExW(
-            HKEY_LOCAL_MACHINE,
-            windows::core::PCWSTR(subkey.as_ptr()),
-            0,
-            KEY_READ,
-            &mut hkey,
-        )
-    };
-    if result.is_err() {
-        return None;
-    }
-
-    // Try to read Uid
-    let uid_name: Vec<u16> = "Uid\0".encode_utf16().collect();
-    let mut uid_val: u32 = 0;
-    let mut uid_len: u32 = std::mem::size_of::<u32>() as u32;
-    let uid_type = windows::Win32::System::Registry::REG_NONE;
-    let uid_result = unsafe {
-        RegQueryValueExW(
-            hkey,
-            windows::core::PCWSTR(uid_name.as_ptr()),
-            None,
-            Some(&mut uid_type.clone() as *mut _),
-            Some(&mut uid_val as *mut u32 as *mut u8),
-            Some(&mut uid_len),
-        )
-    };
-
-    unsafe {
-        let _ = RegCloseKey(hkey);
-    }
-
-    if uid_result.is_err() {
-        // No Uid in registry — device is not bound
-        return Some(BindStatusInfo {
-            bound: false,
-            uid: None,
-        });
-    }
-
-    if uid_val == 0 {
-        Some(BindStatusInfo {
-            bound: false,
-            uid: None,
-        })
-    } else {
-        Some(BindStatusInfo {
-            bound: true,
-            uid: Some(uid_val as u64),
-        })
-    }
-}
-
-#[cfg(not(windows))]
-fn read_bind_status_from_registry() -> Option<BindStatusInfo> {
-    None
-}
-
 /// Consolidated WiFi list response.
 ///
 /// Combines WiFi connection status, provisioned network count, and the full
@@ -1712,44 +1548,50 @@ pub struct IotWifiList {
 // the responses. If the pipe is not available or the EC command fails, they
 // return an error so the caller can fall back to registry/WMI/cached values.
 
-/// Send an iot_get command to the ecram_service pipe and return the JSON response.
-fn send_ec_pipe_command(cmd: &str) -> Result<serde_json::Value, String> {
-    let request = format!(r#"{{"op":"iot_get","cmd":"{cmd}"}}"#);
-    let response = crate::hw::ecram::send_pipe_request(&request)?;
-    let parsed: serde_json::Value =
-        serde_json::from_str(&response).map_err(|e| format!("invalid JSON response: {e}"))?;
+fn parse_ec_pipe_response(response: &str, cmd: &str) -> HardwareResult<serde_json::Value> {
+    let parsed: serde_json::Value = serde_json::from_str(response)
+        .map_err(|e| HardwareError::Other(format!("invalid JSON response: {e}")))?;
     if !parsed.get("ok").and_then(|v| v.as_bool()).unwrap_or(false) {
         let err = parsed
             .get("error")
             .and_then(|v| v.as_str())
             .unwrap_or("unknown error");
-        return Err(format!("EC pipe command '{cmd}' failed: {err}"));
+        return Err(HardwareError::Other(format!(
+            "EC pipe command '{cmd}' failed: {err}"
+        )));
     }
     Ok(parsed)
 }
 
+/// Send an iot_get command to the ecram_service pipe and return the JSON response.
+fn send_ec_pipe_command(cmd: &str) -> HardwareResult<serde_json::Value> {
+    let request = format!(r#"{{"op":"iot_get","cmd":"{cmd}"}}"#);
+    let response = crate::hw::ecram::send_pipe_request(&request).map_err(HardwareError::Other)?;
+    parse_ec_pipe_response(&response, cmd)
+}
+
 /// Query the IoT chip for the device model string via EC command.
-fn query_ec_string(cmd: &str) -> Result<String, String> {
+fn query_ec_string(cmd: &str) -> HardwareResult<String> {
     let resp = send_ec_pipe_command(cmd)?;
     let value = resp
         .get(cmd)
         .and_then(|v| v.as_str())
-        .ok_or_else(|| format!("missing '{cmd}' field in response"))?;
+        .ok_or_else(|| HardwareError::Other(format!("missing '{cmd}' field in response")))?;
     Ok(value.to_string())
 }
 
 /// Query the IoT chip for the device ID via EC command.
-fn query_ec_device_id() -> Result<i64, String> {
+fn query_ec_device_id() -> HardwareResult<i64> {
     let resp = send_ec_pipe_command("device_id")?;
     let id = resp
         .get("device_id")
         .and_then(|v| v.as_i64())
-        .ok_or_else(|| "missing 'device_id' field in response".to_string())?;
+        .ok_or_else(|| HardwareError::Other("missing 'device_id' field in response".into()))?;
     Ok(id)
 }
 
 /// Query the IoT chip for the bind status via EC command.
-fn query_ec_bind_status() -> Result<BindStatusInfo, String> {
+fn query_ec_bind_status() -> HardwareResult<BindStatusInfo> {
     let resp = send_ec_pipe_command("bind_status")?;
     let bound = resp.get("bound").and_then(|v| v.as_bool()).unwrap_or(false);
     let uid = resp.get("uid").and_then(|v| v.as_u64());
@@ -1757,7 +1599,7 @@ fn query_ec_bind_status() -> Result<BindStatusInfo, String> {
 }
 
 /// Query the IoT chip for the WiFi status via EC command.
-fn query_ec_wifi_status() -> Result<WiFiStatusInfo, String> {
+fn query_ec_wifi_status() -> HardwareResult<WiFiStatusInfo> {
     let resp = send_ec_pipe_command("wifi_status")?;
     let wifi_status = resp
         .get("wifi_status")
@@ -1771,7 +1613,7 @@ fn query_ec_wifi_status() -> Result<WiFiStatusInfo, String> {
 }
 
 /// Query the IoT chip for the WiFi network count via EC command.
-fn query_ec_wifi_count() -> Result<u32, String> {
+fn query_ec_wifi_count() -> HardwareResult<u32> {
     let resp = send_ec_pipe_command("wifi_count")?;
     let count = resp.get("count").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
     Ok(count)
@@ -1781,7 +1623,7 @@ fn query_ec_wifi_count() -> Result<u32, String> {
 ///
 /// Reads the count, then iterates indices 0..count to collect all items.
 /// The connection status is fetched independently.  Individual failures are
-/// tolerated — the corresponding item is simply omitted from `networks`.
+/// tolerated , the corresponding item is simply omitted from `networks`.
 pub fn get_wifi_list() -> IotWifiList {
     let count = read_wifi_count().unwrap_or(0);
     let status = read_wifi_status().ok();
@@ -1800,6 +1642,44 @@ pub fn get_wifi_list() -> IotWifiList {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn identity_parser_accepts_local_service_fixture_and_surfaces_failures() {
+        let response = parse_ec_pipe_response(
+            r#"{"ok":true,"cmd":"bind_status","bound":true,"uid":1234}"#,
+            "bind_status",
+        )
+        .expect("valid bind response fixture");
+        assert_eq!(response["bound"], true);
+        assert_eq!(response["uid"], 1234);
+        assert!(parse_ec_pipe_response(
+            r#"{"ok":false,"cmd":"model","error":"EC busy (status=0x55)"}"#,
+            "model"
+        )
+        .unwrap_err()
+        .to_string()
+        .contains("EC busy"));
+        assert!(parse_ec_pipe_response("not json", "model")
+            .unwrap_err()
+            .to_string()
+            .contains("invalid JSON"));
+    }
+
+    #[test]
+    fn identity_state_distinguishes_pipe_response_read_failure_and_absence() {
+        assert_eq!(classify_iot_state(true, true, true), ("available", None));
+        assert_eq!(
+            classify_iot_state(true, true, false).0,
+            "degraded",
+            "a responding pipe with failed identity reads must not claim availability"
+        );
+        assert_eq!(
+            classify_iot_state(false, true, false).0,
+            "degraded",
+            "an installed service without a responding pipe is degraded"
+        );
+        assert_eq!(classify_iot_state(false, false, false).0, "unavailable");
+    }
 
     #[test]
     fn test_ipc_header_size() {
@@ -1860,7 +1740,7 @@ mod tests {
     #[test]
     fn test_charging_validation_only_values() {
         // Verify that only valid thresholds are accepted at the API level.
-        // We don't actually try the pipe — that would hang in CI.
+        // We don't actually try the pipe , that would hang in CI.
         const VALID: &[u8] = &[40, 50, 60, 70, 80, 100];
         for &v in VALID {
             assert!((40..=100).contains(&v));
@@ -1913,7 +1793,7 @@ mod tests {
 
     #[test]
     fn test_is_known_msg_type_returns_false_for_unknown_type() {
-        // 0x9999 is not a known message type — should be rejected.
+        // 0x9999 is not a known message type , should be rejected.
         assert!(!is_known_msg_type(0x9999));
     }
 
@@ -2128,5 +2008,16 @@ mod tests {
             "networks should be empty by default"
         );
         assert!(list.status.is_none(), "status should be None by default");
+    }
+
+    /// The MCPI client must never speak binary to the JSON ecram_service pipe.
+    /// Mixing the two protocols is what wedged the service and produced the
+    /// SCM 7031 kill/restart cycle.
+    #[test]
+    fn json_ecram_pipe_is_recognised_and_never_used_for_mcpi() {
+        assert!(is_json_ecram_pipe(r"\\.\pipe\ecram_service"));
+        assert!(!is_json_ecram_pipe(IOT_PIPE));
+        assert!(!is_json_ecram_pipe(r"\\.\pipe\LOCAL\IoTService_IPC_Broker"));
+        assert!(!is_json_ecram_pipe(""));
     }
 }

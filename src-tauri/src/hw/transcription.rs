@@ -19,9 +19,20 @@
 //! frontend can render guidance instead of a crash.
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
+use std::time::Duration;
 
+use crate::hw::errors::{HardwareError, HardwareResult};
+use crate::util::process_spawn;
 use serde::Serialize;
+
+/// Version-probe budget (`sherpa-onnx --version` answers in milliseconds).
+const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
+/// Tar extraction of the model/binary archives; 30 s covers a cold disk.
+const EXTRACT_TIMEOUT: Duration = Duration::from_secs(30);
+/// Transcription budget depends on the model; paraformer-small answers in
+/// seconds, 30 s leaves headroom without hanging the caller forever.
+const TRANSCRIBE_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Default model: FunASR paraformer int8 (small, good zh/en/noise handling).
 /// Public URLs kept in one place so the download helper and the UI hint agree.
@@ -50,11 +61,11 @@ pub const BIN_ASSET: &str = "sherpa-onnx-v1.13.6-win-x64-static-MT-Release.tar.b
 pub const BIN_URL: &str = "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.6/sherpa-onnx-v1.13.6-win-x64-static-MT-Release.tar.bz2";
 
 /// App-data locations for the downloaded assets.
-pub fn model_dir() -> Result<PathBuf, String> {
+pub fn model_dir() -> HardwareResult<PathBuf> {
     let base = std::env::var_os("APPDATA")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
-        .ok_or_else(|| "cannot locate app data directory".to_string())?;
+        .ok_or_else(|| HardwareError::Other("cannot locate app data directory".into()))?;
     Ok(base
         .join("MiControl")
         .join("sherpa-onnx")
@@ -69,9 +80,9 @@ pub fn find_binary() -> Result<Option<PathBuf>, String> {
     } else {
         "sherpa-onnx"
     };
-    let out = Command::new(exe)
-        .arg("--version")
-        .output()
+    let mut cmd = Command::new(exe);
+    cmd.arg("--version");
+    let out = process_spawn::run_capture(&mut cmd, PROBE_TIMEOUT)
         .map_err(|e| format!("failed to probe sherpa-onnx: {e}"))?;
     if out.status.success() {
         return Ok(Some(PathBuf::from(exe)));
@@ -80,7 +91,9 @@ pub fn find_binary() -> Result<Option<PathBuf>, String> {
     // Fallback: our managed install dir.
     if let Ok(dir) = binary_dir() {
         let candidate = dir.join(exe);
-        let out2 = Command::new(&candidate).arg("--version").output();
+        let mut cmd2 = Command::new(&candidate);
+        cmd2.arg("--version");
+        let out2 = process_spawn::run_capture(&mut cmd2, PROBE_TIMEOUT);
         if let Ok(o) = out2 {
             if o.status.success() {
                 return Ok(Some(candidate));
@@ -115,14 +128,14 @@ pub fn build_argv(kind: ModelKind, model_dir: &Path, wav: &Path, num_threads: u3
 }
 
 /// Check whether the model assets are present on disk.
-pub fn ensure_model_assets() -> Result<PathBuf, String> {
+pub fn ensure_model_assets() -> HardwareResult<PathBuf> {
     let dir = model_dir()?;
     for required in ["model.int8.onnx", "tokens.txt"] {
         if !dir.join(required).exists() {
-            return Err(format!(
-                "missing model asset '{required}' — run 'download_model' first (see {} )",
+            return Err(HardwareError::Other(format!(
+                "missing model asset '{required}' , run 'download_model' first (see {} )",
                 MODEL_URL
-            ));
+            )));
         }
     }
     Ok(dir)
@@ -131,7 +144,7 @@ pub fn ensure_model_assets() -> Result<PathBuf, String> {
 /// Download the int8 paraformer model + tokens into the app-data model dir.
 /// Best-effort: streams the tarball to a temp file and extracts the two files
 /// we need. Returns the model dir when done.
-pub fn download_model() -> Result<PathBuf, String> {
+pub fn download_model() -> HardwareResult<PathBuf> {
     let dir = model_dir()?;
     if dir.join("model.int8.onnx").exists() && dir.join("tokens.txt").exists() {
         return Ok(dir);
@@ -165,17 +178,15 @@ pub fn download_model() -> Result<PathBuf, String> {
         std::fs::write(&tmp, &bytes).map_err(|e| format!("write temp tarball: {e}"))?;
 
         // Extract with `tar` (bundled with Windows 10+; also on macOS/Linux).
-        let out = Command::new("tar")
+        let mut tar_cmd = Command::new("tar");
+        tar_cmd
             .current_dir(&dir)
-            .args(["-xjf", tmp.to_str().unwrap_or("model.tar.bz2")])
-            .output()
+            .args(["-xjf", tmp.to_str().unwrap_or("model.tar.bz2")]);
+        let out = process_spawn::run_capture(&mut tar_cmd, EXTRACT_TIMEOUT)
             .map_err(|e| format!("extract failed: {e}"))?;
         let _ = std::fs::remove_file(&tmp);
         if !out.status.success() {
-            return Err(format!(
-                "tar extract failed: {}",
-                String::from_utf8_lossy(&out.stderr)
-            ));
+            return Err(format!("tar extract failed: {}", out.stderr_str()));
         }
 
         // Move the two needed files up to the model dir root (trim the folder).
@@ -190,11 +201,12 @@ pub fn download_model() -> Result<PathBuf, String> {
 
         if !dir.join("model.int8.onnx").exists() || !dir.join("tokens.txt").exists() {
             return Err(
-                "model downloaded but expected assets missing — check the tarball layout".into(),
+                "model downloaded but expected assets missing , check the tarball layout".into(),
             );
         }
         Ok(dir)
     })
+    .map_err(HardwareError::Other)
 }
 
 /// Install the sherpa-onnx CLI into MiControl's app-data bin dir.
@@ -203,7 +215,7 @@ pub fn download_model() -> Result<PathBuf, String> {
 /// Windows x64 release from GitHub, extract it, and copy the `.exe` into
 /// `%APPDATA%\MiControl\sherpa-onnx\bin`. `find_binary()` is then updated to
 /// also look there (see below).
-pub fn install_binary() -> Result<PathBuf, String> {
+pub fn install_binary() -> HardwareResult<PathBuf> {
     let bin_dir = binary_dir()?;
     let exe = bin_dir.join(exe_name());
     if exe.exists() {
@@ -235,17 +247,15 @@ pub fn install_binary() -> Result<PathBuf, String> {
 
         let extract_dir = bin_dir.join("extract");
         std::fs::create_dir_all(&extract_dir).map_err(|e| format!("create extract dir: {e}"))?;
-        let out = Command::new("tar")
+        let mut tar_cmd = Command::new("tar");
+        tar_cmd
             .current_dir(&extract_dir)
-            .args(["-xjf", tmp.to_str().unwrap_or("sherpa-onnx.tar.bz2")])
-            .output()
+            .args(["-xjf", tmp.to_str().unwrap_or("sherpa-onnx.tar.bz2")]);
+        let out = process_spawn::run_capture(&mut tar_cmd, EXTRACT_TIMEOUT)
             .map_err(|e| format!("extract failed: {e}"))?;
         let _ = std::fs::remove_file(&tmp);
         if !out.status.success() {
-            return Err(format!(
-                "tar extract failed: {}",
-                String::from_utf8_lossy(&out.stderr)
-            ));
+            return Err(format!("tar extract failed: {}", out.stderr_str()));
         }
 
         // Locate the exe inside the extracted tree (bin/ or root).
@@ -258,14 +268,15 @@ pub fn install_binary() -> Result<PathBuf, String> {
         let _ = std::fs::remove_dir_all(&extract_dir);
         Ok(exe)
     })
+    .map_err(HardwareError::Other)
 }
 
 /// `%APPDATA%\MiControl\sherpa-onnx\bin`
-fn binary_dir() -> Result<PathBuf, String> {
+fn binary_dir() -> HardwareResult<PathBuf> {
     let base = std::env::var_os("APPDATA")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
-        .ok_or_else(|| "cannot locate app data directory".to_string())?;
+        .ok_or_else(|| HardwareError::Other("cannot locate app data directory".into()))?;
     Ok(base.join("MiControl").join("sherpa-onnx").join("bin"))
 }
 
@@ -296,23 +307,27 @@ fn find_exe_in_dir(dir: &Path) -> Option<PathBuf> {
 }
 
 /// Run sherpa-onnx on `wav_path` and return the transcribed text.
-pub fn transcribe(wav_path: &str) -> Result<String, String> {
-    let bin = find_binary()?.ok_or_else(|| {
-        "sherpa-onnx is not installed — click Install in the UI or download from GitHub".to_string()
-    })?;
+pub fn transcribe(wav_path: &str) -> HardwareResult<String> {
+    let bin = find_binary()
+        .map_err(HardwareError::Other)?
+        .ok_or_else(|| {
+            HardwareError::Other(
+                "sherpa-onnx is not installed , click Install in the UI or download from GitHub"
+                    .into(),
+            )
+        })?;
     let model = ensure_model_assets()?;
     let args = build_argv(ModelKind::Paraformer, &model, Path::new(wav_path), 2);
 
-    let out = Command::new(&bin)
-        .args(&args)
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|e| format!("failed to run sherpa-onnx: {e}"))?;
+    let mut cmd = Command::new(&bin);
+    cmd.args(&args);
+    let out = process_spawn::run_capture(&mut cmd, TRANSCRIBE_TIMEOUT)
+        .map_err(|e| HardwareError::Other(format!("failed to run sherpa-onnx: {e}")))?;
 
     // sherpa-onnx prints the recognized text on stdout; keep the first
     // non-empty line (trimmed) so the UI shows clean results.
-    let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
-    let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+    let stdout = out.stdout_str();
+    let stderr = out.stderr_str();
     let text = stdout
         .lines()
         .map(str::trim)
@@ -325,14 +340,16 @@ pub fn transcribe(wav_path: &str) -> Result<String, String> {
         } else {
             stdout.trim()
         };
-        return Err(format!(
+        return Err(HardwareError::Other(format!(
             "sherpa-onnx exited with {}: {}",
             out.status,
             detail.chars().take(400).collect::<String>()
-        ));
+        )));
     }
     if text.is_empty() {
-        return Err("sherpa-onnx produced no transcript (empty audio?)".into());
+        return Err(HardwareError::Other(
+            "sherpa-onnx produced no transcript (empty audio?)".into(),
+        ));
     }
     Ok(text.to_string())
 }
@@ -364,7 +381,7 @@ pub fn status() -> TranscriptionStatus {
         binary_path: bin.as_ref().map(|b| b.display().to_string()),
         model_ready: model.is_some(),
         model_dir: model.as_ref().map(|d| d.display().to_string()),
-        install_hint: "sherpa-onnx is not on winget — MiControl can download the official Windows build for you (Install button)".into(),
+        install_hint: "sherpa-onnx is not on winget , MiControl can download the official Windows build for you (Install button)".into(),
         missing,
     }
 }
@@ -420,11 +437,34 @@ mod tests {
 
     #[test]
     fn status_never_panics_without_tooling() {
-        // In CI/locally sherpa-onnx may be absent — status must still be a
+        // In CI/locally sherpa-onnx may be absent , status must still be a
         // well-formed object, with `missing` populated.
         let s = status();
         assert!(!s.binary_installed || s.binary_path.is_some());
         assert!(!s.model_ready || s.model_dir.is_some());
         assert!(!s.install_hint.is_empty());
+    }
+
+    /// Every spawn in this module goes through `run_capture` with a timeout
+    /// constant; a child that sleeps past the budget must return
+    /// `SpawnError::Timeout` and leave no process behind.
+    #[test]
+    fn child_wait_is_bounded_and_kills_tree() {
+        let marker = crate::util::process_spawn::test_sleep::marker("transcription-timeout");
+        let mut cmd = crate::util::process_spawn::test_sleep::sleeper(&marker);
+        let started = std::time::Instant::now();
+        let err = process_spawn::run_capture(&mut cmd, Duration::from_millis(500))
+            .expect_err("sleeping child must hit the timeout");
+        assert!(
+            matches!(err, process_spawn::SpawnError::Timeout { .. }),
+            "expected Timeout, got {err:?}"
+        );
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "timeout path took too long: {:?}",
+            started.elapsed()
+        );
+
+        crate::util::process_spawn::test_sleep::assert_gone(&marker);
     }
 }

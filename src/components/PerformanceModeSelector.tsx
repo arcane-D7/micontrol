@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { t } from '../hooks/useI18n';
 import type { PerformanceMode } from '../types/hardware';
 import { useToast } from '../contexts/ToastContext';
+import { Icon, type IconName } from './ui/icons';
 
 interface Props {
   current: PerformanceMode;
@@ -13,7 +14,7 @@ interface Props {
   onOpenSettings?: () => void;
   /**
    * While `true`, the UI shows a pending state on the selected mode and
-   * disables the other buttons — the async confirmation from the backend is
+   * disables the other buttons , the async confirmation from the backend is
    * awaited (no physical timers).
    */
   applying?: boolean;
@@ -23,15 +24,21 @@ type ModeCategory = 'economy' | 'performance' | 'overpower';
 
 /** Modes grouped by category, in the display order the user requested:
  *  Economy (battery-saving) first, then Performance, then Overpower
- *  (experimental, hardware-stressing — gated behind a confirmation modal). */
+ *  (experimental, hardware-stressing , gated behind a confirmation modal). */
 const MODE_GROUPS: Array<{ category: ModeCategory; modes: typeof MODES }> = [
   {
     category: 'economy',
     modes: [
-      { key: 'silence', icon: '🔇', labelKey: 'silence', descKey: 'silence', detailKey: 'silence' },
+      {
+        key: 'silence',
+        icon: 'volume-x',
+        labelKey: 'silence',
+        descKey: 'silence',
+        detailKey: 'silence',
+      },
       {
         key: 'long_battery',
-        icon: '🍃',
+        icon: 'leaf',
         labelKey: 'longBattery',
         descKey: 'longBattery',
         detailKey: 'longBattery',
@@ -41,26 +48,32 @@ const MODE_GROUPS: Array<{ category: ModeCategory; modes: typeof MODES }> = [
   {
     category: 'performance',
     modes: [
-      { key: 'balance', icon: '⚖️', labelKey: 'balance', descKey: 'balance', detailKey: 'balance' },
-      { key: 'turbo', icon: '⚡', labelKey: 'turbo', descKey: 'turbo', detailKey: 'turbo' },
+      {
+        key: 'balance',
+        icon: 'scale',
+        labelKey: 'balance',
+        descKey: 'balance',
+        detailKey: 'balance',
+      },
+      { key: 'turbo', icon: 'bolt', labelKey: 'turbo', descKey: 'turbo', detailKey: 'turbo' },
       {
         key: 'decepticon',
-        icon: '🌡️',
+        icon: 'thermometer',
         labelKey: 'decepticon',
         descKey: 'decepticon',
         detailKey: 'decepticon',
       },
-      { key: 'smart', icon: '🧠', labelKey: 'smart', descKey: 'smart', detailKey: 'smart' },
+      { key: 'smart', icon: 'brain', labelKey: 'smart', descKey: 'smart', detailKey: 'smart' },
       {
         key: 'smart_acceleration',
-        icon: '🚀',
+        icon: 'rocket',
         labelKey: 'smartAcceleration',
         descKey: 'smartAcceleration',
         detailKey: 'smartAcceleration',
       },
       {
         key: 'smart_adaptive',
-        icon: '🎯',
+        icon: 'target',
         labelKey: 'smartAdaptive',
         descKey: 'smartAdaptive',
         detailKey: 'smartAdaptive',
@@ -72,21 +85,21 @@ const MODE_GROUPS: Array<{ category: ModeCategory; modes: typeof MODES }> = [
     modes: [
       {
         key: 'overdrive',
-        icon: '🔥',
+        icon: 'flame',
         labelKey: 'overdrive',
         descKey: 'overdrive',
         detailKey: 'overdrive',
       },
       {
         key: 'overdrive_high',
-        icon: '🌋',
+        icon: 'mountain',
         labelKey: 'overdriveHigh',
         descKey: 'overdriveHigh',
         detailKey: 'overdriveHigh',
       },
       {
         key: 'overdrive_max',
-        icon: '☠️',
+        icon: 'skull',
         labelKey: 'overdriveMax',
         descKey: 'overdriveMax',
         detailKey: 'overdriveMax',
@@ -97,20 +110,20 @@ const MODE_GROUPS: Array<{ category: ModeCategory; modes: typeof MODES }> = [
 
 const MODES: Array<{
   key: PerformanceMode;
-  icon: string;
+  icon: IconName;
   labelKey: keyof (typeof import('../i18n/en.json'))['performance']['modes'];
   descKey: keyof (typeof import('../i18n/en.json'))['performance']['descriptions'];
   detailKey: keyof (typeof import('../i18n/en.json'))['performance']['techDetails']['modes'];
   requiresAi?: true;
 }> = MODE_GROUPS.flatMap((g) => g.modes);
 
-/** Hardware constants per mode (not translated — numbers / proper nouns).
+/** Hardware constants per mode (not translated , numbers / proper nouns).
  *  S60c: only VERIFIED data is shown in the button spec row. `sustW` comes
- *  from the nominal PL1 setpoints (TDP_SETPOINTS — the same values the
+ *  from the nominal PL1 setpoints (TDP_SETPOINTS , the same values the
  *  Performance Monitor uses as its cap reference when RAPL reads 0 on
  *  Panther Lake). `peakW` is the documented burst value from MODE_SPECS.tdp.
  *  NO temperature is shown: per-mode peak temps were never measured on this
- *  machine (the S60b tempC column was removed for that reason — the old
+ *  machine (the S60b tempC column was removed for that reason , the old
  *  techDetails numbers were written for a different EC/firmware state and
  *  presenting them as measurements was wrong). Live temperature is shown in
  *  the Performance Monitor from the ESIF/ACPI sensor chain instead. */
@@ -151,7 +164,7 @@ const MODE_SPECS: Record<
   },
   smart: {
     tdp: '~62 W burst (~5 s) / ~15 W sust. (AI)',
-    fan: 'Variable — follows load',
+    fan: 'Variable: follows load',
     windowsOverlay: 'Balanced',
     accentColor: 'var(--accent)',
     peakW: '~62 W',
@@ -175,7 +188,7 @@ const MODE_SPECS: Record<
   },
   smart_acceleration: {
     tdp: '~65 W burst (~12 s) / ~38 W sust. (AI)',
-    fan: 'Reactive — spikes on demand',
+    fan: 'Reactive: spikes on demand',
     windowsOverlay: 'Balanced',
     accentColor: 'var(--accent)',
     peakW: '~65 W',
@@ -207,7 +220,7 @@ const MODE_SPECS: Record<
   },
   smart_adaptive: {
     tdp: '~65-73 W burst (~13 s) / ~35 W sust.',
-    fan: 'Variable — EC-controlled',
+    fan: 'Variable: EC-controlled',
     windowsOverlay: 'Balanced',
     accentColor: '#00b4d8',
     peakW: '~73 W',
@@ -226,7 +239,7 @@ export default function PerformanceModeSelector({
   const spec = MODE_SPECS[current];
   const showSmartDiff = current === 'smart' || current === 'smart_acceleration';
   const { addToast } = useToast();
-  // S60: overpower modes require an explicit confirmation modal — they run
+  // S60: overpower modes require an explicit confirmation modal , they run
   // the hardware at its limits and can shorten its useful life.
   const [pendingOverpower, setPendingOverpower] = useState<PerformanceMode | null>(null);
 
@@ -294,7 +307,13 @@ export default function PerformanceModeSelector({
                       : t(`performance.descriptions.${m.descKey}` as Parameters<typeof t>[0])
                   }
                 >
-                  <span className="mode-btn-icon">{showPending ? '⏳' : m.icon}</span>
+                  <span className="mode-btn-icon">
+                    {showPending ? (
+                      <Icon name="hourglass" size={20} />
+                    ) : (
+                      <Icon name={m.icon} size={20} />
+                    )}
+                  </span>
                   <span className="mode-btn-name">
                     {t(`performance.modes.${m.labelKey}` as Parameters<typeof t>[0])}
                     {showPending && (
@@ -319,11 +338,11 @@ export default function PerformanceModeSelector({
                         }}
                         title={t('performance.techDetails.aiLockedMsg')}
                       >
-                        🔒
+                        <Icon name="lock" size={14} />
                       </span>
                     )}
                   </span>
-                  {/* S60b: measured power/thermal spec row — peak TDP,
+                  {/* S60b: measured power/thermal spec row , peak TDP,
                       sustained TDP and expected peak temperature. */}
                   <span className="mode-btn-specs">
                     <span className="mode-btn-spec">
@@ -342,7 +361,7 @@ export default function PerformanceModeSelector({
                   <span className="mode-btn-desc">
                     {aiLocked
                       ? t('performance.techDetails.requiresApiKey')
-                      : t(`performance.descriptions.${m.descKey}` as Parameters<typeof t>[0])}
+                      : t(`performance.userHint.${m.descKey}` as Parameters<typeof t>[0])}
                   </span>
                 </button>
               );
@@ -351,120 +370,128 @@ export default function PerformanceModeSelector({
         </div>
       ))}
 
-      {/* Technical details for the active mode */}
+      {/* Technical details for the active mode.
+          Glossary §4.4: PL1 / PL2 / WMI are the system's internal model, not
+          the user's question. They now live behind a disclosure instead of
+          occupying the main path. */}
       {spec && (
-        <div
-          style={{
-            marginTop: 16,
-            padding: '16px 18px',
-            background: 'var(--surface-2)',
-            borderRadius: 'var(--r-sm)',
-            borderLeft: `3px solid ${spec.accentColor}`,
-          }}
-        >
-          <div
-            style={{
-              fontSize: 11,
-              fontWeight: 600,
-              color: 'var(--text-dim)',
-              textTransform: 'uppercase',
-              letterSpacing: '0.08em',
-              marginBottom: 12,
-            }}
-          >
-            {t('performance.techDetails.title')}
-          </div>
-
-          {/* Spec row: TDP / Fan / Windows overlay */}
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: '1fr 1fr 1fr',
-              gap: '10px 16px',
-              marginBottom: 12,
-            }}
-          >
-            <div>
-              <div style={{ fontSize: 10, color: 'var(--text-muted)', marginBottom: 2 }}>
-                {t('performance.techDetails.tdp')}
-              </div>
-              <div
-                style={{
-                  fontSize: 13,
-                  fontWeight: 600,
-                  color: 'var(--text)',
-                  fontFamily: 'var(--font-mono)',
-                }}
-              >
-                {spec.tdp}
-              </div>
-            </div>
-            <div>
-              <div style={{ fontSize: 10, color: 'var(--text-muted)', marginBottom: 2 }}>
-                {t('performance.techDetails.fanBehavior')}
-              </div>
-              <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>{spec.fan}</div>
-            </div>
-            <div>
-              <div style={{ fontSize: 10, color: 'var(--text-muted)', marginBottom: 2 }}>
-                {t('performance.techDetails.windowsOverlay')}
-              </div>
-              <div style={{ fontSize: 13, fontWeight: 600, color: spec.accentColor }}>
-                {spec.windowsOverlay}
-              </div>
-            </div>
-          </div>
-
-          {/* Detailed description — now pulled from i18n */}
-          <div style={{ fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.6 }}>
-            {t(
-              `performance.techDetails.modes.${MODES.find((m) => m.key === current)?.detailKey ?? 'balance'}` as Parameters<
-                typeof t
-              >[0],
-            )}
-          </div>
-
-          {/* Windows overlay note */}
+        <details className="perf-tech">
+          <summary>{t('performance.techDetails.show')}</summary>
           <div
             style={{
               marginTop: 10,
-              fontSize: 11,
-              color: 'var(--text-dim)',
-              display: 'flex',
-              alignItems: 'flex-start',
-              gap: 6,
+              padding: '16px 18px',
+              background: 'var(--surface-2)',
+              borderRadius: 'var(--r-sm)',
+              borderLeft: `3px solid ${spec.accentColor}`,
             }}
           >
-            <span style={{ flexShrink: 0 }} aria-hidden="true">
-              ℹ️
-            </span>
-            <span>{t('performance.techDetails.overlayNote')}</span>
-          </div>
-
-          {/* Smart vs Smart Acceleration comparison */}
-          {showSmartDiff && (
             <div
               style={{
-                marginTop: 12,
-                padding: '10px 14px',
-                background: 'var(--surface-3, var(--surface))',
-                borderRadius: 'var(--r-sm)',
-                borderLeft: '3px solid var(--accent)',
-                fontSize: 12,
-                color: 'var(--text-muted)',
-                lineHeight: 1.55,
+                fontSize: 11,
+                fontWeight: 600,
+                color: 'var(--text-dim)',
+                textTransform: 'uppercase',
+                letterSpacing: '0.08em',
+                marginBottom: 12,
               }}
             >
-              <span style={{ fontWeight: 600, color: 'var(--accent)' }}>
-                Smart vs Smart Acceleration —{' '}
-              </span>
-              {t('performance.techDetails.smartDiff')}
+              {t('performance.techDetails.title')}
             </div>
-          )}
-        </div>
+
+            {/* Spec row: TDP / Fan / Windows overlay */}
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: '1fr 1fr 1fr',
+                gap: '10px 16px',
+                marginBottom: 12,
+              }}
+            >
+              <div>
+                <div style={{ fontSize: 10, color: 'var(--text-muted)', marginBottom: 2 }}>
+                  {t('performance.techDetails.tdp')}
+                </div>
+                <div
+                  style={{
+                    fontSize: 13,
+                    fontWeight: 600,
+                    color: 'var(--text)',
+                    fontFamily: 'var(--font-mono)',
+                  }}
+                >
+                  {spec.tdp}
+                </div>
+              </div>
+              <div>
+                <div style={{ fontSize: 10, color: 'var(--text-muted)', marginBottom: 2 }}>
+                  {t('performance.techDetails.fanBehavior')}
+                </div>
+                <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>
+                  {spec.fan}
+                </div>
+              </div>
+              <div>
+                <div style={{ fontSize: 10, color: 'var(--text-muted)', marginBottom: 2 }}>
+                  {t('performance.techDetails.windowsOverlay')}
+                </div>
+                <div style={{ fontSize: 13, fontWeight: 600, color: spec.accentColor }}>
+                  {spec.windowsOverlay}
+                </div>
+              </div>
+            </div>
+
+            {/* Detailed description , now pulled from i18n */}
+            <div style={{ fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.6 }}>
+              {t(
+                `performance.techDetails.modes.${MODES.find((m) => m.key === current)?.detailKey ?? 'balance'}` as Parameters<
+                  typeof t
+                >[0],
+              )}
+            </div>
+
+            {/* Windows overlay note */}
+            <div
+              style={{
+                marginTop: 10,
+                fontSize: 11,
+                color: 'var(--text-dim)',
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: 6,
+              }}
+            >
+              <span style={{ flexShrink: 0 }} aria-hidden="true">
+                <Icon name="info" size={16} />
+              </span>
+              <span>{t('performance.techDetails.overlayNote')}</span>
+            </div>
+
+            {/* Smart vs Smart Acceleration comparison */}
+            {showSmartDiff && (
+              <div
+                style={{
+                  marginTop: 12,
+                  padding: '10px 14px',
+                  background: 'var(--surface-3, var(--surface))',
+                  borderRadius: 'var(--r-sm)',
+                  borderLeft: '3px solid var(--accent)',
+                  fontSize: 12,
+                  color: 'var(--text-muted)',
+                  lineHeight: 1.55,
+                }}
+              >
+                <span style={{ fontWeight: 600, color: 'var(--accent)' }}>
+                  Smart vs Smart Acceleration{' '}
+                </span>
+                {t('performance.techDetails.smartDiff')}
+              </div>
+            )}
+          </div>
+        </details>
       )}
 
-      {/* S60: overpower confirmation modal — experimental modes that push the
+      {/* S60: overpower confirmation modal , experimental modes that push the
           hardware to its limits and can shorten its useful life. */}
       {pendingOverpower && pendingMode && (
         <div
@@ -482,11 +509,11 @@ export default function PerformanceModeSelector({
             }}
           >
             <div className="overpower-modal-icon" aria-hidden="true">
-              ⚠️
+              <Icon name="alert-triangle" size={16} />
             </div>
             <h2 id="overpower-modal-title">{t('performance.overpowerModal.title')}</h2>
             <p className="overpower-modal-mode">
-              {pendingMode.icon}{' '}
+              <Icon name={pendingMode.icon} size={16} />{' '}
               {t(`performance.modes.${pendingMode.labelKey}` as Parameters<typeof t>[0])}
               {pendingSpec && <span className="overpower-modal-spec"> · {pendingSpec.tdp}</span>}
             </p>

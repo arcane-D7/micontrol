@@ -40,8 +40,38 @@ const PERF_REG_VALUE: &str = "LastLongBattery";
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct PerformanceResult {
     pub success: bool,
+    pub partial: bool,
+    pub reason: Option<String>,
     pub method: String,
     pub mode: PerformanceMode,
+}
+
+/// Keep the HQ refusal visible while distinguishing an accepted EC write from
+/// a fully verified QFAN readback; never substitute a different hardware code.
+fn hq_readback_result(
+    mode: PerformanceMode,
+    want: u16,
+    raw: Option<u16>,
+    ec_write_accepted: bool,
+) -> PerformanceResult {
+    if raw == Some(want) {
+        PerformanceResult {
+            success: true,
+            partial: false,
+            reason: None,
+            method: "hq_wmi+ec_wmaa+registry+overlay".to_string(),
+            mode,
+        }
+    } else {
+        let refusal = format!("HQ WMI refused {want}->{raw:?}");
+        PerformanceResult {
+            success: ec_write_accepted,
+            partial: ec_write_accepted,
+            reason: Some(refusal),
+            method: format!("hq_wmi(refused {want}->{raw:?})+ec_wmaa+registry+overlay"),
+            mode,
+        }
+    }
 }
 
 /// Set the performance mode via WMI (HQWmiCommonInterface) + EC (MiInterface) + registry + overlay.
@@ -52,11 +82,40 @@ pub struct PerformanceResult {
 /// after switching Decepticon → Balance the fans slowed immediately while
 /// package power stayed at 41 W (ESIF P_0). The real EC power limit lives on
 /// the MiInterface WMAA channel (`wmi_ec`), which `set_fan_mode` already
-/// writes — the two channels were writing different subsystems. We now write
+/// writes , the two channels were writing different subsystems. We now write
 /// BOTH: HQ WMI (fan curve + DPTF table) AND the EC power mode (PL1/PL2).
 pub fn set_performance_mode(mode: PerformanceMode) -> HardwareResult<PerformanceResult> {
-    // Always persist to registry
-    persist_to_registry(mode)?;
+    set_performance_mode_impl(mode, true)
+}
+
+/// Re-assert the saved preference without writing the registry.
+///
+/// Startup and lid transitions run in the user's session, where
+/// `HKLM\SOFTWARE\MI\PerformanceMode` is not writable. The preference is
+/// already persisted, so those paths must skip the registry step and only
+/// make the EC match it; otherwise `persist_to_registry` fails before the EC
+/// is touched and the fan keeps the firmware default.
+pub fn reapply_saved_mode() -> HardwareResult<()> {
+    let pref = get_performance_mode()?;
+    let res = set_performance_mode_impl(pref, false)?;
+    if !res.success {
+        return Err(crate::hw::errors::HardwareError::Other(format!(
+            "EC refused the saved profile ({})",
+            res.method
+        )));
+    }
+    Ok(())
+}
+
+fn set_performance_mode_impl(
+    mode: PerformanceMode,
+    persist: bool,
+) -> HardwareResult<PerformanceResult> {
+    // Persist to the registry only on a user action; the startup/lid reapply
+    // is already persisted and runs unelevated.
+    if persist {
+        persist_to_registry(mode)?;
+    }
 
     // Also sync the Windows 11 power overlay so the native power settings
     // slider reflects the change (requires this process to be elevated).
@@ -66,24 +125,60 @@ pub fn set_performance_mode(mode: PerformanceMode) -> HardwareResult<Performance
     // This is what actually caps the sustained package power. Without it the
     // fan curve changes but the CPU keeps drawing the previous mode's power.
     #[cfg(windows)]
-    {
+    let ec_write_accepted = {
         let ec_mode = mode.to_ec_mode();
-        if let Err(e) = crate::hw::wmi_ec::set_performance_mode(ec_mode) {
-            log::warn!(
-                "EC WMAA set_performance_mode({ec_mode:?}) failed — power limit unchanged: {e}"
-            );
+        match crate::hw::wmi_ec::set_performance_mode(ec_mode) {
+            Ok(()) => true,
+            Err(e) => {
+                log::warn!(
+                    "EC WMAA set_performance_mode({ec_mode:?}) failed , power limit unchanged: {e}"
+                );
+                false
+            }
         }
-    }
+    };
+    #[cfg(not(windows))]
+    let ec_write_accepted = false;
 
     // Attempt WMI HQWmiCommonInterface next (fan curve + DPTF table)
     #[cfg(windows)]
     match send_via_hq_wmi(mode) {
         Ok(()) => {
-            return Ok(PerformanceResult {
-                success: true,
-                method: "hq_wmi+ec_wmaa+registry+overlay".to_string(),
-                mode,
-            })
+            // The EC mode changed , drop the cached readback so the next UI poll
+            // shows the real value instead of up to 3 s of stale mode.
+            crate::hw::fan::invalidate_ec_mode_cache();
+
+            // VERIFY the value actually latched in `QFAN`. The HQ WMI method
+            // returns success even when the EC refuses the value: measured live
+            // on the TM2424 firmware, Turbo (2) latches and LongBattery (11)
+            // leaves QFAN untouched , reporting success there was a lie.
+            let want = mode.to_hw_value() as u16;
+            let raw = crate::hw::wmi_ec::read_active_mode().ok().map(|(r, _)| r);
+            let result = hq_readback_result(mode, want, raw, ec_write_accepted);
+            if result.success {
+                return Ok(result);
+            }
+            // LongBattery (11) is refused by this firmware's QFAN register; the
+            // Smart profile (10) is the adaptive battery curve it does accept.
+            if mode == PerformanceMode::LongBattery && send_via_hq_wmi_raw(10).is_ok() {
+                if let Ok((r2, _)) = crate::hw::wmi_ec::read_active_mode() {
+                    if r2 == 10 {
+                        crate::hw::fan::invalidate_ec_mode_cache();
+                        log::info!(
+                            "[perf] LongBattery: QFAN refuses 11; Smart profile (10) latched instead"
+                        );
+                        return Ok(PerformanceResult {
+                            success: true,
+                            partial: false,
+                            reason: None,
+                            method: "hq_wmi+smart_fallback+ec_wmaa+registry+overlay".to_string(),
+                            mode,
+                        });
+                    }
+                }
+            }
+            log::warn!("[perf] EC refused the fan profile: requested {want}, QFAN reads {raw:?}");
+            return Ok(result);
         }
         Err(e) => log::warn!("HQ WMI SetPerformanceMode failed, trying VHF: {e}"),
     }
@@ -92,6 +187,8 @@ pub fn set_performance_mode(mode: PerformanceMode) -> HardwareResult<Performance
     match send_via_vhf(mode) {
         Ok(()) => Ok(PerformanceResult {
             success: true,
+            partial: false,
+            reason: None,
             method: "vhf+ec_wmaa+registry+overlay".to_string(),
             mode,
         }),
@@ -99,6 +196,8 @@ pub fn set_performance_mode(mode: PerformanceMode) -> HardwareResult<Performance
             log::warn!("VHF send failed (using registry+overlay fallback): {e}");
             Ok(PerformanceResult {
                 success: true,
+                partial: false,
+                reason: None,
                 method: "registry+overlay".to_string(),
                 mode,
             })
@@ -109,10 +208,10 @@ pub fn set_performance_mode(mode: PerformanceMode) -> HardwareResult<Performance
 /// Read current performance mode from registry.
 ///
 /// Priority:
-///  1. Our own MI registry key — written by `set_performance_mode`, stores the
+///  1. Our own MI registry key , written by `set_performance_mode`, stores the
 ///     **exact** mode including Silence (0), Smart (10), and SmartAcceleration (14)
 ///     which all three Windows overlay GUIDs cannot distinguish on their own.
-///  2. Windows power overlay GUID — used as fallback to reflect external changes
+///  2. Windows power overlay GUID , used as fallback to reflect external changes
 ///     made by XiaomiPcManager or the Windows Settings power slider.
 ///
 /// The previous approach (overlay first) meant that polling every 2 s would
@@ -121,7 +220,7 @@ pub fn set_performance_mode(mode: PerformanceMode) -> HardwareResult<Performance
 pub fn get_performance_mode() -> HardwareResult<PerformanceMode> {
     #[cfg(windows)]
     {
-        // Prefer our own registry — contains exact mode value (0–14).
+        // Prefer our own registry , contains exact mode value (0–14).
         if let Some(mode) = read_mi_registry_mode() {
             return Ok(mode);
         }
@@ -242,7 +341,7 @@ fn read_windows_power_overlay() -> Option<PerformanceMode> {
     unsafe {
         // SAFETY: Null-terminated wide strings, stack buffer aligned for u16 (REG_SZ data).
         // hkey is assume_init only after RegOpenKeyExW succeeds. buf is a fixed [u16; 64] on
-        // the stack — well within the typical REG_SZ size for a GUID string.
+        // the stack , well within the typical REG_SZ size for a GUID string.
         let key_w: Vec<u16> = OsStr::new(OVERLAY_REG_KEY)
             .encode_wide()
             .chain(Some(0))
@@ -291,7 +390,7 @@ fn read_windows_power_overlay() -> Option<PerformanceMode> {
 }
 
 /// Called by the elevated process to also update the Windows power overlay.
-/// 1. Calls PowerSetActiveOverlayScheme (powrprof.dll) — updates the LIVE
+/// 1. Calls PowerSetActiveOverlayScheme (powrprof.dll) , updates the LIVE
 ///    Windows power state so Settings / Task Manager reflect the change immediately.
 /// 2. Writes the GUID to BOTH ActiveOverlayAcPowerScheme and
 ///    ActiveOverlayDcPowerScheme so the registry reflects the choice regardless
@@ -487,6 +586,35 @@ fn find_hq_wmi_instance_name(wmi: &wmi::WMIConnection) -> Result<String> {
 /// (uses ACPI\PNP0C14\0 device, WmiMethodId=9).
 #[cfg(windows)]
 fn send_via_hq_wmi(mode: PerformanceMode) -> Result<()> {
+    send_via_hq_wmi_raw(mode.to_hw_value())
+}
+
+/// Write the EC mode register (`QFAN`) through
+/// `HQWmiCommonInterface.SetPerformanceMode(req)`.
+///
+/// This is the channel the original Xiaomi app uses, and the only one on this
+/// firmware that moves `QFAN` for values the WMAA read path cannot even report
+/// (`0` Silence, `1` Balance, `11` LongBattery, …). The AML is
+/// `ECWT(ToInteger(req), QFAN); Sleep(5ms); NTDP(ECRD(QFAN))`, so a readback of
+/// `WMAA 0x0800 / 0` proves whether it landed (see
+/// [`crate::hw::wmi_ec::qfan_write_verified`]).
+///
+/// Deliberately does **not** touch the registry or the Windows overlay , callers
+/// that only need the hardware write (the fan tab verify/retry path) must not
+/// silently rewrite the performance-mode preference.
+#[cfg(windows)]
+pub fn set_ec_qfan(hw_value: u32) -> Result<()> {
+    send_via_hq_wmi_raw(hw_value)
+}
+
+/// Non-Windows stub: the HQ WMI channel is ACPI/Windows-only.
+#[cfg(not(windows))]
+pub fn set_ec_qfan(_hw_value: u32) -> Result<()> {
+    anyhow::bail!("HQ WMI performance mode is Windows-only")
+}
+
+#[cfg(windows)]
+fn send_via_hq_wmi_raw(hw_value: u32) -> Result<()> {
     use windows::core::{BSTR, VARIANT};
     use windows::Win32::System::Wmi::{WBEM_FLAG_RETURN_WBEM_COMPLETE, WBEM_GENERIC_FLAG_TYPE};
     use wmi::{COMLibrary, WMIConnection};
@@ -496,12 +624,12 @@ fn send_via_hq_wmi(mode: PerformanceMode) -> Result<()> {
         .context("HQ WMI: connect root\\WMI")?;
 
     // Dynamically discover the active HQWmiCommonInterface instance name instead
-    // of hardcoding "ACPI\PNP0C14\0_0" — firmware revisions (Panther Lake, future
+    // of hardcoding "ACPI\PNP0C14\0_0" , firmware revisions (Panther Lake, future
     // Xiaomi hardware) may use a different ACPI path.
     let instance_name = find_hq_wmi_instance_name(&wmi)
         .context("HQ WMI: cannot find active HQWmiCommonInterface instance")?;
 
-    let mode_str = mode.to_hw_value().to_string();
+    let mode_str = hw_value.to_string();
 
     // WMI object-path format requires backslashes in key values to be escaped as \\.
     // e.g. InstanceName="ACPI\PNP0C14\0_0"  →  "ACPI\\PNP0C14\\0_0" in the path string.
@@ -563,7 +691,7 @@ fn send_via_hq_wmi(mode: PerformanceMode) -> Result<()> {
             let ret_str = BSTR::try_from(&ret_v)
                 .map(|b| b.to_string())
                 .unwrap_or_default();
-            log::debug!("HQ WMI SetPerformanceMode({mode:?}) → {ret_str}");
+            log::debug!("HQ WMI SetPerformanceMode({hw_value}) → {ret_str}");
         }
     }
 
@@ -572,7 +700,7 @@ fn send_via_hq_wmi(mode: PerformanceMode) -> Result<()> {
 
 #[cfg(windows)]
 fn send_via_vhf(mode: PerformanceMode) -> Result<()> {
-    // leak-check: audited — every exit path closes the handle explicitly (S67).
+    // leak-check: audited , every exit path closes the handle explicitly (S67).
     // Try the path cached during startup discovery; avoids repeated SetupDi enumeration.
     let device_path = crate::hw::discovery::global_profile()
         .and_then(|p| p.vhf_device_path.clone())
@@ -627,7 +755,7 @@ fn send_via_vhf(mode: PerformanceMode) -> Result<()> {
 
 #[cfg(not(windows))]
 fn send_via_vhf(_mode: PerformanceMode) -> Result<()> {
-    // leak-check: audited — every exit path closes the handle explicitly (S67).
+    // leak-check: audited , every exit path closes the handle explicitly (S67).
     anyhow::bail!("VHF not available on non-Windows")
 }
 
@@ -772,7 +900,7 @@ pub fn get_perf_debug() -> PerfDebugInfo {
             // Wrap in a closure so `?` propagates into anyhow::Result correctly.
             let test_ok: anyhow::Result<String> = (|| -> anyhow::Result<String> {
                 unsafe {
-                    // SAFETY: Same WMI COM pattern as send_via_hq_wmi — the class objects and
+                    // SAFETY: Same WMI COM pattern as send_via_hq_wmi , the class objects and
                     // in/out params are ref-counted COM pointers. All BSTR/VARIANT temporaries
                     // live on the stack for the duration of each call.
                     let mut class_obj = None;
@@ -867,6 +995,34 @@ mod tests {
         assert_eq!(PerformanceMode::Smart.to_hw_value(), 10);
         assert_eq!(PerformanceMode::LongBattery.to_hw_value(), 11);
         assert_eq!(PerformanceMode::SmartAcceleration.to_hw_value(), 14);
+    }
+
+    #[test]
+    fn balance_reports_partial_ec_application_and_turbo_reports_full_success() {
+        let balance = hq_readback_result(PerformanceMode::Balance, 1, Some(0), true);
+        assert!(balance.success);
+        assert!(balance.partial);
+        assert_eq!(balance.mode, PerformanceMode::Balance);
+        assert_eq!(
+            balance.method,
+            "hq_wmi(refused 1->Some(0))+ec_wmaa+registry+overlay"
+        );
+        assert_eq!(balance.reason.as_deref(), Some("HQ WMI refused 1->Some(0)"));
+
+        let turbo = hq_readback_result(PerformanceMode::Turbo, 2, Some(2), true);
+        assert!(turbo.success);
+        assert!(!turbo.partial);
+        assert_eq!(turbo.mode, PerformanceMode::Turbo);
+        assert_eq!(turbo.method, "hq_wmi+ec_wmaa+registry+overlay");
+        assert_eq!(turbo.reason, None);
+    }
+
+    #[test]
+    fn hq_refusal_without_ec_acceptance_remains_failure() {
+        let balance = hq_readback_result(PerformanceMode::Balance, 1, Some(0), false);
+        assert!(!balance.success);
+        assert!(!balance.partial);
+        assert_eq!(balance.reason.as_deref(), Some("HQ WMI refused 1->Some(0)"));
     }
 
     #[test]

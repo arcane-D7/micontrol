@@ -47,7 +47,7 @@ mod winpipe {
     /// The DACL is built from the canonical SDDL string
     /// `D:(A;;GA;;;SY)(A;;GA;;;BA)` (SYSTEM → Generic All, Builtin
     /// Administrators → Generic All) via
-    /// `ConvertStringSecurityDescriptorToSecurityDescriptorW` — the same
+    /// `ConvertStringSecurityDescriptorToSecurityDescriptorW` , the same
     /// deterministic approach used by `micontrol_bridge` and `ecram_service`.
     ///
     /// Previous iterations used `BuildExplicitAccessWithNameW` +
@@ -74,7 +74,7 @@ mod winpipe {
             if result.is_err() || psd_ptr.is_null() {
                 let last_err = std::io::Error::last_os_error();
                 log::warn!(
-                    "face pipe: ConvertStringSecurityDescriptorToSecurityDescriptorW failed: {last_err} — pipe will be process-default DACL"
+                    "face pipe: ConvertStringSecurityDescriptorToSecurityDescriptorW failed: {last_err} , pipe will be process-default DACL"
                 );
                 return None;
             }
@@ -152,7 +152,7 @@ mod winpipe {
                 .map_err(|e| FaceError::Pipe(format!("CreateEventW: {e}")))?
         };
 
-        // S67: RAII — three manual CloseHandle(event) + CloseHandle(handle_win)
+        // S67: RAII , three manual CloseHandle(event) + CloseHandle(handle_win)
         // pairs covered three exits; any new exit path (or a `?` added later)
         // would leak both. The guards own them now.
         let _event_guard = crate::util::win_handle::OwnedEvent::new(event);

@@ -19,7 +19,7 @@
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
@@ -32,11 +32,11 @@ pub const CRASH_EVENT_SCHEMA_VERSION: u32 = 1;
 
 /// Registry key under which crash-reporting configuration lives.
 const CONFIG_REG_KEY: &str = r"SOFTWARE\MiControl\CrashReporting";
-/// Registry value: DWORD 1/0 — master switch (default: disabled).
+/// Registry value: DWORD 1/0 , master switch (default: disabled).
 const ENABLED_VALUE: &str = "Enabled";
-/// Registry value: string — optional collector endpoint URL (empty = local only).
+/// Registry value: string , optional collector endpoint URL (empty = local only).
 const ENDPOINT_VALUE: &str = "Endpoint";
-/// Registry value: string — anonymous installation id used to deduplicate.
+/// Registry value: string , anonymous installation id used to deduplicate.
 const INSTALL_ID_VALUE: &str = "InstallId";
 
 /// Type of abnormal event captured.
@@ -45,7 +45,7 @@ const INSTALL_ID_VALUE: &str = "InstallId";
 pub enum CrashKind {
     /// A Rust panic was caught by the global hook.
     Panic,
-    /// Access violation / native crash (0xC0000005 and friends) — typically
+    /// Access violation / native crash (0xC0000005 and friends) , typically
     /// detected post-mortem via WER or the Windows Error Reporting queue.
     AccessViolation,
     /// Out-of-memory condition.
@@ -94,7 +94,7 @@ pub trait CrashReporterBackend: Send + Sync {
     fn report(&self, event: &CrashEvent);
 }
 
-/// Backend that discards everything. This is the default — crash reporting
+/// Backend that discards everything. This is the default , crash reporting
 /// is **disabled by default** and nothing is recorded or sent.
 pub struct NoopBackend;
 
@@ -188,7 +188,13 @@ impl CrashReporterBackend for HttpBackend {
         let Ok(handle) = tokio::runtime::Handle::try_current() else {
             return;
         };
-        let client = reqwest::Client::new();
+        // Bound the whole delivery: a hung collector must not keep this
+        // fire-and-forget panic-report task alive forever (10 s per
+        // request). Builder failure falls back to the default client.
+        let client = reqwest::Client::builder()
+            .timeout(Duration::from_secs(10))
+            .build()
+            .unwrap_or_else(|_| reqwest::Client::new());
         let endpoint = self.endpoint.clone();
         let body = event.clone();
         handle.spawn(async move {
@@ -250,7 +256,7 @@ pub fn configure(enabled: bool, endpoint: Option<String>) {
         } else {
             "disabled (default)"
         },
-        endpoint.as_deref().unwrap_or("<none — local only>")
+        endpoint.as_deref().unwrap_or("<none , local only>")
     );
 }
 
@@ -280,7 +286,7 @@ pub fn read_config() -> (bool, Option<String>) {
 pub fn init_crash_reporting() {
     let (enabled, endpoint) = read_config();
     configure(enabled, endpoint);
-    // Also ensure the anonymous install id exists for future dedup needs —
+    // Also ensure the anonymous install id exists for future dedup needs ,
     // written locally, never contains anything identifiable.
     let _ = ensure_install_id();
 }
@@ -309,7 +315,7 @@ fn ensure_install_id() -> String {
 }
 
 /// Fill `buf` from the OS CSPRNG (falls back to time-seeded state if the OS
-/// RNG is unavailable — only affects the *anonymity id*, never security).
+/// RNG is unavailable , only affects the *anonymity id*, never security).
 fn getrandom(buf: &mut [u8]) {
     use rand::RngCore;
     rand::rngs::OsRng.fill_bytes(buf);
@@ -387,7 +393,7 @@ mod tests {
         configure(false, None);
         assert!(!is_enabled());
         report_panic(Some("src/main.rs:1:1"), "test panic", None);
-        // No assertion needed — the important part is this doesn't panic/error.
+        // No assertion needed , the important part is this doesn't panic/error.
     }
 
     #[test]

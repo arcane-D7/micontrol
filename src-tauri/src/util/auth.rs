@@ -15,6 +15,8 @@ use fs2::FileExt;
 use hmac::{Hmac, Mac};
 use rand::RngCore;
 use sha2::Sha256;
+
+use crate::hw::errors::{HardwareError, HardwareResult};
 use std::os::windows::ffi::OsStrExt;
 use std::path::PathBuf;
 
@@ -36,11 +38,32 @@ fn legacy_key_path() -> PathBuf {
     crate::elevated::elev_dir().join("elev_key.bin")
 }
 
+/// Windows lock/sharing violations raised when another process holds the key
+/// file for a few milliseconds.
+///
+/// Production shape (recheck 2026-11-14): `[os_turbo] drift re-apply failed:
+/// Cannot lock HMAC key file: … (os error 33)` and the matching
+/// `Cannot read HMAC key file: … (os error 33)` , four WARNs in 53 h. The app,
+/// the elevated helper and the bridge service all open this one file, and
+/// `ERROR_LOCK_VIOLATION` does NOT map to `WouldBlock` in Rust's `ErrorKind`,
+/// so the existing retry loop treated a 5 ms overlap as a permanent failure.
+const WIN32_LOCK_VIOLATION: i32 = 33;
+const WIN32_SHARING_VIOLATION: i32 = 32;
+
+/// Is this error a transient overlap with another process holding the key?
+pub(crate) fn is_lock_contention(err: &std::io::Error) -> bool {
+    err.kind() == std::io::ErrorKind::WouldBlock
+        || matches!(
+            err.raw_os_error(),
+            Some(WIN32_LOCK_VIOLATION) | Some(WIN32_SHARING_VIOLATION)
+        )
+}
+
 /// Get the shared HMAC key, creating it if it does not exist.
 ///
 /// The key is 32 random bytes generated on first call and persisted to disk.
 /// Both the main process and the elevated helper call this to obtain the key.
-pub fn get_or_create_key() -> Result<Vec<u8>, String> {
+pub fn get_or_create_key() -> HardwareResult<Vec<u8>> {
     // Migrate a legacy LOCALAPPDATA key into ProgramData so an existing
     // installation keeps working across the bridge-service upgrade.
     migrate_legacy_key();
@@ -50,7 +73,7 @@ pub fn get_or_create_key() -> Result<Vec<u8>, String> {
     // Ensure the parent directory exists
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)
-            .map_err(|e| format!("Cannot create elev_key directory: {e}"))?;
+            .map_err(|e| HardwareError::Other(format!("Cannot create elev_key directory: {e}")))?;
     }
 
     // Open or create the key file, then acquire an exclusive lock.
@@ -62,21 +85,25 @@ pub fn get_or_create_key() -> Result<Vec<u8>, String> {
         .read(true)
         .write(true)
         .open(&path)
-        .map_err(|e| format!("Cannot open HMAC key file: {e}"))?;
+        .map_err(|e| HardwareError::Other(format!("Cannot open HMAC key file: {e}")))?;
 
     // Acquire exclusive lock with retry (up to 5 seconds)
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     loop {
         match file.try_lock_exclusive() {
             Ok(()) => break,
-            Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+            Err(ref e) if is_lock_contention(e) => {
                 if std::time::Instant::now() > deadline {
-                    return Err("Timeout acquiring HMAC key file lock (5s)".to_string());
+                    return Err(HardwareError::Other(
+                        "Timeout acquiring HMAC key file lock (5s)".to_string(),
+                    ));
                 }
                 std::thread::sleep(std::time::Duration::from_millis(50));
             }
             Err(e) => {
-                return Err(format!("Cannot lock HMAC key file: {e}"));
+                return Err(HardwareError::Other(format!(
+                    "Cannot lock HMAC key file: {e}"
+                )));
             }
         }
     }
@@ -85,10 +112,10 @@ pub fn get_or_create_key() -> Result<Vec<u8>, String> {
     use std::io::Read;
     let mut buf = Vec::new();
     file.read_to_end(&mut buf)
-        .map_err(|e| format!("Cannot read HMAC key file: {e}"))?;
+        .map_err(|e| HardwareError::Other(format!("Cannot read HMAC key file: {e}")))?;
 
     if buf.len() == 32 {
-        // Key already exists and is valid — return it
+        // Key already exists and is valid , return it
         let _ = file.unlock();
         return Ok(buf);
     }
@@ -101,15 +128,15 @@ pub fn get_or_create_key() -> Result<Vec<u8>, String> {
     use std::io::Write;
     let mut file = file;
     file.set_len(0)
-        .map_err(|e| format!("Cannot truncate HMAC key file: {e}"))?;
+        .map_err(|e| HardwareError::Other(format!("Cannot truncate HMAC key file: {e}")))?;
     file.write_all(&key)
-        .map_err(|e| format!("Cannot write HMAC key file: {e}"))?;
+        .map_err(|e| HardwareError::Other(format!("Cannot write HMAC key file: {e}")))?;
     file.sync_all()
-        .map_err(|e| format!("Cannot sync HMAC key file: {e}"))?;
+        .map_err(|e| HardwareError::Other(format!("Cannot sync HMAC key file: {e}")))?;
 
     let _ = file.unlock();
 
-    // Restrict ACL on the key file — fail if we can't lock it down
+    // Restrict ACL on the key file , fail if we can't lock it down
     restrict_file_acl(&path).map_err(|e| {
         // If ACL restriction fails, delete the key file and return error
         let _ = std::fs::remove_file(&path);
@@ -122,13 +149,33 @@ pub fn get_or_create_key() -> Result<Vec<u8>, String> {
 /// Read the shared HMAC key (fail-closed if it does not exist).
 ///
 /// Used by the elevated helper: if the key file is missing or unreadable,
-/// all commands are rejected.
-pub fn read_key() -> Result<Vec<u8>, String> {
+/// all commands are rejected. A *lock* overlap with the app or the bridge is
+/// retried a few times (50 ms apart, ≤ 500 ms) , see [`is_lock_contention`]:
+/// failing the whole command because another process held the file for 3 ms
+/// produced `Bridge auth key unavailable: … os error 33` in production.
+pub fn read_key() -> HardwareResult<Vec<u8>> {
     migrate_legacy_key();
     let path = key_path();
-    let bytes = std::fs::read(&path).map_err(|e| format!("Cannot read HMAC key file: {e}"))?;
+    const ATTEMPTS: u32 = 10;
+    let mut attempt = 0u32;
+    let bytes = loop {
+        match std::fs::read(&path) {
+            Ok(bytes) => break bytes,
+            Err(e) if is_lock_contention(&e) && attempt + 1 < ATTEMPTS => {
+                attempt += 1;
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            Err(e) => {
+                return Err(HardwareError::Other(format!(
+                    "Cannot read HMAC key file: {e}"
+                )))
+            }
+        }
+    };
     if bytes.len() != 32 {
-        return Err("HMAC key file is corrupt (wrong length)".to_string());
+        return Err(HardwareError::Other(
+            "HMAC key file is corrupt (wrong length)".to_string(),
+        ));
     }
     Ok(bytes)
 }
@@ -170,9 +217,9 @@ fn migrate_legacy_key() {
 /// Compute the HMAC-SHA256 tag for the given data, returned as a hex string.
 ///
 /// Returns `Err` if the HMAC key derivation fails (e.g. invalid key length).
-pub fn compute_hmac(key: &[u8], data: &[u8]) -> Result<String, String> {
-    let mut mac =
-        HmacSha256::new_from_slice(key).map_err(|e| format!("HMAC key derivation failed: {e}"))?;
+pub fn compute_hmac(key: &[u8], data: &[u8]) -> HardwareResult<String> {
+    let mut mac = HmacSha256::new_from_slice(key)
+        .map_err(|e| HardwareError::Other(format!("HMAC key derivation failed: {e}")))?;
     mac.update(data);
     Ok(mac
         .finalize()
@@ -233,7 +280,7 @@ pub fn now_ms() -> u64 {
 /// The HMAC is computed over the serialized JSON of the payload **without**
 /// the `hmac` field.  The payload is modified in place to include the `hmac`.
 /// If HMAC computation fails, the `hmac` field is left unset and the error is
-/// logged — `verify_payload` will reject the unsigned payload.
+/// logged , `verify_payload` will reject the unsigned payload.
 pub fn sign_payload(payload: &mut serde_json::Value, key: &[u8]) {
     // Serialize without hmac to get the canonical body
     let body = payload.to_string();
@@ -251,43 +298,64 @@ pub fn sign_payload(payload: &mut serde_json::Value, key: &[u8]) {
 ///
 /// Returns `Ok(())` if the HMAC is valid and the timestamp is fresh.
 /// Returns `Err(message)` if verification fails.
-pub fn verify_payload(payload: &mut serde_json::Value, key: &[u8]) -> Result<(), String> {
+pub fn verify_payload(payload: &mut serde_json::Value, key: &[u8]) -> HardwareResult<()> {
+    verify_hmac_and_strip(payload, key)?;
+
+    // Check timestamp freshness , fail-closed if the field is absent.
+    let ts = payload
+        .get("created_at_ms")
+        .and_then(|v| v.as_u64())
+        .ok_or_else(|| HardwareError::Other("Missing required created_at_ms field".to_string()))?;
+    if !is_timestamp_fresh(ts) {
+        return Err(HardwareError::Other(format!(
+            "Command timestamp {ts} is stale (older than {MAX_COMMAND_AGE_MS} ms)"
+        )));
+    }
+
+    Ok(())
+}
+
+/// Verify an authenticated **response** (same HMAC, no freshness window).
+///
+/// A response echoes the request's `created_at_ms`, so when the bridge was busy
+/// for longer than [`MAX_COMMAND_AGE_MS`] the HMAC is still valid but the
+/// freshness check rejected it as "stale": production logged `Bridge response
+/// HMAC verification failed: Command timestamp … is stale` at 2026-11-14
+/// 00:53:52 , during a 129 s battery stall , and paid a whole scheduled-task
+/// elevation for a response the bridge had already delivered correctly.
+/// Freshness is a replay guard for *incoming commands*; a response is already
+/// bound to the single-use `request_id` this process issued.
+pub fn verify_response(payload: &mut serde_json::Value, key: &[u8]) -> HardwareResult<()> {
+    verify_hmac_and_strip(payload, key)
+}
+
+/// Strip `hmac` and verify it with the current key (old key during rotation).
+fn verify_hmac_and_strip(payload: &mut serde_json::Value, key: &[u8]) -> HardwareResult<()> {
     // Extract and remove the hmac field
     let expected_hmac = payload
         .get("hmac")
         .and_then(|v| v.as_str())
-        .ok_or_else(|| "Missing hmac field".to_string())?
+        .ok_or_else(|| HardwareError::Other("Missing hmac field".to_string()))?
         .to_string();
 
     payload
         .as_object_mut()
-        .ok_or_else(|| "Payload is not an object".to_string())?
+        .ok_or_else(|| HardwareError::Other("Payload is not an object".to_string()))?
         .remove("hmac");
 
     let body = payload.to_string();
 
     // S24-003: Try current key first, then old key for grace period.
     if verify_hmac(key, body.as_bytes(), &expected_hmac) {
-        // Current key verified — continue to timestamp check.
+        // Current key verified.
     } else if let Ok(old_key) = read_old_key() {
         if verify_hmac(&old_key, body.as_bytes(), &expected_hmac) {
-            log::warn!("Payload verified with old key — key rotation in progress");
+            log::warn!("Payload verified with old key , key rotation in progress");
         } else {
-            return Err("HMAC verification failed".to_string());
+            return Err(HardwareError::Other("HMAC verification failed".to_string()));
         }
     } else {
-        return Err("HMAC verification failed".to_string());
-    }
-
-    // Check timestamp freshness — fail-closed if the field is absent.
-    let ts = payload
-        .get("created_at_ms")
-        .and_then(|v| v.as_u64())
-        .ok_or_else(|| "Missing required created_at_ms field".to_string())?;
-    if !is_timestamp_fresh(ts) {
-        return Err(format!(
-            "Command timestamp {ts} is stale (older than {MAX_COMMAND_AGE_MS} ms)"
-        ));
+        return Err(HardwareError::Other("HMAC verification failed".to_string()));
     }
 
     Ok(())
@@ -296,9 +364,9 @@ pub fn verify_payload(payload: &mut serde_json::Value, key: &[u8]) -> Result<(),
 /// Restrict the ACL on a file so only the current user (and SYSTEM) have access.
 ///
 /// Uses `SetNamedSecurityInfoW` Win32 API instead of shelling out to `icacls.exe`.
-/// Returns an error if the restriction fails — callers MUST NOT use the key if this fails.
+/// Returns an error if the restriction fails , callers MUST NOT use the key if this fails.
 #[cfg(windows)]
-pub fn restrict_file_acl(path: &std::path::Path) -> Result<(), String> {
+pub fn restrict_file_acl(path: &std::path::Path) -> HardwareResult<()> {
     use windows::core::PCWSTR;
     use windows::Win32::Foundation::{LocalFree, ERROR_SUCCESS, HLOCAL};
     use windows::Win32::Security::Authorization::{
@@ -327,7 +395,7 @@ pub fn restrict_file_acl(path: &std::path::Path) -> Result<(), String> {
     let mut len = buf.len() as u32;
     unsafe {
         GetUserNameW(PWSTR(buf.as_mut_ptr()), &mut len as *mut u32)
-            .map_err(|e| format!("GetUserNameW failed: {e}"))?;
+            .map_err(|e| HardwareError::Other(format!("GetUserNameW failed: {e}")))?;
     }
     // len includes the null terminator
     let username = String::from_utf16_lossy(&buf[..len as usize - 1])
@@ -375,7 +443,9 @@ pub fn restrict_file_acl(path: &std::path::Path) -> Result<(), String> {
     let _ = unsafe { SetEntriesInAclW(Some(&entries), None, &mut new_acl) };
     // Check if SetEntriesInAclW succeeded
     if new_acl.is_null() {
-        return Err("SetEntriesInAclW returned null ACL".to_string());
+        return Err(HardwareError::Other(
+            "SetEntriesInAclW returned null ACL".to_string(),
+        ));
     }
 
     // Set the security descriptor on the file (replace DACL, remove inheritance)
@@ -399,17 +469,17 @@ pub fn restrict_file_acl(path: &std::path::Path) -> Result<(), String> {
     }
 
     if result != ERROR_SUCCESS {
-        return Err(format!(
+        return Err(HardwareError::Other(format!(
             "SetNamedSecurityInfoW failed with error code {}",
             result.0
-        ));
+        )));
     }
 
     Ok(())
 }
 
 #[cfg(not(windows))]
-pub fn restrict_file_acl(_path: &std::path::Path) -> Result<(), String> {
+pub fn restrict_file_acl(_path: &std::path::Path) -> HardwareResult<()> {
     Ok(())
 }
 
@@ -429,33 +499,44 @@ pub fn key_needs_rotation() -> bool {
                 false
             }
         }
-        Err(_) => false, // No key file yet — will be created by get_or_create_key
+        Err(_) => false, // No key file yet , will be created by get_or_create_key
     }
 }
 
-/// Rotate the HMAC key — generates a new key and stores it.
+/// Rotate the HMAC key , generates a new key and stores it.
 ///
 /// The old key is accepted for a grace period (7 days) by keeping a backup
 /// file `elev_key.bin.old`.
-pub fn rotate_key() -> Result<(), String> {
+pub fn rotate_key() -> HardwareResult<()> {
     let path = key_path();
     let old_path = key_path().with_extension("bin.old");
 
     // Backup the old key
     if path.exists() {
         std::fs::copy(&path, &old_path)
-            .map_err(|e| format!("Failed to backup old HMAC key: {e}"))?;
+            .map_err(|e| HardwareError::Other(format!("Failed to backup old HMAC key: {e}")))?;
     }
+
+    // Preserve the audit sub-key derived from the OLD master before it is
+    // replaced. Without this, `consent_audit.log` entries signed with the old
+    // key become permanently unverifiable (observed: all four 2026-09-05
+    // entries failing after the 2026-10-07 rotation).
+    crate::util::consent_audit::pin_key_before_rotation();
 
     // Generate a new key
     let mut key = [0u8; 32];
     rand::thread_rng().fill_bytes(&mut key);
 
     // Write the new key
-    std::fs::write(&path, key).map_err(|e| format!("Failed to write new HMAC key: {e}"))?;
+    std::fs::write(&path, key)
+        .map_err(|e| HardwareError::Other(format!("Failed to write new HMAC key: {e}")))?;
 
     // Restrict ACL on the new key
     restrict_file_acl(&path)?;
+
+    // Record the audit sub-key of the new master so future entries land on the
+    // current key while `.old` keeps the pre-rotation one verifiable.
+    crate::util::consent_audit::activate_key_after_rotation();
 
     log::info!("HMAC key rotated successfully");
     Ok(())
@@ -465,12 +546,12 @@ pub fn rotate_key() -> Result<(), String> {
 ///
 /// Returns `Ok(key)` if the backup exists and is within the grace period (7 days).
 /// Returns `Err` if no backup exists or it's expired.
-pub fn read_old_key() -> Result<Vec<u8>, String> {
+pub fn read_old_key() -> HardwareResult<Vec<u8>> {
     let old_path = key_path().with_extension("bin.old");
 
     // Check if backup exists
     if !old_path.exists() {
-        return Err("No backup key file".to_string());
+        return Err(HardwareError::Other("No backup key file".to_string()));
     }
 
     // Check if backup is within grace period (7 days)
@@ -480,18 +561,22 @@ pub fn read_old_key() -> Result<Vec<u8>, String> {
                 .duration_since(modified)
                 .unwrap_or_default();
             if age.as_secs() > 7 * 24 * 60 * 60 {
-                // Grace period expired — delete the backup
+                // Grace period expired , delete the backup
                 let _ = std::fs::remove_file(&old_path);
-                return Err("Backup key grace period expired".to_string());
+                return Err(HardwareError::Other(
+                    "Backup key grace period expired".to_string(),
+                ));
             }
         }
     }
 
     // Read the backup key
-    let bytes =
-        std::fs::read(&old_path).map_err(|e| format!("Cannot read backup key file: {e}"))?;
+    let bytes = std::fs::read(&old_path)
+        .map_err(|e| HardwareError::Other(format!("Cannot read backup key file: {e}")))?;
     if bytes.len() != 32 {
-        return Err("Backup key file is corrupt".to_string());
+        return Err(HardwareError::Other(
+            "Backup key file is corrupt".to_string(),
+        ));
     }
     Ok(bytes)
 }
@@ -504,10 +589,10 @@ pub fn read_old_key() -> Result<Vec<u8>, String> {
 /// the info parameter to derive a 32-byte sub-key.
 ///
 /// # Purposes
-/// - `"hmac_signing"` — for HMAC payload signing
-/// - `"audit_integrity"` — for consent audit log HMAC
-/// - `"wifi_encryption"` — for AES-256-GCM WiFi password encryption
-pub fn derive_subkey(purpose: &str) -> Result<[u8; 32], String> {
+/// - `"hmac_signing"` , for HMAC payload signing
+/// - `"audit_integrity"` , for consent audit log HMAC
+/// - `"wifi_encryption"` , for AES-256-GCM WiFi password encryption
+pub fn derive_subkey(purpose: &str) -> HardwareResult<[u8; 32]> {
     let ikm = get_or_create_key()?;
     derive_subkey_from_key(&ikm, purpose)
 }
@@ -517,14 +602,14 @@ pub fn derive_subkey(purpose: &str) -> Result<[u8; 32], String> {
 /// This is the testable core of [`derive_subkey`] that doesn't touch disk.
 /// Uses the provided key as input key material (IKM) with no salt and
 /// `purpose` as the info parameter.
-pub fn derive_subkey_from_key(key: &[u8], purpose: &str) -> Result<[u8; 32], String> {
+pub fn derive_subkey_from_key(key: &[u8], purpose: &str) -> HardwareResult<[u8; 32]> {
     use hkdf::Hkdf;
     use sha2::Sha256;
 
     let hk = Hkdf::<Sha256>::new(None, key);
     let mut okm = [0u8; 32];
     hk.expand(purpose.as_bytes(), &mut okm)
-        .map_err(|e| format!("HKDF expansion failed: {e}"))?;
+        .map_err(|e| HardwareError::Other(format!("HKDF expansion failed: {e}")))?;
     Ok(okm)
 }
 
@@ -710,5 +795,61 @@ mod tests {
         let subkey =
             derive_subkey_from_key(key, "").expect("HKDF with empty purpose should succeed");
         assert_eq!(subkey.len(), 32);
+    }
+
+    /// Production shape: the app, an elevated helper and the bridge all open
+    /// `elev_key.bin`; a 3 ms overlap surfaced as "os error 33" and failed the
+    /// whole command. Rust does NOT map ERROR_LOCK_VIOLATION to WouldBlock, so
+    /// it must be recognised by its raw OS code.
+    #[test]
+    fn lock_violation_is_contention_not_a_hard_failure() {
+        assert!(is_lock_contention(&std::io::Error::from_raw_os_error(33)));
+        assert!(is_lock_contention(&std::io::Error::from_raw_os_error(32)));
+        assert!(is_lock_contention(&std::io::Error::from(
+            std::io::ErrorKind::WouldBlock
+        )));
+        // A missing file or a denied read must fail immediately , retrying
+        // those only delays the honest error.
+        assert!(!is_lock_contention(&std::io::Error::from(
+            std::io::ErrorKind::NotFound
+        )));
+        assert!(!is_lock_contention(&std::io::Error::from_raw_os_error(5)));
+    }
+
+    /// A slow bridge (129 s battery stall in production) answers with an
+    /// intact HMAC but a stale `created_at_ms`. The response must be accepted;
+    /// only incoming commands are freshness-checked.
+    #[test]
+    fn a_late_but_authentic_response_is_not_rejected_as_stale() {
+        let key = b"test-key-32-bytes-long-1234567890";
+        let stale_ts = now_ms() - MAX_COMMAND_AGE_MS - 60_000;
+        let build = || {
+            serde_json::json!({
+                "protocol_version": 3,
+                "request_id": "req-1",
+                "created_at_ms": stale_ts,
+                "ok": true,
+                "data": { "value": 42 },
+            })
+        };
+
+        let mut response = build();
+        sign_payload(&mut response, key);
+        assert!(
+            verify_response(&mut response, key).is_ok(),
+            "a late response with a valid HMAC must be accepted"
+        );
+
+        // The same payload as an incoming command is still rejected.
+        let mut command = build();
+        sign_payload(&mut command, key);
+        let err = verify_payload(&mut command, key).unwrap_err().to_string();
+        assert!(err.contains("stale"), "got: {err}");
+
+        // …and a tampered response still fails the HMAC.
+        let mut tampered = build();
+        sign_payload(&mut tampered, key);
+        tampered["data"]["value"] = serde_json::json!(43);
+        assert!(verify_response(&mut tampered, key).is_err());
     }
 }

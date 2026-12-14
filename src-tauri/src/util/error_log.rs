@@ -29,7 +29,7 @@ pub struct ErrorLogConfig {
     pub log_path: String,
 }
 
-/// Initialize error logging — call once at startup.
+/// Initialize error logging , call once at startup.
 pub fn init() {
     // Purge old logs on startup
     purge_old_logs();

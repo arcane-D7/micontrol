@@ -1,5 +1,5 @@
 /**
- * useSettings — settings persistence and API key management.
+ * useSettings , settings persistence and API key management.
  *
  * Refactored in S28-004:
  * - AI prompt building → `src/lib/aiPromptBuilder.ts`
@@ -135,7 +135,7 @@ export function useSettings() {
       try {
         await invoke('delete_secret', { key: CREDENTIAL_KEY });
       } catch {
-        // Ignore — key may not exist yet
+        // Ignore , key may not exist yet
       }
     }
   }, []);

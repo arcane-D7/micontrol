@@ -1,5 +1,6 @@
 import { useCallback, useRef, useEffect, useState } from 'react';
 import { t } from '../hooks/useI18n';
+import { Icon } from './ui/icons';
 
 interface ConsentDialogProps {
   onAllow: () => void;
@@ -8,22 +9,22 @@ interface ConsentDialogProps {
 }
 
 /**
- * S49 — Crash-report consent modal (full refactor).
+ * S49 , Crash-report consent modal (full refactor).
  *
  * Goals vs the old dialog:
  * - Clear binary choice with EQUAL visual weight (the old version had
- *   "Allow" as the only primary button — a subtle dark pattern).
+ *   "Allow" as the only primary button , a subtle dark pattern).
  * - Benefits stated explicitly (better debugging across many machines,
  *   faster fixes) instead of legal boilerplate.
  * - Scope of data stated in plain words + link to the full policy.
- * - Neutral choice persisted: "Not now" behaves exactly like "No" — the
+ * - Neutral choice persisted: "Not now" behaves exactly like "No" , the
  *   user is never nagged; the choice lives in Settings.
  */
 export function ConsentDialog({ onAllow, onDeny, onOpenPrivacy }: ConsentDialogProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const [leaving, setLeaving] = useState(false);
 
-  // Focus the dialog container on mount (neutral element — never auto-focus
+  // Focus the dialog container on mount (neutral element , never auto-focus
   // either choice button; that would bias the decision).
   useEffect(() => {
     dialogRef.current?.focus();
@@ -141,7 +142,7 @@ export function ConsentDialog({ onAllow, onDeny, onOpenPrivacy }: ConsentDialogP
               flexShrink: 0,
             }}
           >
-            🛡️
+            <Icon name="shield" size={16} />
           </span>
           <h2
             id="consent-title"
@@ -170,7 +171,7 @@ export function ConsentDialog({ onAllow, onDeny, onOpenPrivacy }: ConsentDialogP
           {t('consent.dialog.intro')}
         </p>
 
-        {/* Benefits — the "why should I?" answered up front */}
+        {/* Benefits , the "why should I?" answered up front */}
         <div
           role="list"
           aria-label={t('consent.dialog.benefitsLabel')}
@@ -183,7 +184,7 @@ export function ConsentDialog({ onAllow, onDeny, onOpenPrivacy }: ConsentDialogP
               style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}
             >
               <span aria-hidden="true" style={{ fontSize: 14, lineHeight: 1.5, flexShrink: 0 }}>
-                ✓
+                <Icon name="check" size={16} />
               </span>
               <span style={{ fontSize: 13, lineHeight: 1.55, color: 'var(--color-text)' }}>
                 {t(key)}
@@ -192,7 +193,7 @@ export function ConsentDialog({ onAllow, onDeny, onOpenPrivacy }: ConsentDialogP
           ))}
         </div>
 
-        {/* What is sent — plain scope box */}
+        {/* What is sent , plain scope box */}
         <div
           style={{
             fontSize: 12.5,
@@ -218,7 +219,7 @@ export function ConsentDialog({ onAllow, onDeny, onOpenPrivacy }: ConsentDialogP
             marginBottom: 6,
           }}
         >
-          🔒 {t('consent.dialog.reassurance')}
+          <Icon name="lock" size={14} /> {t('consent.dialog.reassurance')}
         </p>
         <p style={{ fontSize: 12, marginBottom: 22, color: 'var(--color-text-muted)' }}>
           <a
@@ -236,7 +237,7 @@ export function ConsentDialog({ onAllow, onDeny, onOpenPrivacy }: ConsentDialogP
           {t('consent.dialog.changeLater')}
         </p>
 
-        {/* Choices — equal weight, clearly labeled */}
+        {/* Choices , equal weight, clearly labeled */}
         <div style={{ display: 'flex', gap: 12, flexDirection: 'column' }}>
           <button
             type="button"

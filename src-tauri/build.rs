@@ -1,4 +1,68 @@
+use sha2::{Digest, Sha256};
+use std::process::Command;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+fn emit_build_metadata() {
+    println!("cargo:rerun-if-changed=..");
+    let commit = Command::new("git")
+        .args(["rev-parse", "--short", "HEAD"])
+        .output()
+        .ok()
+        .filter(|output| output.status.success())
+        .and_then(|output| String::from_utf8(output.stdout).ok())
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| "unknown".to_owned());
+    println!("cargo:rustc-env=MICONTROL_GIT_COMMIT={commit}");
+
+    let build_time = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .map(|duration| {
+            let seconds = duration.as_secs();
+            let days = (seconds / 86_400) as i64;
+            let (year, month, day) = civil_from_days(days);
+            format!(
+                "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
+                (seconds % 86_400) / 3_600,
+                (seconds % 3_600) / 60,
+                seconds % 60
+            )
+        })
+        .unwrap_or_else(|| "unknown".to_owned());
+    println!("cargo:rustc-env=MICONTROL_BUILD_TIME={build_time}");
+
+    let target_dir = std::env::var("CARGO_TARGET_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|_| std::path::PathBuf::from("target"));
+    let profile = std::env::var("PROFILE").unwrap_or_else(|_| "debug".to_owned());
+    let executable = target_dir.join(&profile).join("micontrol.exe");
+    println!("cargo:rerun-if-changed={}", executable.display());
+    let executable_hash = std::fs::read(executable)
+        .ok()
+        .map(|bytes| format!("{:x}", Sha256::digest(bytes)))
+        .unwrap_or_else(|| "unknown".to_owned());
+    println!("cargo:rustc-env=MICONTROL_BUILD_HASH={executable_hash}");
+    println!("cargo:rustc-env=MICONTROL_BUILD_PROFILE={profile}");
+}
+
+fn civil_from_days(days: i64) -> (i64, i64, i64) {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let day_of_era = z - era * 146_097;
+    let year_of_era =
+        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let mut year = year_of_era + era * 400;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_prime = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * month_prime + 2) / 5 + 1;
+    let month = month_prime + if month_prime < 10 { 3 } else { -9 };
+    year += i64::from(month <= 2);
+    (year, month, day)
+}
+
 fn main() {
+    emit_build_metadata();
     // ── Copy ecram_service.exe + micontrol_bridge.exe to bin/ BEFORE
     //    tauri_build so the resource paths exist when tauri-build validates
     //    resources. ──────────────────────────────────────────────────────
@@ -68,6 +132,14 @@ fn copy_aux_binary(
     let src = target_dir.join(profile).join(name);
     let dst = dst_dir.join(name);
 
+    // 2026-11-18: ALWAYS watch the source. Previously this was only emitted
+    // when the copy succeeded, so a clean `target/` (src missing → 0-byte
+    // placeholder written here) NEVER re-ran the build script after the real
+    // binary appeared — the bundle then shipped 0-byte ecram_service.exe /
+    // micontrol_bridge.exe (reproduced during the f9 installer work).
+    // A missing path counts as "changed" for cargo, which re-runs this script
+    // until the real binary lands.
+    println!("cargo:rerun-if-changed={}", src.display());
     if src.exists() {
         // The source binary may be locked by a running service (e.g. the
         // bridge service running from target\debug in dev mode). In that
@@ -76,8 +148,6 @@ fn copy_aux_binary(
             println!(
                 "cargo:warning=Could not copy {name} to bin/ ({e}); keeping existing bin/ copy if present"
             );
-        } else {
-            println!("cargo:rerun-if-changed={}", src.display());
         }
     } else {
         if !dst.exists() {
@@ -259,11 +329,16 @@ fn copy_shell_binary(target_dir: &std::path::Path, dst_dir: &std::path::Path) {
         // bin/micontrol_setup.exe as a required resource. Create a temporary
         // 0-byte placeholder so resource validation passes — the same
         // pattern `copy_aux_binary_optional` uses for the face service.
-        // Safety: a 0-byte shell is never *used* — the NSIS hook's
-        // FileExists copy is followed by the runtime bootstrap's
-        // MIN_SHELL_SIZE check (bootstrap.rs), which rejects it and
-        // downloads the real shell from the release assets. The real
-        // publish path always builds the shell first
+        //
+        // A 0-byte shell MUST never reach a user machine (VAGA F4): if the
+        // installer deploys it, payload updates break. Three independent
+        // guards now enforce that:
+        //   1. NSIS_HOOK_POSTINSTALL validates the bundled shell's byte size
+        //      (FileSeek) before it replaces <INSTDIR>\setup\micontrol_setup.exe;
+        //   2. install_update rejects any shell outside MIN..MAX_SHELL_SIZE
+        //      (bootstrap::is_valid_shell) and bootstraps a real one;
+        //   3. bootstrap::ensure_shell refuses to treat it as present.
+        // The real publish path always builds the shell first
         // (`cargo build -p micontrol-setup --profile shell-release`), so
         // release bundles ship the real binary, never the placeholder.
         let _ = std::fs::write(&dst, []);

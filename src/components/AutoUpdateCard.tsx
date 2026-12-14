@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { t } from '../hooks/useI18n';
+import { AUTO_UPDATE_CHANGED_EVENT } from '../hooks/useAutoUpdate';
 import ToggleSwitch from './ToggleSwitch';
+import { Icon } from './ui/icons';
 
 interface AutoUpdateConfig {
   enabled: boolean;
@@ -13,14 +15,14 @@ type UpdateState = 'idle' | 'updating' | 'success' | 'error';
 /**
  * S45-002: Auto-update system.
  *
- * - Master toggle "Auto-update" — **OFF by default**; the user can turn it on
+ * - Master toggle "Auto-update" , **OFF by default**; the user can turn it on
  *   in Settings so future releases install themselves silently via the
  *   privileged bridge (same "Ponte Elevada" path as BridgeUpdateCard).
- * - Hidden dev feed: a suppressed input (only shown when the card is
- *   "unlocked" by clicking the version mark 7×, or reachable via CLI/MCP with
- *   `set_auto_update_beta_feed`) that points the pipeline at a specific beta
- *   installer URL. The installer then does everything by itself.
- * - "Update now" — fetch + apply using the configured feed (or a pasted URL).
+ * - Beta feed settings are revealed by a keyboard-accessible disclosure inside
+ *   this card and may also be configured via CLI/MCP with
+ *   `set_auto_update_beta_feed`. The feed URL is passed to the existing
+ *   installer pipeline.
+ * - "Update now" , fetch + apply using the configured feed (or a pasted URL).
  */
 export default function AutoUpdateCard() {
   const [config, setConfig] = useState<AutoUpdateConfig>({ enabled: false, betaFeedUrl: '' });
@@ -38,7 +40,7 @@ export default function AutoUpdateCard() {
         if (cfg.betaFeedUrl) setShowDevFeed(true);
       })
       .catch(() => {
-        // Registry not readable — keep default (off).
+        // Registry not readable , keep default (off).
       });
   }, []);
 
@@ -46,6 +48,9 @@ export default function AutoUpdateCard() {
     setConfig((c) => ({ ...c, enabled }));
     try {
       await invoke('set_auto_update_enabled', { enabled });
+      // F9.2: the hook that owns the 4-hour checks listens for this, so the
+      // switch is effective immediately instead of at the next cycle.
+      window.dispatchEvent(new CustomEvent(AUTO_UPDATE_CHANGED_EVENT, { detail: { enabled } }));
     } catch {
       setConfig((c) => ({ ...c, enabled: !enabled }));
     }
@@ -96,9 +101,9 @@ export default function AutoUpdateCard() {
         }}
       >
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div className="card-title" style={{ margin: 0, marginBottom: 6 }}>
-            🔄 {t('about.autoUpdateTitle')}
-          </div>
+          <h2 className="card-title" style={{ margin: 0, marginBottom: 6 }}>
+            <Icon name="refresh" size={16} /> {t('about.autoUpdateTitle')}
+          </h2>
           <p style={{ fontSize: '0.85rem', color: 'var(--text-dim)', margin: 0 }}>
             {t('about.autoUpdateDesc')}
           </p>
@@ -110,64 +115,55 @@ export default function AutoUpdateCard() {
         />
       </div>
 
-      {/* Hidden dev feed — only visible when unlocked by the user/dev. */}
-      {showDevFeed && (
-        <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--border)' }}>
-          <div style={{ fontSize: '0.8rem', color: 'var(--text-dim)', marginBottom: 6 }}>
-            🧪 {t('about.feedLabel')}
-          </div>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <input
-              type="text"
-              value={feedDraft}
-              onChange={(e) => setFeedDraft(e.target.value)}
-              placeholder={t('about.feedPlaceholder')}
-              style={{ flex: 1, minWidth: 0 }}
-              aria-label={t('about.feedPlaceholder')}
-            />
-            <button
-              className="btn-secondary"
-              onClick={saveBetaFeed}
-              style={{ fontSize: 12, whiteSpace: 'nowrap' }}
-            >
-              {t('about.feedSave')}
-            </button>
-            <button
-              className="btn-primary"
-              onClick={updateNow}
-              disabled={busy}
-              style={{ fontSize: 12, padding: '8px 16px', whiteSpace: 'nowrap' }}
-            >
-              {busy ? t('about.updateNowInstalling') : t('about.updateNow')}
-            </button>
-          </div>
-          <p style={{ fontSize: '0.75rem', color: 'var(--text-dim)', marginTop: 6 }}>
-            {t('about.feedHint')}
-          </p>
-        </div>
-      )}
-
-      {/* Dev unlock — 7 clicks on the title reveals the beta feed input. */}
+      {/* Hidden dev feed , only visible when unlocked by the user/dev. */}
       <div
-        style={{
-          fontSize: '0.7rem',
-          color: 'transparent',
-          userSelect: 'none',
-          cursor: 'default',
-          marginTop: 10,
-        }}
-        onClick={(e) => {
-          const n = Number(e.currentTarget.dataset.clicks ?? '0') + 1;
-          e.currentTarget.dataset.clicks = String(n);
-          if (n >= 7) {
-            setShowDevFeed(true);
-            e.currentTarget.dataset.clicks = '0';
-          }
-        }}
-        aria-hidden
+        id="beta-feed-controls"
+        hidden={!showDevFeed}
+        style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--border)' }}
       >
-        dev
+        <div style={{ fontSize: '0.8rem', color: 'var(--text-dim)', marginBottom: 6 }}>
+          <Icon name="flask" size={16} /> {t('about.feedLabel')}
+        </div>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <input
+            type="text"
+            value={feedDraft}
+            onChange={(e) => setFeedDraft(e.target.value)}
+            placeholder={t('about.feedPlaceholder')}
+            style={{ flex: 1, minWidth: 0 }}
+            aria-label={t('about.feedPlaceholder')}
+          />
+          <button
+            className="btn-secondary"
+            onClick={saveBetaFeed}
+            style={{ fontSize: 12, whiteSpace: 'nowrap' }}
+          >
+            {t('about.feedSave')}
+          </button>
+          <button
+            className="btn-primary"
+            onClick={updateNow}
+            disabled={busy}
+            style={{ fontSize: 12, padding: '8px 16px', whiteSpace: 'nowrap' }}
+          >
+            {busy ? t('about.updateNowInstalling') : t('about.updateNow')}
+          </button>
+        </div>
+        <p style={{ fontSize: '0.75rem', color: 'var(--text-dim)', marginTop: 6 }}>
+          {t('about.feedHint')}
+        </p>
       </div>
+
+      <button
+        type="button"
+        className="btn-ghost"
+        aria-expanded={showDevFeed}
+        aria-controls="beta-feed-controls"
+        onClick={() => setShowDevFeed((visible) => !visible)}
+        style={{ marginTop: 10, fontSize: 12 }}
+      >
+        {showDevFeed ? t('about.feedHide') : t('about.feedReveal')}
+      </button>
 
       {state === 'updating' && (
         <div style={{ marginTop: 10, fontSize: '0.85rem', color: 'var(--text-dim)' }}>
@@ -178,13 +174,13 @@ export default function AutoUpdateCard() {
 
       {state === 'success' && (
         <div className="alert alert-success" style={{ marginTop: 10 }}>
-          ✓ {message}
+          <Icon name="check" size={16} /> {message}
         </div>
       )}
 
       {state === 'error' && (
         <div className="alert alert-error" style={{ marginTop: 10 }}>
-          ⚠ {message}
+          <Icon name="alert-triangle" size={16} /> {message}
         </div>
       )}
     </div>

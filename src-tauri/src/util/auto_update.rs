@@ -3,11 +3,11 @@
 //! Persists two independent flags in the Windows registry under
 //! `HKCU\SOFTWARE\MiControl`:
 //!
-//! * `AutoUpdateEnabled`  — master switch for the silent auto-update loop.
+//! * `AutoUpdateEnabled`  , master switch for the silent auto-update loop.
 //!   **Off by default.** When ON, MiControl periodically asks the bridge to
 //!   fetch and install a newer build.
 //!
-//! * `AutoUpdateBetaUrl`  — **hidden dev-only feed** (empty by default).
+//! * `AutoUpdateBetaUrl`  , **hidden dev-only feed** (empty by default).
 //!   Injected via CLI/MCP during development to point the updater at a
 //!   specific beta installer URL ("passar via código a versão beta que
 //!   queremos e o instalador faz isso sozinho"). An empty value means the
@@ -57,7 +57,7 @@ pub fn set_enabled(enabled: bool) {
     }
 }
 
-/// Read the hidden beta feed URL. Returns `None`/empty when not configured —
+/// Read the hidden beta feed URL. Returns `None`/empty when not configured ,
 /// meaning: use the regular (stable) updater, not a custom beta feed.
 pub fn beta_feed_url() -> Option<String> {
     match RegKeyGuard::open_read(HKEY_CURRENT_USER, REG_SUBKEY) {
@@ -82,7 +82,7 @@ pub fn set_beta_feed_url(url: Option<&str>) {
     let value = url.unwrap_or("").trim();
     let result = key.write_string(REG_BETA_URL, value);
     if value.is_empty() {
-        // Empty means "not configured" — beta_feed_url() filters it out.
+        // Empty means "not configured" , beta_feed_url() filters it out.
         match result {
             Ok(()) => log::info!("[auto_update] beta feed URL cleared (dev feed disabled)"),
             Err(e) => log::warn!("[auto_update] Cannot clear beta feed URL: {e}"),

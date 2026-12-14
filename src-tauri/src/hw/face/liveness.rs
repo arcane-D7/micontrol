@@ -1,6 +1,6 @@
 //! Liveness math: Eye Aspect Ratio (EAR) and head-pose challenge logic.
 //!
-//! This module contains the *pure math* of the active-liveness challenge —
+//! This module contains the *pure math* of the active-liveness challenge ,
 //! the same approach as the reference (`face_hello/liveness.py`): measure
 //! blink via EAR from eye landmark points, and head turns via yaw from a
 //! solvePnP-style pose estimate, and require a random challenge (blink N
@@ -103,8 +103,8 @@ impl LivenessState {
     }
 
     /// Feed one frame of measurements.
-    /// - `avg_ear` — average eye aspect ratio (0 = fully closed).
-    /// - `yaw` — head yaw (-1..1, 0 = straight; positive = left).
+    /// - `avg_ear` , average eye aspect ratio (0 = fully closed).
+    /// - `yaw` , head yaw (-1..1, 0 = straight; positive = left).
     ///
     /// Returns a human-readable instruction for the lock-screen tile.
     pub fn update(&mut self, avg_ear: f32, yaw: f32) -> &'static str {
@@ -216,7 +216,7 @@ mod tests {
         s.update(0.10, 0.0);
         s.update(0.10, 0.0);
         s.update(0.10, 0.0);
-        assert!(!s.done, "still closed — should not complete yet");
+        assert!(!s.done, "still closed , should not complete yet");
         s.update(0.30, 0.0); // reopen → blink complete
         assert!(s.done && s.passed);
     }

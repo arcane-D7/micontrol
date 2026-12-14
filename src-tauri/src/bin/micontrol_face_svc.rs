@@ -1,4 +1,4 @@
-//! MiControl Face Auth Service — LocalSystem Windows service.
+//! MiControl Face Auth Service , LocalSystem Windows service.
 //!
 //! Provides the lock-screen face authentication backend for miControl's
 //! "Face Unlock" feature (Windows Hello-style, RGB webcam):
@@ -8,7 +8,7 @@
 //! - Serves the named pipe `\\.\pipe\micontrol_face` (DACL SYSTEM + Admins,
 //!   message mode, single instance) to the Credential Provider DLL.
 //! - Protocol: `ping` / `auth_start` / `auth_poll` (JSON).
-//! - The sign-in password is read by the CP from the LSA Secret — it never
+//! - The sign-in password is read by the CP from the LSA Secret , it never
 //!   crosses this pipe.
 //!
 //! Build/install (elevated):
@@ -20,7 +20,7 @@
 
 use micontrol_lib::hw::face::config::DATA_DIR;
 use micontrol_lib::hw::face::pipe_server;
-use micontrol_lib::hw::face::store::{load_store, FaceStore};
+use micontrol_lib::hw::face::store::{load_gallery, FaceStore};
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -142,7 +142,7 @@ impl AuthRunner {
     }
 
     /// Start an auth attempt on a background thread (non-blocking).
-    fn start(&self, store_path: &str) {
+    fn start(&self) {
         let mut st = self.state.lock().unwrap_or_else(|p| p.into_inner());
         let now = now_unix();
         // Lockout check.
@@ -162,11 +162,10 @@ impl AuthRunner {
         st.result = None;
         drop(st);
 
-        let path = store_path.to_string();
         let runner = Arc::new(Self::new());
         let runner_clone = runner.clone();
         let _ = std::thread::spawn(move || {
-            run_auth_once(&runner_clone, &path);
+            run_auth_once(&runner_clone);
         });
         let _ = runner;
     }
@@ -181,12 +180,11 @@ fn now_unix() -> i64 {
 
 /// One full auth attempt: load store, run the pipeline (via the shared
 /// library's AuthSession), set the runner state.
-fn run_auth_once(runner: &Arc<AuthRunner>, store_path: &str) {
+fn run_auth_once(runner: &Arc<AuthRunner>) {
     use micontrol_lib::hw::face::service::AuthSession;
 
     let result = (|| -> Result<AuthResultJson, String> {
-        let store: FaceStore =
-            load_store(std::path::Path::new(store_path)).map_err(|e| format!("store load: {e}"))?;
+        let store: FaceStore = load_gallery().map_err(|e| format!("store load: {e}"))?;
         if store.is_empty() {
             return Ok(AuthResultJson {
                 success: false,
@@ -255,7 +253,7 @@ fn run_auth_once(runner: &Arc<AuthRunner>, store_path: &str) {
 }
 
 /// Synthetic pipeline (no camera/models): open-eye frames with no embedding
-/// → yields "no_face" (or gallery empty) — good enough for dev smoke tests.
+/// → yields "no_face" (or gallery empty) , good enough for dev smoke tests.
 #[cfg(not(feature = "face"))]
 fn run_auth_synthetic(
     session: &mut micontrol_lib::hw::face::service::AuthSession,
@@ -267,7 +265,7 @@ fn run_auth_synthetic(
         session.feed(0.10, 0.0, None);
         session.feed(0.30, 0.0, None);
     } else {
-        // liveness disabled or already gated — feed one open frame.
+        // liveness disabled or already gated , feed one open frame.
         session.feed(0.30, 0.0, None);
     }
     Ok(())
@@ -300,7 +298,7 @@ fn run_auth_camera(
         let frame = match cam.read() {
             Ok(f) => f,
             Err(e) => {
-                // transient read error — keep trying briefly
+                // transient read error , keep trying briefly
                 log::warn!("[svc] frame read error: {e}");
                 std::thread::sleep(std::time::Duration::from_millis(120));
                 continue;
@@ -336,7 +334,7 @@ fn run_auth_camera(
 
         // Estimate eye-aspect-ratio + yaw from SCRFD keypoints
         // (kps: [0]=right eye, [1]=left eye, [2]=nose). Approximation for
-        // the MediaPipe precision — documented limitation.
+        // the MediaPipe precision , documented limitation.
         let (ear, yaw) = estimate_pose_metrics(&face);
 
         // Only run recognition while in the Recognize phase or as the embed
@@ -386,7 +384,7 @@ fn estimate_pose_metrics(face: &micontrol_lib::hw::face::models::DetectedFace) -
     let yaw = ((nose[0] - mid_x) / inter_eye).clamp(-0.9, 0.9);
     // EAR proxy: ratio of the vertical eye opening estimate to the inter-eye
     // span. SCRFD doesn't track eyelid height, so use a conservative open-eye
-    // default when the face is frontal (yaw small) — records a "blink" only
+    // default when the face is frontal (yaw small) , records a "blink" only
     // when yaw magnitude spikes (likely occlusion), keeping liveness usable.
     let ear = if yaw.abs() < 0.15 { 0.28 } else { 0.12 };
     (ear, yaw)
@@ -394,7 +392,7 @@ fn estimate_pose_metrics(face: &micontrol_lib::hw::face::models::DetectedFace) -
 
 // ── Pipe handler ────────────────────────────────────────────────────────────
 
-fn handle_request(req: &Value, runner: &Arc<AuthRunner>, store_path: &str) -> Value {
+fn handle_request(req: &Value, runner: &Arc<AuthRunner>) -> Value {
     let cmd = req.get("cmd").and_then(|c| c.as_str()).unwrap_or("");
     match cmd {
         "ping" => {
@@ -408,7 +406,7 @@ fn handle_request(req: &Value, runner: &Arc<AuthRunner>, store_path: &str) -> Va
             })
         }
         "auth_start" => {
-            runner.start(store_path);
+            runner.start();
             json!({ "ok": true, "done": false })
         }
         "auth_poll" => runner.snapshot(),
@@ -478,12 +476,12 @@ fn run_main_loop(shutdown: &AtomicBool) {
         env!("CARGO_PKG_VERSION")
     );
 
-    let store_path = format!(r"{DATA_DIR}\faces.dat");
     let runner = Arc::new(AuthRunner::new());
 
-    // Warm up the store (load once; fail-open to an empty store).
-    match load_store(std::path::Path::new(&store_path)) {
-        Ok(_) => log::info!("[store] gallery loaded from {store_path}"),
+    // Warm up the gallery (load once; failures are logged and retried per
+    // auth attempt, which fails closed on an unreadable gallery).
+    match load_gallery() {
+        Ok(_) => log::info!("[store] gallery loaded from the state store"),
         Err(e) => log::warn!("[store] initial load failed ({e}); will retry per auth"),
     }
 
@@ -495,7 +493,7 @@ fn run_main_loop(shutdown: &AtomicBool) {
         if shutdown.load(Ordering::SeqCst) {
             break;
         }
-        let handler = |req: &Value| handle_request(req, &runner, &store_path);
+        let handler = |req: &Value| handle_request(req, &runner);
         match pipe_server::serve_one(&handler, shutdown) {
             Ok(true) => {}
             Ok(false) => break, // shutdown
@@ -558,7 +556,7 @@ fn main() {
             );
             match existing {
                 Ok(service) => {
-                    // Stop if running — but service stop is ASYNC: the SCM
+                    // Stop if running , but service stop is ASYNC: the SCM
                     // returns once the stop is accepted, not once the process
                     // exited. A subsequent start() within that window fails
                     // with 1056 (ERROR_SERVICE_ALREADY_RUNNING) and panics.
@@ -581,20 +579,23 @@ fn main() {
                     // slow MSMF camera teardown in Session-0), kill any
                     // stragglers so the SCM doesn't hold the exe path open.
                     // This mirrors what the installer's KillFaceServiceProcess
-                    // does BEFORE invoking us — but re-armed AFTER the stop,
+                    // does BEFORE invoking us , but re-armed AFTER the stop,
                     // catching processes that respawned in between.
                     if !stopped {
-                        eprintln!("MiControlFace did not stop within 10 s — proceeding anyway");
-                        let _ = std::process::Command::new("taskkill.exe")
-                            .args(["/IM", "micontrol_face_svc.exe", "/T", "/F"])
-                            .output();
+                        eprintln!("MiControlFace did not stop within 10 s , proceeding anyway");
+                        let mut kill = std::process::Command::new("taskkill.exe");
+                        kill.args(["/IM", "micontrol_face_svc.exe", "/T", "/F"]);
+                        let _ = micontrol_lib::util::process_spawn::run_capture(
+                            &mut kill,
+                            std::time::Duration::from_secs(15),
+                        );
                         // Give taskkill a beat to reap the process.
                         std::thread::sleep(std::time::Duration::from_millis(1000));
                     }
 
                     // Point the existing service at the new executable. This
                     // can fail with ERROR_SERVICE_MARKED_FOR_DELETE / 1056 if a
-                    // stale handle raced the stop — retry a few times before
+                    // stale handle raced the stop , retry a few times before
                     // giving up so installer upgrades (which the hook now also
                     // deletes-then-recreates) stay robust.
                     let mut configured = false;
@@ -611,7 +612,7 @@ fn main() {
                         }
                     }
                     if !configured {
-                        eprintln!("MiControlFace change_config failed after retries — removing and recreating");
+                        eprintln!("MiControlFace change_config failed after retries , removing and recreating");
                         let _ = manager
                             .open_service(svc::SERVICE_NAME, ServiceAccess::DELETE)
                             .and_then(|s| s.delete());
@@ -626,7 +627,7 @@ fn main() {
                         return;
                     }
 
-                    // Start — tolerate 1056 (already running): the SCM may have
+                    // Start , tolerate 1056 (already running): the SCM may have
                     // auto-restarted the service (failure actions) or the stop
                     // raced. If it is already running, the new config is live.
                     match service.start(&Vec::<std::ffi::OsString>::new()) {
@@ -637,15 +638,15 @@ fn main() {
                             if e.to_string().contains("1056")
                                 || e.to_string().contains("ALREADY_RUNNING") =>
                         {
-                            println!("MiControlFace service is already running (1056) — new binary live.");
+                            println!("MiControlFace service is already running (1056) , new binary live.");
                         }
                         Err(e) => {
                             eprintln!("restart MiControlFace service: {e}");
-                            // Service exists and config is updated — the start
+                            // Service exists and config is updated , the start
                             // failure alone must not abort an installer run.
                             // The post-install verification step reports the
                             // real state; log and continue.
-                            println!("MiControlFace install: service configured but start failed ({e}) — will retry on reboot");
+                            println!("MiControlFace install: service configured but start failed ({e}) , will retry on reboot");
                         }
                     }
                 }
@@ -728,35 +729,36 @@ fn main() {
 /// Rationale: MiControlFace periodically crashes with 0xc0000005 in
 /// FrameServerClient.dll_unloaded (MSMF webcam inside a Session-0 SYSTEM
 /// service). The SCM only restarts crashed services when `sc failure` actions
-/// are configured (RESTART …), which MiControlBridge / IoTSvc already have —
+/// are configured (RESTART …), which MiControlBridge / IoTSvc already have ,
 /// MiControlFace was the only one missing it, which is why it was found
 /// STOPPED after reboot while the others kept running.
 ///
 /// Errors are non-fatal: the service is already started at this point; failure
 /// actions are best-effort self-heal hardening.
 fn configure_failure_actions() {
-    let output = std::process::Command::new("sc.exe")
-        .args([
-            "failure",
-            "MiControlFace",
-            "reset=",
-            "86400",
-            "actions=",
-            "restart/5000/restart/10000/restart/30000",
-        ])
-        .output();
-    match output {
-        Ok(o) if o.status.success() => {
-            println!("MiControlFace failure actions configured (restart 5/10/30s).");
+    use micontrol_lib::util::win_service::FailureAction;
+    // Restart 5/10/30 s with a 24 h reset , identical to the old
+    // `sc failure MiControlFace reset= 86400 actions= restart/5000/...`.
+    let actions = [
+        FailureAction::restart(5000),
+        FailureAction::restart(10000),
+        FailureAction::restart(30000),
+    ];
+    match micontrol_lib::util::win_service::set_failure_actions("MiControlFace", &actions, 86400) {
+        Ok(()) => {
+            // Readback: prove the SCM stored the actions instead of assuming.
+            match micontrol_lib::util::win_service::failure_actions("MiControlFace") {
+                Ok(fa) if fa.actions.len() == actions.len() => {
+                    println!("MiControlFace failure actions configured (restart 5/10/30s).");
+                }
+                Ok(fa) => eprintln!(
+                    "warning: failure actions readback mismatch (reset={}s, {} actions)",
+                    fa.reset_period_secs,
+                    fa.actions.len()
+                ),
+                Err(e) => eprintln!("warning: failure actions readback failed: {e}"),
+            }
         }
-        Ok(o) => {
-            eprintln!(
-                "warning: could not configure failure actions: {}",
-                String::from_utf8_lossy(&o.stderr).trim()
-            );
-        }
-        Err(e) => {
-            eprintln!("warning: could not run sc failure: {e}");
-        }
+        Err(e) => eprintln!("warning: could not configure failure actions: {e}"),
     }
 }

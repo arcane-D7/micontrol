@@ -1,11 +1,29 @@
+import { useEffect, useState } from 'react';
 import { PageHeader } from './PageHeader';
 import { invoke } from '@tauri-apps/api/core';
 import { t } from '../../hooks/useI18n';
 import AppUpdateBanner from '../../components/AppUpdateBanner';
 import AutoUpdateCard from '../../components/AutoUpdateCard';
 import type { AppUpdateState, AppUpdateInfo } from '../../hooks/useAutoUpdate';
+import { Icon } from '../../components/ui/icons';
 
-const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.0';
+const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'unknown';
+
+interface BuildMetadata {
+  version: string;
+  commit: string;
+  build_time: string;
+  profile: string;
+  hash: string;
+}
+
+const UNKNOWN_METADATA: BuildMetadata = {
+  version: APP_VERSION,
+  commit: 'unknown',
+  build_time: 'unknown',
+  profile: 'unknown',
+  hash: 'unknown',
+};
 
 interface Props {
   appUpdateState?: AppUpdateState;
@@ -26,6 +44,19 @@ export default function AboutTab({
   onInstallAppUpdate,
   onDismissAppUpdate,
 }: Props) {
+  const [buildMetadata, setBuildMetadata] = useState<BuildMetadata>(UNKNOWN_METADATA);
+
+  useEffect(() => {
+    void invoke<BuildMetadata>('get_build_metadata')
+      .then((metadata) => setBuildMetadata({ ...UNKNOWN_METADATA, ...metadata }))
+      .catch(() => setBuildMetadata(UNKNOWN_METADATA));
+  }, []);
+
+  const formattedBuildTime =
+    buildMetadata.build_time !== 'unknown' && !Number.isNaN(Date.parse(buildMetadata.build_time))
+      ? `${buildMetadata.build_time.slice(0, 16).replace('T', ' ')} UTC`
+      : 'unknown';
+
   return (
     <>
       <PageHeader title={t('about.title')} />
@@ -52,7 +83,27 @@ export default function AboutTab({
             </div>
             <div className="stat-row">
               <span className="stat-label">{t('about.version')}</span>
-              <span className="stat-value">{APP_VERSION}</span>
+              <span className="stat-value">{buildMetadata.version}</span>
+            </div>
+            <div className="stat-row">
+              <span className="stat-label">{t('about.commit')}</span>
+              <span className="stat-value" style={{ fontFamily: 'monospace' }}>
+                {buildMetadata.commit === 'unknown' ? t('about.unknown') : buildMetadata.commit}
+              </span>
+            </div>
+            <div className="stat-row">
+              <span className="stat-label">{t('about.buildTime')}</span>
+              <span className="stat-value">
+                {formattedBuildTime === 'unknown' ? t('about.unknown') : formattedBuildTime}
+              </span>
+            </div>
+            <div className="stat-row">
+              <span className="stat-label">{t('about.buildHash')}</span>
+              <span className="stat-value" style={{ fontFamily: 'monospace' }}>
+                {buildMetadata.hash === 'unknown'
+                  ? t('about.unknown')
+                  : buildMetadata.hash.slice(0, 16)}
+              </span>
             </div>
             <div className="stat-row">
               <span className="stat-label">{t('about.device')}</span>
@@ -62,15 +113,15 @@ export default function AboutTab({
           <div>
             <div className="stat-row">
               <span className="stat-label">{t('about.author')}</span>
-              <span className="stat-value">MiControl Contributors</span>
+              <span className="stat-value">{t('about.contributors')}</span>
             </div>
             <div className="stat-row">
               <span className="stat-label">{t('about.license')}</span>
-              <span className="stat-value">MIT License</span>
+              <span className="stat-value">{t('about.license')}</span>
             </div>
             <div className="stat-row">
               <span className="stat-label">{t('about.github')}</span>
-              <span className="stat-value">GitHub Repository</span>
+              <span className="stat-value">{t('about.githubRepo')}</span>
             </div>
           </div>
         </div>
@@ -79,7 +130,7 @@ export default function AboutTab({
         </p>
       </div>
       <div className="card">
-        <div className="card-title">{t('about.drivers')}</div>
+        <h2 className="card-title">{t('about.drivers')}</h2>
         <div className="grid-2">
           <div className="stat-row">
             <span className="stat-label">{t('about.driversList.virtualControlHID')}</span>
@@ -92,14 +143,14 @@ export default function AboutTab({
 
       {/* S45-001: silent self-update via the privileged bridge service.
           REMOVED from the UI (S50): the path-input card let any user point
-          the SYSTEM bridge at an arbitrary .exe — a privilege-escalation
+          the SYSTEM bridge at an arbitrary .exe , a privilege-escalation
           vector. The backend now only accepts genuine MiControl installers
           (name + Authenticode), and the card is dev-only (hidden from users).
           Auto-update (S45-002) remains, driven by a trusted feed URL. */}
 
-      {/* S49: Buy me a coffee — optional thank-you donation */}
+      {/* S49: Buy me a coffee , optional thank-you donation */}
       <div className="card">
-        <div className="card-title">{t('about.support.title')}</div>
+        <h2 className="card-title">{t('about.support.title')}</h2>
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14 }}>
           <span
             aria-hidden="true"
@@ -110,12 +161,12 @@ export default function AboutTab({
               width: 44,
               height: 44,
               borderRadius: 12,
-              background: 'oklch(from var(--warning) l c h / 0.15)',
-              fontSize: 22,
+              background: 'color-mix(in oklab, var(--warning) 15%, transparent)',
+              color: 'var(--warning)',
               flexShrink: 0,
             }}
           >
-            ☕
+            <Icon name="coffee" size={22} />
           </span>
           <div style={{ flex: 1, minWidth: 0 }}>
             <p
@@ -134,7 +185,7 @@ export default function AboutTab({
                   }).catch((e) => console.error('[support] open failed:', e))
                 }
               >
-                ☕ {t('about.support.bmc')}
+                <Icon name="coffee" size={16} /> {t('about.support.bmc')}
               </button>
               <button
                 type="button"
@@ -145,7 +196,7 @@ export default function AboutTab({
                   }).catch((e) => console.error('[support] open failed:', e))
                 }
               >
-                ⭐ {t('about.support.star')}
+                <Icon name="star" size={16} /> {t('about.support.star')}
               </button>
             </div>
             <p

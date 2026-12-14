@@ -3,12 +3,12 @@
 //!
 //! Two complementary discovery paths:
 //!
-//! 1. **Paired devices** — enumerates the Bluetooth LE devices already paired
+//! 1. **Paired devices** , enumerates the Bluetooth LE devices already paired
 //!    with Windows via the WinRT `DeviceInformation` API (no radio scan, no
-//!    permissions — just the OS's own pairing database). This is the primary
+//!    permissions , just the OS's own pairing database). This is the primary
 //!    source: the user's phone is almost always already paired.
 //!
-//! 2. **Active scan** — a short btleplug discovery pass that finds
+//! 2. **Active scan** , a short btleplug discovery pass that finds
 //!    advertising BLE devices nearby (name/address/RSSI). Useful for devices
 //!    that are not paired yet, or phones with randomized advertising (some
 //!    phones may only show a synthetic address; the user picks by name).
@@ -53,8 +53,8 @@ pub struct BleScanResult {
 /// Discover BLE devices: paired (primary) + a short active scan (secondary).
 /// Never panics; failures degrade the scan portion but keep paired results.
 pub async fn discover_devices(scan_seconds: u64) -> BleScanResult {
-    // 1. Paired devices (fast, reliable) — run on a COM-initialized thread
-    //    (S69: FIXED pool — no tokio blocking-pool churn).
+    // 1. Paired devices (fast, reliable) , run on a COM-initialized thread
+    //    (S69: FIXED pool , no tokio blocking-pool churn).
     let paired = crate::util::fixed_pool::run_blocking(list_paired_devices)
         .await
         .unwrap_or_default();
@@ -99,7 +99,7 @@ pub async fn discover_devices(scan_seconds: u64) -> BleScanResult {
     });
 
     let note = if !scan_ok {
-        Some("Active BLE scan unavailable — showing paired devices only".to_string())
+        Some("Active BLE scan unavailable , showing paired devices only".to_string())
     } else {
         None
     };
@@ -115,7 +115,7 @@ pub async fn discover_devices(scan_seconds: u64) -> BleScanResult {
 /// `DeviceInformation`. The AQS filter uses the *generic* Bluetooth AEP
 /// protocol (covers both LE and BR/EDR/RFCOMM), so phones paired over
 /// classic Bluetooth (the common Phone Link / Link to Windows pairing) are
-/// surfaced too — LE-only filtering (the older `bb7bb05e…` GATT protocol)
+/// surfaced too , LE-only filtering (the older `bb7bb05e…` GATT protocol)
 /// missed them entirely.
 /// Must run on a thread where COM is initialized (MTA). Returns an empty vec
 /// on any failure (logged, never panics).
@@ -209,7 +209,7 @@ fn list_paired_devices() -> Vec<BleDevice> {
             }
         }
     }
-    // Cross-check against the Bluetooth pairing registry — the canonical
+    // Cross-check against the Bluetooth pairing registry , the canonical
     // source of truth for "paired". `DeviceInformation.Pairing().IsPaired()`
     // returns false for the default-kind endpoints even when the device IS
     // paired (e.g. paired Xiaomi 14T had `IsPaired()==false`). Every device
@@ -311,7 +311,7 @@ fn extract_address_from_id(id: &str) -> Option<String> {
         if let Some(pos) = lower.find(marker) {
             let start = pos + marker.len();
             let tail = &lower[start..];
-            // Skip a leading ':' (BluetoothLE48:41:…) — handled below.
+            // Skip a leading ':' (BluetoothLE48:41:…) , handled below.
             let block = tail
                 .chars()
                 .take_while(|c| c.is_ascii_hexdigit())

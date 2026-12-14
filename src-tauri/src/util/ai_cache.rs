@@ -29,7 +29,7 @@ const CACHE_MAX_ENTRIES: usize = 64;
 /// A single cached AI response: the timestamp it was stored and the response text.
 type CacheEntry = (Instant, String);
 
-/// Global cache singleton — `OnceLock<Mutex<HashMap<key, entry>>>`.
+/// Global cache singleton , `OnceLock<Mutex<HashMap<key, entry>>>`.
 fn cache() -> &'static Mutex<HashMap<String, CacheEntry>> {
     static CACHE: OnceLock<Mutex<HashMap<String, CacheEntry>>> = OnceLock::new();
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
@@ -64,7 +64,7 @@ pub fn get(system_context: &str) -> Option<String> {
             log::debug!("AI cache hit");
             return Some(response.clone());
         }
-        // Entry expired — remove it.
+        // Entry expired , remove it.
         log::debug!("AI cache miss (expired)");
         map.remove(&key);
     } else {

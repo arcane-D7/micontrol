@@ -1,4 +1,4 @@
-//! Fn-Key customization — Fn-lock toggle and function key behavior.
+//! Fn-Key customization , Fn-lock toggle and function key behavior.
 //!
 //! Provides access to the Fn-lock state via EC RAM register 0x4A.
 //! When Fn-lock is enabled, the F1-F12 keys act as standard function keys
@@ -123,7 +123,7 @@ pub fn get_function_key() -> HardwareResult<FnKeyStatus> {
 ///
 /// S41-001: EC write is now best-effort (mirrors `set_battery_care` S38-001).
 /// The IoTDriver security check requires the calling process to live under
-/// the IoTDriver.sys DriverStore directory — the elevated scheduled-task
+/// the IoTDriver.sys DriverStore directory , the elevated scheduled-task
 /// helper does NOT satisfy that, so the IOCTL fails with STATUS_ACCESS_DENIED
 /// even when elevated. We persist the requested state to the registry (which
 /// drives re-assertion + what the UI reports) and only surface an error when
@@ -160,7 +160,7 @@ pub fn set_function_key(mode: FnKeyMode) -> HardwareResult<()> {
                 _ => {
                     log::warn!(
                         target: "hw::fn_key",
-                        "Fn-lock write verification failed — could not read back EC 0x{:02X}",
+                        "Fn-lock write verification failed , could not read back EC 0x{:02X}",
                         FN_LOCK_ERAM_OFFSET
                     );
                 }
@@ -172,7 +172,7 @@ pub fn set_function_key(mode: FnKeyMode) -> HardwareResult<()> {
             // consistent and re-assertion can happen from a privileged path.
             log::warn!(
                 target: "hw::fn_key",
-                "Fn-lock EC write unavailable ({e}) — persisting registry state"
+                "Fn-lock EC write unavailable ({e}) , persisting registry state"
             );
         }
     }

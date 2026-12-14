@@ -7,14 +7,17 @@
 //! Permanent errors (e.g. WMI `WBEM_E_NOT_FOUND` 0x80041002) skip all retries
 //! and return immediately, avoiding wasted CPU and log spam on every poll cycle.
 
+use crate::hw::errors::HardwareError;
 use rand::Rng;
 use std::time::Duration;
+
+impl ShouldRetry for HardwareError {}
 
 /// Compute the next backoff delay: `current * multiplier`, capped at `max_delay`.
 ///
 /// Pure function extracted from [`with_retry_backoff`] so the exponential
 /// growth and cap can be tested deterministically without wall-clock sleeps.
-/// A `backoff_multiplier` below 1.0 would shrink delays — callers pass >= 1.0.
+/// A `backoff_multiplier` below 1.0 would shrink delays , callers pass >= 1.0.
 fn backoff_delay(current: Duration, multiplier: f64, max_delay: Duration) -> Duration {
     let next_ms = (current.as_millis() as f64 * multiplier).min(max_delay.as_millis() as f64);
     Duration::from_millis(next_ms as u64)
@@ -33,7 +36,7 @@ pub trait ShouldRetry {
     }
 }
 
-/// Permanent WMI HRESULT codes — retrying the identical query will always fail.
+/// Permanent WMI HRESULT codes , retrying the identical query will always fail.
 const PERMANENT_HRESULTS: &[u32] = &[
     0x80041003, // WBEM_E_ACCESS_DENIED
     0x8004100E, // WBEM_E_INVALID_NAMESPACE
@@ -69,7 +72,7 @@ fn extract_hresult_from_error(_err: &(dyn std::error::Error + 'static)) -> Optio
     None
 }
 
-// Blanket implementation for anyhow::Error — checks the error chain for
+// Blanket implementation for anyhow::Error , checks the error chain for
 // WMI permanent HRESULT codes (0x80041003, 0x8004100E, 0x80041010,
 // 0x80041017, 0x80041002).
 //
@@ -127,7 +130,7 @@ where
     let mut delay = initial_delay;
     let mut rng = rand::thread_rng();
 
-    // S25-010: Restructured to avoid unreachable!() — the final attempt is
+    // S25-010: Restructured to avoid unreachable!() , the final attempt is
     // handled by the loop's natural fall-through, not a panic.
     for attempt in 0..max_retries {
         match f() {
@@ -146,7 +149,7 @@ where
                     };
                     log::log!(
                         log_level,
-                        "Operation failed with permanent error (attempt {}/{}): {} — not retrying",
+                        "Operation failed with permanent error (attempt {}/{}): {} , not retrying",
                         attempt + 1,
                         max_retries + 1,
                         e
@@ -189,7 +192,7 @@ where
     }
 }
 
-// Blanket implementation for String errors — always retry (no structured info).
+// Blanket implementation for String errors , always retry (no structured info).
 impl ShouldRetry for String {}
 
 /// Execute a fallible operation with default retry settings.
@@ -222,12 +225,13 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::hw::errors::HardwareResult;
     use std::cell::RefCell;
 
     #[test]
     fn test_succeeds_on_first_attempt() {
         let count = RefCell::new(0);
-        let result: Result<i32, String> = with_retry_backoff(
+        let result: HardwareResult<i32> = with_retry_backoff(
             3,
             Duration::from_millis(1),
             2.0,
@@ -244,7 +248,7 @@ mod tests {
     #[test]
     fn test_succeeds_after_retries() {
         let count = RefCell::new(0);
-        let result: Result<i32, String> = with_retry_backoff(
+        let result: HardwareResult<i32> = with_retry_backoff(
             3,
             Duration::from_millis(1),
             2.0,
@@ -252,7 +256,7 @@ mod tests {
             || {
                 *count.borrow_mut() += 1;
                 if *count.borrow() < 3 {
-                    Err("fail".to_string())
+                    Err("fail".into())
                 } else {
                     Ok(42)
                 }
@@ -265,14 +269,14 @@ mod tests {
     #[test]
     fn test_max_retries_exhausted() {
         let count = RefCell::new(0);
-        let result: Result<i32, String> = with_retry_backoff(
+        let result: HardwareResult<i32> = with_retry_backoff(
             3,
             Duration::from_millis(1),
             2.0,
             Duration::from_millis(10),
             || {
                 *count.borrow_mut() += 1;
-                Err("always fails".to_string())
+                Err("always fails".into())
             },
         );
         assert!(result.is_err());
@@ -283,14 +287,14 @@ mod tests {
     #[test]
     fn test_zero_retries() {
         let count = RefCell::new(0);
-        let result: Result<i32, String> = with_retry_backoff(
+        let result: HardwareResult<i32> = with_retry_backoff(
             0,
             Duration::from_millis(1),
             2.0,
             Duration::from_millis(10),
             || {
                 *count.borrow_mut() += 1;
-                Err("fail".to_string())
+                Err("fail".into())
             },
         );
         assert!(result.is_err());
@@ -299,7 +303,7 @@ mod tests {
 
     /// Verify the exact delay sequence `with_retry_backoff` computes for its
     /// exponential backoff (pre-jitter): initial → *multiplier each retry, capped
-    /// at max_delay. Fully deterministic — no wall-clock sleeps.
+    /// at max_delay. Fully deterministic , no wall-clock sleeps.
     #[test]
     fn test_backoff_delay_sequence() {
         let initial = Duration::from_millis(10);
@@ -326,7 +330,7 @@ mod tests {
         );
     }
 
-    /// The same sequence with a low cap — later delays must be capped, not
+    /// The same sequence with a low cap , later delays must be capped, not
     /// growing unbounded. Fully deterministic.
     #[test]
     fn test_backoff_delay_sequence_capped() {
@@ -353,7 +357,7 @@ mod tests {
 
     #[test]
     fn test_backoff_delay_pure_function() {
-        // Direct unit checks of the pure backoff math — fully deterministic.
+        // Direct unit checks of the pure backoff math , fully deterministic.
         assert_eq!(
             backoff_delay(Duration::from_millis(10), 2.0, Duration::from_secs(1)),
             Duration::from_millis(20)

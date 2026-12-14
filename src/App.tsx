@@ -65,7 +65,7 @@ async function applySentryState() {
       const Sentry = await import('@sentry/react');
       Sentry.init({
         dsn,
-        // Crash reports only — no performance tracing, no session replay.
+        // Crash reports only , no performance tracing, no session replay.
         tracesSampleRate: 0,
         environment: import.meta.env.DEV ? 'development' : 'production',
       });
@@ -102,7 +102,7 @@ export default function App() {
   const { themeMode, toggleTheme } = useTheme();
   useLanguage();
 
-  // The brightness OSD window needs a transparent body — no providers needed.
+  // The brightness OSD window needs a transparent body , no providers needed.
   if (isBrightnessOsd) {
     return <BrightnessOsd />;
   }

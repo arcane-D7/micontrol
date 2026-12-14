@@ -2,7 +2,7 @@
 //!
 //! Mirrors the reference `face_hello/camera.py`:
 //! - Windows uses the **MSMF** backend via `nokhwa` (pure-Rust Media Foundation
-//!   bindings — no C++/libclang required).
+//!   bindings , no C++/libclang required).
 //! - A global capture lock prevents the console (enrollment) and the auth
 //!   service from grabbing the camera simultaneously.
 //! - `open()` retries with backoff until a frame is readable.
@@ -16,7 +16,7 @@ use nokhwa::utils::{ApiBackend, CameraIndex, RequestedFormatType};
 /// Global camera contention lock (one Face operation at a time).
 static CAMERA_LOCK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// Windows Camera Frame Server — MSMF (Media Foundation) capture from a
+/// Windows Camera Frame Server , MSMF (Media Foundation) capture from a
 /// Session-0 SYSTEM service goes through the FrameServer broker. If that
 /// service is stopped, the FrameServerClient DLL can be unloaded mid-capture
 /// and the calling process crashes with `0xc0000005` on
@@ -63,7 +63,7 @@ pub fn ensure_frame_server() -> bool {
                         return true;
                     }
                     SERVICE_STOPPED | SERVICE_START_PENDING => {
-                        // SAFETY: no args — service takes none.
+                        // SAFETY: no args , service takes none.
                         let _ = unsafe { StartServiceW(svc, None) };
                         let _ = unsafe { CloseServiceHandle(svc) };
                         let _ = unsafe { CloseServiceHandle(mgr) };
@@ -79,7 +79,7 @@ pub fn ensure_frame_server() -> bool {
                     _ => {
                         let _ = unsafe { CloseServiceHandle(svc) };
                         let _ = unsafe { CloseServiceHandle(mgr) };
-                        return true; // unknown state — try anyway
+                        return true; // unknown state , try anyway
                     }
                 }
             }
@@ -176,14 +176,14 @@ pub fn camera_count() -> usize {
 ///
 /// Background: MSMF webcam capture in a process goes through the FrameServer
 /// broker (`FrameServerClient.dll`). When that DLL is unloaded (FrameServer
-/// service restart/downtime — e.g. another app cycling the webcam) the next
+/// service restart/downtime , e.g. another app cycling the webcam) the next
 /// MSMF call dereferences freed code and the process dies with
 /// `0xc0000005` / `FrameServerClient.dll_unloaded`. This was observed in
 /// `micontrol_face_svc.exe` ~60 min after boot. Keeping one LoadLibrary
-/// reference alive pins the DLL — unloading is then deferred to process exit.
+/// reference alive pins the DLL , unloading is then deferred to process exit.
 ///
 /// Returns the HMODULE, retaining the reference until process end (deliberate
-/// leak — the camera only runs in long-lived processes that must not crash).
+/// leak , the camera only runs in long-lived processes that must not crash).
 #[cfg(windows)]
 fn pin_frame_server_client() -> Option<isize> {
     use windows::Win32::System::LibraryLoader::LoadLibraryW;
@@ -236,11 +236,11 @@ impl Camera {
         // Make sure the Windows Camera Frame Server is up (Session-0 SYSTEM
         // services crash with FrameServerClient.dll_unloaded if it is not).
         if !ensure_frame_server() {
-            log::warn!("[face.camera] FrameServer unavailable — capture may fail");
+            log::warn!("[face.camera] FrameServer unavailable , capture may fail");
         }
         // Pin FrameServerClient.dll so the FrameServer broker cannot unload it
         // mid-capture (the 0xc0000005 / FrameServerClient.dll_unloaded crash).
-        // Retried on every open — LoadLibrary on an already-loaded DLL is a
+        // Retried on every open , LoadLibrary on an already-loaded DLL is a
         // no-op refcount bump.
         pin_frame_server_client();
         let start = std::time::Instant::now();
@@ -255,7 +255,7 @@ impl Camera {
                 Err(e) => {
                     log::debug!("[face.camera] open attempt {attempt} failed: {e}");
                     if start.elapsed().as_secs_f32() >= timeout_s {
-                        // CRITICAL: release the global lock on failure — the
+                        // CRITICAL: release the global lock on failure , the
                         // lock is otherwise only released in `Drop`, which
                         // never runs when `open()` returns Err. A stuck lock
                         // would make every later camera operation fail with
@@ -283,7 +283,7 @@ impl Camera {
             })
             .unwrap_or(CameraIndex::Index(index));
 
-        // Try progressive strategies — some webcams don't offer MJPEG at the
+        // Try progressive strategies , some webcams don't offer MJPEG at the
         // requested resolution, and `Closest` fails hard ("Failed to fulfill
         // requested format") when the decoder's format set is absent entirely.
         let strategies: Vec<RequestedFormat> = vec![

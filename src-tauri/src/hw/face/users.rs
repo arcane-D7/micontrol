@@ -13,8 +13,8 @@
 //! configured **Windows Hello** (PIN, fingerprint or face). It is used here as
 //! an enrollment *gate*: before storing a password in the LSA Secret, we ask
 //! the user to authenticate with their existing Hello factor. This matches
-//! Microsoft's docs — the API confirms presence in the *logged-in* session and
-//! does **not** unlock the workstation — which is exactly the enrollment-time
+//! Microsoft's docs , the API confirms presence in the *logged-in* session and
+//! does **not** unlock the workstation , which is exactly the enrollment-time
 //! semantics we want.
 //!
 //! The consent call must run on a thread with an active core-window/message
@@ -79,7 +79,7 @@ mod win {
         let mut cb_domain: u32 = 0;
         let name_w = to_wide(name);
         let mut use_kind: i32 = 0;
-        // SAFETY: sizing call — output pointers real, buffers null.
+        // SAFETY: sizing call , output pointers real, buffers null.
         let r1 = unsafe {
             LookupAccountNameW(
                 PCWSTR::null(),
@@ -170,7 +170,7 @@ mod win {
             // SAFETY: free the NetApiBuffer.
             unsafe { NetApiBufferFree(buf) };
         }
-        // Sort by name; keep "Administrator" at the end like Windows does not —
+        // Sort by name; keep "Administrator" at the end like Windows does not ,
         // just alphabetical, deterministic for the UI dropdown.
         users.sort_by_key(|a| a.name.to_lowercase());
         Ok(users)
@@ -184,7 +184,7 @@ fn local_users() -> FaceResult<Vec<LocalUser>> {
     ))
 }
 
-/// Public entry point — list local interactive user accounts.
+/// Public entry point , list local interactive user accounts.
 pub fn list_local_users() -> FaceResult<Vec<LocalUser>> {
     #[cfg(windows)]
     {
@@ -230,7 +230,7 @@ mod hello_win {
     pub(super) fn verify_with_window(message: &str, hwnd: HWND) -> FaceResult<HelloResult> {
         // Cross-thread run: the interop requires a UI thread with a window
         // message pump associated. The Tauri main window lives on the main
-        // thread, but the command handler runs on a Tauri async worker — so
+        // thread, but the command handler runs on a Tauri async worker , so
         // spawn and join a dedicated thread.
         let message = message.to_string();
         let hwnd = hwnd.0 as usize;
@@ -289,7 +289,7 @@ mod hello_win {
                 return Ok(HelloResult {
                     status: "device_busy".into(),
                     verified: false,
-                    message: "The Windows Hello device is busy right now — wait a moment and try \
+                    message: "The Windows Hello device is busy right now , wait a moment and try \
                               again."
                         .into(),
                 });

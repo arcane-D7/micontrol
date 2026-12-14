@@ -1,11 +1,11 @@
 /* ─────────────────────────────────────────────────────────────────────────────
-   MiControl Landing Page — Premium AAA Styles
+   MiControl Landing Page , Premium AAA Styles
    Dark, cinematic, glassmorphism, neon accents
    ──────────────────────────────────────────────────────────────────────────── */
 
 /* ── Reset & Base ────────────────────────────────────────────────────────── */
 
-/* Override globals.css overflow:hidden — landing page needs to scroll */
+/* Override globals.css overflow:hidden , landing page needs to scroll */
 html,
 body,
 #root {
@@ -44,7 +44,7 @@ body {
   --lp-ease: cubic-bezier(0.16, 1, 0.3, 1);
   --lp-ease-power: cubic-bezier(0.83, 0, 0.17, 1);
 
-  /* ── App CSS variables (dark theme) — used by imported app components ──── */
+  /* ── App CSS variables (dark theme) , used by imported app components ──── */
   --bg: oklch(10.5% 0.018 260);
   --surface: oklch(20% 0.018 260 / 0.68);
   --surface-2: oklch(28% 0.016 260 / 0.52);
@@ -109,7 +109,7 @@ body {
   min-height: 100vh;
 }
 
-/* ── Browser scrollbar — themed to match the dark UI ─────────────────────── */
+/* ── Browser scrollbar , themed to match the dark UI ─────────────────────── */
 .landing-root::-webkit-scrollbar {
   width: 8px;
 }
@@ -850,7 +850,7 @@ body {
 /* Override app-layout to fit inside the landing preview */
 .software-mockup .app-layout {
   height: 100%;
-  /* Fixed desktop width — we scale down instead of letting content reflow */
+  /* Fixed desktop width , we scale down instead of letting content reflow */
   width: 720px;
   min-width: 720px;
   transform-origin: top left;
@@ -942,7 +942,7 @@ body {
 /* ── Force desktop layout inside the mockup ────────────────────────────── */
 /* The app's globals.css has media queries that collapse the sidebar, grids,
    and padding below 700px / 600px. But inside the landing preview we want
-   the desktop shape to be preserved at all viewport sizes — we use
+   the desktop shape to be preserved at all viewport sizes , we use
    transform: scale() to shrink the whole thing instead. These overrides
    neutralise the responsive media queries from globals.css. */
 .software-mockup .sidebar {

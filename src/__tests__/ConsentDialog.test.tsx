@@ -39,7 +39,7 @@ describe('ConsentDialog', () => {
     const user = userEvent.setup();
     renderDialog();
 
-    // The Allow button is the primary button — it renders the consent.dialog.allow key
+    // The Allow button is the primary button , it renders the consent.dialog.allow key
     // but the component doesn't have an explicit allow text key, so we find by the
     // deny button and get its sibling
     const denyButton = screen.getByText('consent.dialog.deny');
@@ -48,7 +48,7 @@ describe('ConsentDialog', () => {
     await user.click(allowButton);
 
     // S49 refactor: the choice commits after a 140ms fade-out, so the spy
-    // fires asynchronously — wait for it instead of asserting immediately.
+    // fires asynchronously , wait for it instead of asserting immediately.
     await waitFor(() => expect(mockOnAllow).toHaveBeenCalledTimes(1));
   });
 

@@ -3,6 +3,7 @@
 //! Deletes AI performance logs, credential store entries, and other
 //! user data when requested.
 
+use crate::hw::errors::{HardwareError, HardwareResult};
 use serde::Serialize;
 use std::path::PathBuf;
 use tauri::Manager;
@@ -15,8 +16,9 @@ use tauri::Manager;
 ///
 /// S29-002: Previously `delete_all_user_data()` only looked in `app_data_dir()`,
 /// missing files that are written to `%LOCALAPPDATA%\MiControl` via `elev_dir()`.
-fn local_data_dir() -> Result<PathBuf, String> {
-    let base = std::env::var("LOCALAPPDATA").map_err(|e| format!("LOCALAPPDATA not set: {e}"))?;
+fn local_data_dir() -> HardwareResult<PathBuf> {
+    let base = std::env::var("LOCALAPPDATA")
+        .map_err(|e| HardwareError::Other(format!("LOCALAPPDATA not set: {e}")))?;
     Ok(PathBuf::from(base).join("MiControl"))
 }
 
@@ -24,7 +26,7 @@ fn local_data_dir() -> Result<PathBuf, String> {
 /// On error, returns `false` and pushes the error message to `errors`.
 fn try_delete_file(path: &std::path::Path, errors: &mut Vec<String>, label: &str) -> bool {
     if !path.exists() {
-        return true; // Nothing to delete — success.
+        return true; // Nothing to delete , success.
     }
     match std::fs::remove_file(path) {
         Ok(()) => true,
@@ -45,13 +47,13 @@ fn try_delete_file(path: &std::path::Path, errors: &mut Vec<String>, label: &str
 /// S29-002: Now deletes from BOTH `app_data_dir()` (Tauri's `%APPDATA%\com.micontrol.app`)
 /// AND `local_data_dir()` (`%LOCALAPPDATA%\MiControl`), because security-sensitive
 /// files (HMAC key, nonces, AI usage, hotkey consent, etc.) are stored in the latter.
-pub fn delete_all_user_data(app: &tauri::AppHandle) -> Result<DeleteDataReport, String> {
+pub fn delete_all_user_data(app: &tauri::AppHandle) -> HardwareResult<DeleteDataReport> {
     let mut report = DeleteDataReport::default();
 
     let app_data = app
         .path()
         .app_data_dir()
-        .map_err(|e| format!("AppData dir unavailable: {e}"))?;
+        .map_err(|e| HardwareError::Other(format!("AppData dir unavailable: {e}")))?;
 
     // S29-002: Also get the local data directory where security-sensitive files live.
     let local_dir = local_data_dir()?;
@@ -87,7 +89,7 @@ pub fn delete_all_user_data(app: &tauri::AppHandle) -> Result<DeleteDataReport, 
         }
     }
 
-    // 4. Delete consent records (consent.json) — from both locations
+    // 4. Delete consent records (consent.json) , from both locations
     let consent_app = app_data.join("consent.json");
     try_delete_file(&consent_app, &mut report.errors, "consent.json (app_data)");
     let consent_local = local_dir.join("consent.json");
@@ -111,7 +113,7 @@ pub fn delete_all_user_data(app: &tauri::AppHandle) -> Result<DeleteDataReport, 
     try_delete_file(&audit_log_local, &mut report.errors, "consent_audit.log");
     report.audit_log_deleted = true;
 
-    // 7. Delete hardware profile — from both locations
+    // 7. Delete hardware profile , from both locations
     let hw_app = app_data.join("hardware_profile.json");
     try_delete_file(
         &hw_app,
@@ -126,7 +128,7 @@ pub fn delete_all_user_data(app: &tauri::AppHandle) -> Result<DeleteDataReport, 
     );
     report.hardware_profile_deleted = true;
 
-    // 8. Delete hotkeys config — from both locations
+    // 8. Delete hotkeys config , from both locations
     let hotkeys_app = app_data.join("hotkeys.json");
     try_delete_file(&hotkeys_app, &mut report.errors, "hotkeys.json (app_data)");
     let hotkeys_local = local_dir.join("hotkeys.json");
@@ -134,7 +136,7 @@ pub fn delete_all_user_data(app: &tauri::AppHandle) -> Result<DeleteDataReport, 
         report.hotkeys_deleted = true;
     }
 
-    // 9. Delete nonces file — from local_data_dir (where it's actually written)
+    // 9. Delete nonces file , from local_data_dir (where it's actually written)
     let nonces_local = local_dir.join("nonces.json");
     // Also check app_data_dir for older installations
     let nonces_app = app_data.join("nonces.json");
@@ -143,7 +145,7 @@ pub fn delete_all_user_data(app: &tauri::AppHandle) -> Result<DeleteDataReport, 
         report.nonces_deleted = true;
     }
 
-    // 10. Delete elevated bridge HMAC key — from local_data_dir (where it's actually written)
+    // 10. Delete elevated bridge HMAC key , from local_data_dir (where it's actually written)
     let elev_key_local = local_dir.join("elev_key.bin");
     let elev_key_app = app_data.join("elev_key.bin");
     try_delete_file(&elev_key_app, &mut report.errors, "elev_key.bin (app_data)");
@@ -151,7 +153,7 @@ pub fn delete_all_user_data(app: &tauri::AppHandle) -> Result<DeleteDataReport, 
         report.elev_key_deleted = true;
     }
 
-    // 11. Delete old elevated bridge key backup — from local_data_dir
+    // 11. Delete old elevated bridge key backup , from local_data_dir
     let elev_key_old_local = local_dir.join("elev_key.bin.old");
     let elev_key_old_app = app_data.join("elev_key.bin.old");
     try_delete_file(
@@ -165,7 +167,7 @@ pub fn delete_all_user_data(app: &tauri::AppHandle) -> Result<DeleteDataReport, 
         "elev_key.bin.old (local)",
     );
 
-    // 12. Delete AI config — from both locations
+    // 12. Delete AI config , from both locations
     let ai_config_app = app_data.join("ai_config.json");
     try_delete_file(
         &ai_config_app,
@@ -179,13 +181,13 @@ pub fn delete_all_user_data(app: &tauri::AppHandle) -> Result<DeleteDataReport, 
         "ai_config.json (local)",
     );
 
-    // S29-002: Delete ai_usage.json — from local_data_dir (where it's actually written)
+    // S29-002: Delete ai_usage.json , from local_data_dir (where it's actually written)
     let ai_usage_local = local_dir.join("ai_usage.json");
     if try_delete_file(&ai_usage_local, &mut report.errors, "ai_usage.json") {
         report.ai_usage_deleted = true;
     }
 
-    // S29-002: Delete hotkey_consent.json — from local_data_dir (where it's actually written)
+    // S29-002: Delete hotkey_consent.json , from local_data_dir (where it's actually written)
     let hotkey_consent_local = local_dir.join("hotkey_consent.json");
     if try_delete_file(
         &hotkey_consent_local,
@@ -198,14 +200,14 @@ pub fn delete_all_user_data(app: &tauri::AppHandle) -> Result<DeleteDataReport, 
     Ok(report)
 }
 
-/// Rotate AI performance logs — delete entries older than 30 days.
-pub fn rotate_logs(app: &tauri::AppHandle) -> Result<u32, String> {
+/// Rotate AI performance logs , delete entries older than 30 days.
+pub fn rotate_logs(app: &tauri::AppHandle) -> HardwareResult<u32> {
     let mut deleted_count = 0u32;
 
     let app_data = app
         .path()
         .app_data_dir()
-        .map_err(|e| format!("AppData dir unavailable: {e}"))?;
+        .map_err(|e| HardwareError::Other(format!("AppData dir unavailable: {e}")))?;
 
     let log_dir = app_data.join("ai_perf_logs");
     if !log_dir.exists() {

@@ -2,6 +2,7 @@ import { memo } from 'react';
 import { PageHeader } from './PageHeader';
 import { t } from '../../hooks/useI18n';
 import DisplaySettings from '../../components/DisplaySettings';
+import IshSensorDiagnosticsCard from '../../components/IshSensorDiagnosticsCard';
 import type { Hardware } from './shared';
 
 interface Props {
@@ -22,6 +23,7 @@ function DisplayTab({ hw }: Props) {
         onRefreshRateChange={hw.setRefreshRate}
         onAdaptiveRefreshRateChange={hw.setAdaptiveRefreshRate}
       />
+      <IshSensorDiagnosticsCard />
     </>
   );
 }

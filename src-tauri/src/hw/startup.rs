@@ -19,7 +19,7 @@ pub fn get_autostart() -> HardwareResult<bool> {
             RegCloseKey, RegOpenKeyExW, RegQueryValueExW, HKEY_CURRENT_USER, REG_VALUE_TYPE,
         };
         // SAFETY: FFI calls to Windows Registry API. HKEY (hkey) is MaybeUninit
-        // zero-initialized, then populated by RegOpenKeyExW — assume_init is only
+        // zero-initialized, then populated by RegOpenKeyExW , assume_init is only
         // reached after a successful return. PCWSTR pointers are derived from
         // null-terminated wide strings whose backing Vec lives for the call
         // duration. RegCloseKey is called with the initialized handle.
@@ -78,7 +78,7 @@ pub fn set_autostart(enabled: bool) -> HardwareResult<()> {
         };
 
         // SAFETY: FFI calls to Windows Registry API. HKEY is MaybeUninit
-        // zero-initialized and populated by RegOpenKeyExW — assume_init is only
+        // zero-initialized and populated by RegOpenKeyExW , assume_init is only
         // reached after success. from_raw_parts on exe_w is valid because the
         // Vec owns contiguous aligned u16 storage; casting the pointer to *const u8
         // and doubling the length gives a correct byte view of the wide string.

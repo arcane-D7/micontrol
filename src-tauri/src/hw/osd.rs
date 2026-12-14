@@ -5,13 +5,14 @@
 
 // hw/osd.rs
 //
-// Native Win32 brightness OSD — Windows 11 style.
+// Native Win32 brightness OSD , Windows 11 style.
 // Pill card, spinning sun icon on entry, smooth fade-in / fade-out.
 // Also handles notification OSD for mic mute / keyboard backlight.
 // No WebView2 or Tauri IPC.
 
 #![allow(non_snake_case)]
 
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 use windows::core::w;
@@ -35,7 +36,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 // ── Shared state between gesture thread and OSD message loop ─────────────────
 
-/// Consolidated OSD state — replaces the former individual `static` declarations.
+/// Consolidated OSD state , replaces the former individual `static` declarations.
 ///
 /// All fields use `Mutex<T>` for thread-safe interior mutability.  The entire
 /// struct is held in a `OnceLock` so it is initialised lazily on first access.
@@ -54,8 +55,6 @@ struct OsdState {
     spin_frame: Mutex<u8>,
     /// 0 = hidden  1 = entering (fade-in + spin)  2 = showing  3 = leaving (fade-out)
     anim_phase: Mutex<u8>,
-    /// Tracks mic mute state locally.
-    mic_muted: Mutex<bool>,
     /// 0 = brightness  1 = mic-muted  2 = mic-active  3 = keyboard-light  4 = performance-mode
     mode: Mutex<u8>,
     /// Unicode codepoint (u16 stored in u32) of the notification icon to draw.
@@ -80,7 +79,6 @@ fn state() -> &'static OsdState {
         alpha: Mutex::new(0),
         spin_frame: Mutex::new(0),
         anim_phase: Mutex::new(0),
-        mic_muted: Mutex::new(false),
         mode: Mutex::new(0),
         notif_icon: Mutex::new(0),
         kbl_level: Mutex::new(0xFF),
@@ -114,7 +112,7 @@ const fn rgb(r: u8, g: u8, b: u8) -> COLORREF {
 const COLORKEY: COLORREF = rgb(255, 0, 254); // transparent corners (hot magenta)
 const BG: COLORREF = rgb(31, 31, 31); // near-black (Windows dark OSD)
 const BAR_TRACK: COLORREF = rgb(68, 68, 68); // unfilled track (medium gray)
-const BAR_FILL: COLORREF = rgb(0, 120, 212); // filled — Windows accent #0078D4
+const BAR_FILL: COLORREF = rgb(0, 120, 212); // filled , Windows accent #0078D4
 const ICON_CLR: COLORREF = rgb(255, 255, 255); // icon colour (white)
 
 const TIMER_HIDE: usize = 1;
@@ -125,8 +123,8 @@ const SPIN_TOTAL_FRAMES: u8 = 60; // 960 ms full rotation
 const FADE_IN_ALPHA_STEP: u8 = 28; // 0 → 255 in ~9 frames ≈ 150 ms
 const FADE_OUT_ALPHA_STEP: u8 = 26; // 255 → 0 in ~10 frames ≈ 160 ms
 /// Custom message posted from gesture thread to the OSD message loop.
-const WM_OSD_SHOW: u32 = 0x0401; // WM_USER + 1  — brightness / default
-const WM_OSD_NOTIF: u32 = 0x0402; // WM_USER + 2  — notification OSD (mic/keyboard)
+const WM_OSD_SHOW: u32 = 0x0401; // WM_USER + 1  , brightness / default
+const WM_OSD_NOTIF: u32 = 0x0402; // WM_USER + 2  , notification OSD (mic/keyboard)
 
 // Notification-OSD colours
 const TEXT_CLR: COLORREF = rgb(235, 235, 235); // near-white label text
@@ -136,7 +134,7 @@ const TEXT2_CLR: COLORREF = rgb(160, 160, 160); // secondary lighter text
 
 /// Spawn the OSD message-loop thread.  Must be called once before any gesture.
 pub fn init() {
-    // S27-006: Graceful degradation — OSD is non-critical (brightness overlay).
+    // S27-006: Graceful degradation , OSD is non-critical (brightness overlay).
     if let Err(e) = std::thread::Builder::new()
         .name("osd-msg-loop".into())
         .spawn(|| {
@@ -152,7 +150,17 @@ pub fn init() {
     }
 }
 
+/// Last level logged at `info` , the gesture path fires once per slide step, so
+/// only a change is worth a production log line.
+static LAST_LOGGED_BRIGHTNESS: AtomicU8 = AtomicU8::new(u8::MAX);
+/// One-shot guard for the "OSD window was never created" warning.
+static OSD_MISSING_WARNED: AtomicBool = AtomicBool::new(false);
+
 /// Show (or refresh) the brightness OSD.  Safe to call from any thread.
+///
+/// Logs on every *change* of level (`info`) and on every call (`debug`): this
+/// entry point had no instrumentation at all, so the audit could not prove the
+/// OSD ever appeared (audit §2.10 / §5).
 pub fn show_brightness_osd(level: u8) {
     *state().mode.lock().unwrap() = 0;
     *state().level.lock().unwrap() = level;
@@ -162,7 +170,18 @@ pub fn show_brightness_osd(level: u8) {
     }
     let raw = *state().hwnd.lock().unwrap();
     if raw == 0 {
+        if !OSD_MISSING_WARNED.swap(true, Ordering::Relaxed) {
+            log::warn!("[osd] brightness OSD dropped , OSD window was never created");
+        }
         return;
+    }
+    // Logged only once the window exists, so "level=…" really means the overlay
+    // was posted (the audit had 0 `[osd]` lines and no way to tell).
+    let previous = LAST_LOGGED_BRIGHTNESS.swap(level, Ordering::Relaxed);
+    if previous == level {
+        log::debug!("[osd] brightness OSD: level={level} (refresh)");
+    } else {
+        log::info!("[osd] brightness OSD: level={level}");
     }
     let hwnd = HWND(raw as *mut core::ffi::c_void);
     // SAFETY: hwnd was created by CreateWindowExW in run_message_loop and
@@ -178,27 +197,8 @@ pub fn show_brightness_osd(level: u8) {
 /// Stores the state and shows the appropriate icon and label.
 /// Safe to call from any thread.
 pub fn show_mic_mute_osd(muted: bool) {
-    *state().mic_muted.lock().unwrap() = muted;
     log::info!("[osd] Mic mute OSD: muted={}", muted);
     // Icon: U+E8D4 = MicOff (Segoe MDL2), U+E720 = Microphone (active)
-    let (mode, icon) = if muted {
-        (1u8, 0xE8D4u16)
-    } else {
-        (2u8, 0xE720u16)
-    };
-    show_notification_osd(mode, icon);
-}
-
-/// Toggle mic mute state and show OSD.
-/// Use from Win32 HID consumer path where the resulting state is not known.
-/// Safe to call from any thread.
-pub fn show_mic_mute_osd_toggle() {
-    let muted = {
-        let mut g = state().mic_muted.lock().unwrap();
-        *g ^= true;
-        *g
-    };
-    log::info!("[osd] Mic mute OSD (toggle): muted={}", muted);
     let (mode, icon) = if muted {
         (1u8, 0xE8D4u16)
     } else {
@@ -240,7 +240,7 @@ pub fn show_performance_osd(mode: crate::state::PerformanceMode) {
     show_notification_osd(4, icon);
 }
 
-/// Internal helper — set mode+icon, post WM_OSD_NOTIF.
+/// Internal helper , set mode+icon, post WM_OSD_NOTIF.
 /// Public notification entry point for non-keyboard notifications
 /// (e.g. IoT power events). `mode` selects the pill style; `icon_cp` is a
 /// Segoe MDL2 codepoint (e.g. 0xE7E8 = plug). Thread-safe.
@@ -270,10 +270,10 @@ fn show_notification_osd(mode: u8, icon_cp: u16) {
     }
 }
 
-// ── WASAPI mic mute query — replaced by local toggle state (see OsdState.mic_muted) ─
-// The mic key is a TOGGLE: pressing it toggles the mute state.
-// We track that toggle locally. This avoids a WASAPI COM dependency and is
-// equally correct once the key has been pressed at least once.
+// The OSD is a pure renderer: it never tracks mic state itself. Callers pass
+// the state the capture endpoint actually reports (`hw::mic::set_system_mic_mute_osd`
+// / `toggle_system_mic_mute_osd`), so a stale internal flag cannot make the icon
+// disagree with the hardware.
 
 // ── Message loop (dedicated thread) ──────────────────────────────────────────
 
@@ -420,18 +420,18 @@ unsafe fn start_show_animation(hwnd: HWND) {
     let phase = *state().anim_phase.lock().unwrap();
     match phase {
         1 => {
-            // Already fading in — just repaint with the new level; let the
+            // Already fading in , just repaint with the new level; let the
             // ongoing animation finish naturally.
             let _ = InvalidateRect(hwnd, None, true);
         }
         2 => {
-            // Fully visible — extend the hide countdown and repaint.
+            // Fully visible , extend the hide countdown and repaint.
             let _ = KillTimer(hwnd, TIMER_HIDE);
             let _ = SetTimer(hwnd, TIMER_HIDE, HIDE_MS, None);
             let _ = InvalidateRect(hwnd, None, true);
         }
         _ => {
-            // Hidden (0) or fading out (3) — play the full enter animation.
+            // Hidden (0) or fading out (3) , play the full enter animation.
             let _ = KillTimer(hwnd, TIMER_HIDE);
             let _ = KillTimer(hwnd, TIMER_ANIM);
             *state().spin_frame.lock().unwrap() = 0;
@@ -641,7 +641,7 @@ unsafe fn paint_notification(hwnd: HWND) {
     if mode == 1 || mode == 2 {
         // ── Mic mute / active ─────────────────────────────────────────────────
         // Side-by-side, space-evenly: 420 / 3 = 140 → icon at X=140, text at X=280.
-        // Both vertically centred — icon centre ≈ Y 74, text block centre ≈ Y 75.
+        // Both vertically centred , icon centre ≈ Y 74, text block centre ≈ Y 75.
         const ICN_SZ: i32 = 67;
         const CX_R: i32 = 280; // centre of right text zone
         let accent = if mode == 1 {
@@ -650,7 +650,7 @@ unsafe fn paint_notification(hwnd: HWND) {
             rgb(60, 200, 110)
         };
 
-        // Icon — coloured, left third, vertically centred.
+        // Icon , coloured, left third, vertically centred.
         SetTextColor(hdc, accent);
         let hf = new_mdl2_font(ICN_SZ);
         let old_f = SelectObject(hdc, hf);
@@ -658,7 +658,7 @@ unsafe fn paint_notification(hwnd: HWND) {
         SelectObject(hdc, old_f);
         let _ = DeleteObject(hf);
 
-        // "Microphone" — font -20, muted-gray, right column.
+        // "Microphone" , font -20, muted-gray, right column.
         SetTextColor(hdc, TEXT2_CLR);
         let hf2 = new_segoe_font(-20, 400);
         let old_f2 = SelectObject(hdc, hf2);
@@ -667,7 +667,7 @@ unsafe fn paint_notification(hwnd: HWND) {
         SelectObject(hdc, old_f2);
         let _ = DeleteObject(hf2);
 
-        // "Muted" / "Active" — font -37, bold, accent colour, right column.
+        // "Muted" / "Active" , font -37, bold, accent colour, right column.
         SetTextColor(hdc, accent);
         let hf3 = new_segoe_font(-37, 700);
         let old_f3 = SelectObject(hdc, hf3);
@@ -686,7 +686,7 @@ unsafe fn paint_notification(hwnd: HWND) {
         let accent = COLORREF(*state().perf_accent.lock().unwrap());
         let mode_name = state().perf_mode_name.lock().unwrap().clone();
 
-        // Icon — coloured, left third, vertically centred.
+        // Icon , coloured, left third, vertically centred.
         SetTextColor(hdc, accent);
         let hf = new_mdl2_font(ICN_SZ);
         let old_f = SelectObject(hdc, hf);
@@ -694,7 +694,7 @@ unsafe fn paint_notification(hwnd: HWND) {
         SelectObject(hdc, old_f);
         let _ = DeleteObject(hf);
 
-        // "Performance Mode" — font -20, muted-gray, right column.
+        // "Performance Mode" , font -20, muted-gray, right column.
         SetTextColor(hdc, TEXT2_CLR);
         let hf2 = new_segoe_font(-20, 400);
         let old_f2 = SelectObject(hdc, hf2);
@@ -703,7 +703,7 @@ unsafe fn paint_notification(hwnd: HWND) {
         SelectObject(hdc, old_f2);
         let _ = DeleteObject(hf2);
 
-        // Mode name — font -37, bold, accent colour, right column.
+        // Mode name , font -37, bold, accent colour, right column.
         SetTextColor(hdc, accent);
         let hf3 = new_segoe_font(-37, 700);
         let old_f3 = SelectObject(hdc, hf3);
@@ -715,7 +715,7 @@ unsafe fn paint_notification(hwnd: HWND) {
         // ── Keyboard backlight ────────────────────────────────────────────────
         // Icon: 70 px, white keyboard icon, vertically centred.
         const ICN_SZ: i32 = 47;
-        // Icon — white, near top, centred at CX.
+        // Icon , white, near top, centred at CX.
         SetTextColor(hdc, ICON_CLR);
         let hf = new_mdl2_font(ICN_SZ);
         let old_f = SelectObject(hdc, hf);
@@ -726,7 +726,7 @@ unsafe fn paint_notification(hwnd: HWND) {
         // Map raw byte to (bar_fill_pct, label).
         let (pct, level_lbl) = keyboard_level_info(*state().kbl_level.lock().unwrap());
 
-        // "Keyboard Light" label — font -19, muted-gray, centred.
+        // "Keyboard Light" label , font -19, muted-gray, centred.
         SetTextColor(hdc, TEXT2_CLR);
         let hf2 = new_segoe_font(-19, 400);
         let old_f2 = SelectObject(hdc, hf2);
@@ -749,13 +749,13 @@ unsafe fn paint_notification(hwnd: HWND) {
         SelectObject(hdc, old_br2);
         let _ = DeleteObject(HGDIOBJ(br_track.0));
 
-        // Fill — proportional to pct (0, 33, 66, 100).
+        // Fill , proportional to pct (0, 33, 66, 100).
         let fill_w = pct * BAR_W / 100;
         if fill_w >= BAR_HT {
             let fill_clr = match pct {
-                1..=33 => rgb(80, 140, 220), // 33%  — dim blue
-                34..=66 => BAR_FILL,         // 66%  — accent blue
-                _ => rgb(255, 200, 80),      // 100% — amber/gold
+                1..=33 => rgb(80, 140, 220), // 33%  , dim blue
+                34..=66 => BAR_FILL,         // 66%  , accent blue
+                _ => rgb(255, 200, 80),      // 100% , amber/gold
             };
             let br_fill = CreateSolidBrush(fill_clr);
             let old_br3 = SelectObject(hdc, HGDIOBJ(br_fill.0));
@@ -772,7 +772,7 @@ unsafe fn paint_notification(hwnd: HWND) {
             let _ = DeleteObject(HGDIOBJ(br_fill.0));
         }
 
-        // Level label — font -23, semi-bold, white, centred below bar.
+        // Level label , font -23, semi-bold, white, centred below bar.
         SetTextColor(hdc, TEXT_CLR);
         let hf3 = new_segoe_font(-23, 600);
         let old_f3 = SelectObject(hdc, hf3);
@@ -806,7 +806,7 @@ unsafe fn paint_brightness(hwnd: HWND) {
     let pen_null = HGDIOBJ(GetStockObject(NULL_PEN).0);
     let orig_pen = SelectObject(hdc, pen_null);
 
-    // 1. Colorkey fill — rounded pill corners appear transparent.
+    // 1. Colorkey fill , rounded pill corners appear transparent.
     let br_key = CreateSolidBrush(COLORKEY);
     let _ = FillRect(
         hdc,
@@ -842,7 +842,7 @@ unsafe fn paint_brightness(hwnd: HWND) {
         DEFAULT_CHARSET.0 as u32,
         OUT_DEFAULT_PRECIS.0 as u32,
         CLIP_DEFAULT_PRECIS.0 as u32,
-        4, // ANTIALIASED_QUALITY — works better under world transforms
+        4, // ANTIALIASED_QUALITY , works better under world transforms
         0,
         w!("Segoe MDL2 Assets"),
     );
@@ -1045,11 +1045,6 @@ mod tests {
     fn test_atomic_initial_osd_mode() {
         // 0 = brightness mode
         assert_eq!(*state().mode.lock().unwrap(), 0);
-    }
-
-    #[test]
-    fn test_atomic_initial_mic_muted() {
-        assert!(!*state().mic_muted.lock().unwrap());
     }
 
     #[test]

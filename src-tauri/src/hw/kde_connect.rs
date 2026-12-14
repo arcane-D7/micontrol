@@ -20,13 +20,13 @@
 //! certificates (fingerprint = device identity). This MVP is **non-TLS
 //! plaintext JSON only**: it can discover devices and reach permissive
 //! debug/`pairing: false` peers, but a stock KDE Connect device will refuse
-//! unauthenticated plugin messages. This is intentional — wiring the TLS
+//! unauthenticated plugin messages. This is intentional , wiring the TLS
 //! cert/fingerprint trust store is out of scope for this sprint and is
 //! isolated here so nothing else in MiControl is affected.
 
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use rand::RngCore;
@@ -53,7 +53,7 @@ pub struct KdeIdentityBody {
     pub incoming_capabilities: Vec<String>,
     #[serde(default)]
     pub outgoing_capabilities: Vec<String>,
-    /// When present (e.g. `false`) a peer accepts unpaired plugin messages —
+    /// When present (e.g. `false`) a peer accepts unpaired plugin messages ,
     /// this MVP relies on that for ping, otherwise TLS pairing is required.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pairing: Option<bool>,
@@ -85,7 +85,7 @@ pub struct KdeDevice {
 }
 
 /// Stable per-process device id (kept inside the UDP payload, like LocalSend's
-/// fingerprint — prevents us from "discovering" our own broadcast echo).
+/// fingerprint , prevents us from "discovering" our own broadcast echo).
 fn device_id() -> &'static str {
     DEVICE_ID.get_or_init(|| {
         let mut bytes = [0u8; 16];
@@ -144,7 +144,7 @@ pub fn parse_identity_payload(payload: &[u8], src: SocketAddr) -> Result<KdeDevi
         return Err("self packet".into());
     }
 
-    // Modern KDE Connect UDP identity does not carry the TCP port — callers
+    // Modern KDE Connect UDP identity does not carry the TCP port , callers
     // fall back to the well-known 1716 (see discover_devices).
     Ok(KdeDevice {
         device_id: body.device_id,
@@ -159,12 +159,25 @@ pub fn parse_identity_payload(payload: &[u8], src: SocketAddr) -> Result<KdeDevi
 }
 
 // NOTE: KDE Connect's UDP identity does NOT carry a TCP port field in modern
-// versions — the TCP port is discovered via the handshake. We therefore keep
+// versions , the TCP port is discovered via the handshake. We therefore keep
 // `tcp_port` discoverable via the TCP identity exchange, defaulting to the
 // well-known 1716 when a peer does not negotiate otherwise.
 
+/// Unit tests must not open wildcard sockets. Windows treats every test-binary
+/// hash as a new application, so a single `0.0.0.0` bind raises a firewall
+/// prompt on every `cargo test`. Live LAN discovery is opt-in and explicit.
+fn live_lan_tests_allowed() -> bool {
+    !cfg!(test) || std::env::var_os("MI_ALLOW_LIVE_LAN_TESTS").is_some()
+}
+
 /// Discover KDE Connect devices on the LAN for `duration`.
 pub async fn discover_devices(duration: Duration) -> Vec<KdeDevice> {
+    if !live_lan_tests_allowed() {
+        log::debug!(
+            "[kde_connect] discovery skipped in tests; set MI_ALLOW_LIVE_LAN_TESTS=1 for live LAN"
+        );
+        return Vec::new();
+    }
     let socket = match discovery_socket() {
         Ok(s) => s,
         Err(_) => return Vec::new(),
@@ -206,7 +219,12 @@ pub async fn discover_devices(duration: Duration) -> Vec<KdeDevice> {
 
 /// Async UDP socket for discovery (broadcast + dual behavior).
 fn discovery_socket() -> std::io::Result<tokio::net::UdpSocket> {
-    let std_sock = std::net::UdpSocket::bind("0.0.0.0:0")?;
+    // Bind the well-known KDE Connect discovery port (1716) instead of an
+    // ephemeral one: inbound announcements arrive on 1716, and a fixed port is
+    // what makes a deterministic firewall rule possible. An ephemeral bind used
+    // to both break inbound discovery AND pop the Windows firewall dialog on
+    // every run (no rule could ever cover a moving port).
+    let std_sock = std::net::UdpSocket::bind(("0.0.0.0", KDE_UDP_PORT))?;
     std_sock.set_nonblocking(true)?;
     std_sock.set_broadcast(true)?;
     tokio::net::UdpSocket::from_std(std_sock)
@@ -230,7 +248,7 @@ pub async fn send_ping(device: &KdeDevice, timeout: Duration) -> Result<bool, St
     let mut stream = stream;
 
     // Non-TLS MVP: try an identity handshake first so permissive peers accept
-    // the plugin traffic (pairing:false); failures are non-fatal — the ping
+    // the plugin traffic (pairing:false); failures are non-fatal , the ping
     // alone is enough for peers that skip the handshake.
     let identity = serde_json::to_vec(&build_identity()).unwrap_or_default();
     let _ = stream.write_all(&identity).await;
@@ -267,23 +285,6 @@ pub async fn send_ping(device: &KdeDevice, timeout: Duration) -> Result<bool, St
     }
     let text = String::from_utf8_lossy(&buffer);
     Ok(text.contains("kdeconnect.ping.reply"))
-}
-
-// ── Shared discovery cache (for status/UI refresh) ──────────────────────────
-
-static CACHE: OnceLock<Arc<Mutex<Vec<KdeDevice>>>> = OnceLock::new();
-
-pub fn cache() -> &'static Arc<Mutex<Vec<KdeDevice>>> {
-    CACHE.get_or_init(|| Arc::new(Mutex::new(Vec::new())))
-}
-
-/// Refresh the shared cache with a bounded discovery sweep.
-pub async fn refresh_cache(duration: Duration) -> Vec<KdeDevice> {
-    let devs = discover_devices(duration).await;
-    if let Ok(mut c) = cache().lock() {
-        *c = devs.clone();
-    }
-    devs
 }
 
 #[cfg(test)]
@@ -352,6 +353,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "live LAN discovery: needs MI_ALLOW_LIVE_LAN_TESTS=1; without it the guard returns empty and no socket/firewall prompt is created"]
     fn discover_returns_empty_without_network() {
         let rt = tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -379,7 +381,7 @@ mod tests {
             incoming_capabilities: vec![],
             pairing_optional: false,
         };
-        // Must return a Result (Err is fine) — no hang, no panic.
+        // Must return a Result (Err is fine) , no hang, no panic.
         let _ = rt.block_on(send_ping(&dev, Duration::from_millis(500)));
     }
 }

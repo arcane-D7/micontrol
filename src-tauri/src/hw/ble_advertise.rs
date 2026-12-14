@@ -1,5 +1,5 @@
 #![cfg(windows)]
-//! BLE advertising (PC discoverability) — MIOT-38 Round 3.
+//! BLE advertising (PC discoverability) , MIOT-38 Round 3.
 //!
 //! Windows can advertise a Bluetooth LE service with
 //! `BluetoothLEAdvertisementPublisher`, which makes this PC visible to phones
@@ -15,7 +15,7 @@
 //!
 //! The publisher is started/stopped on a dedicated thread that owns a
 //! single-threaded COM apartment (WinRT requires one). Because Tauri's async
-//! runtime is multi-threaded, we never touch WinRT objects from it — the
+//! runtime is multi-threaded, we never touch WinRT objects from it , the
 //! publisher is owned by the advertising thread and reported through a plain
 //! shared status.
 
@@ -197,7 +197,7 @@ fn advertise_loop(name: String) {
         .unwrap_or(BluetoothLEAdvertisementPublisherStatus::Created);
     match status {
         BluetoothLEAdvertisementPublisherStatus::Started => {
-            log::info!("[ble_advertise] publisher Started — PC now BLE-discoverable as '{name}'");
+            log::info!("[ble_advertise] publisher Started , PC now BLE-discoverable as '{name}'");
         }
         BluetoothLEAdvertisementPublisherStatus::Aborted => {
             log::warn!("[ble_advertise] publisher Aborted (radio off / not supported)");
@@ -225,7 +225,7 @@ fn advertise_loop(name: String) {
         if state().running.load(Ordering::SeqCst)
             && publisher.Status().ok() == Some(BluetoothLEAdvertisementPublisherStatus::Aborted)
         {
-            log::warn!("[ble_advertise] publisher aborted by OS — retrying in 10s");
+            log::warn!("[ble_advertise] publisher aborted by OS , retrying in 10s");
             let _ = publisher.Stop();
             std::thread::sleep(std::time::Duration::from_secs(10));
             let _ = publisher.Start();

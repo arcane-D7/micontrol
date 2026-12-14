@@ -1,4 +1,4 @@
-//! Privacy commands — GDPR Art.20 data portability.
+//! Privacy commands , GDPR Art.20 data portability.
 //!
 //! Exports all user data as a ZIP archive so the user can obtain a copy
 //! of their data in a machine-readable format.
@@ -9,12 +9,14 @@ use tauri::{AppHandle, Manager};
 use zip::write::SimpleFileOptions;
 use zip::CompressionMethod;
 
+use crate::util::process_spawn::{self, SpawnPolicy};
+
 /// Files that contain user data and should be included in the GDPR export.
 ///
-/// S29-003: Added `ai_usage.json` — contains total_requests, token counts,
+/// S29-003: Added `ai_usage.json` , contains total_requests, token counts,
 /// estimated_cost_usd, and model_usage (per-model request counts). This is
 /// personal usage data under GDPR Art.20 (data portability).
-/// S27-003: nonces.json excluded — internal anti-replay cache, not user data.
+/// S27-003: nonces.json excluded , internal anti-replay cache, not user data.
 const USER_DATA_FILES: &[&str] = &[
     "hardware_profile.json",
     "hotkeys.json",
@@ -25,7 +27,7 @@ const USER_DATA_FILES: &[&str] = &[
     "ai_usage.json",
 ];
 
-/// Export all user data as a ZIP archive (GDPR Art.20 — Right to data portability).
+/// Export all user data as a ZIP archive (GDPR Art.20 , Right to data portability).
 ///
 /// Collects all user data files and creates a ZIP archive containing them.
 /// Returns the path to the created ZIP file.
@@ -65,7 +67,7 @@ pub async fn export_user_data(app: AppHandle) -> Result<String, String> {
 
     let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
 
-    // Add user data files — search local_data_dir first (where they're actually written),
+    // Add user data files , search local_data_dir first (where they're actually written),
     // then fall back to app_data_dir for older installations.
     for &filename in USER_DATA_FILES {
         let local_path = local_dir.join(filename);
@@ -76,7 +78,7 @@ pub async fn export_user_data(app: AppHandle) -> Result<String, String> {
         } else if app_path.exists() {
             std::fs::read(&app_path).map_err(|e| format!("Cannot read {filename}: {e}"))?
         } else {
-            continue; // File doesn't exist in either location — skip.
+            continue; // File doesn't exist in either location , skip.
         };
 
         zip.start_file(filename, options)
@@ -142,7 +144,7 @@ pub async fn export_user_data(app: AppHandle) -> Result<String, String> {
 /// Open a file path in the system file explorer (selects the file).
 ///
 /// The path must resolve to within the app data directory or the export
-/// (temp) directory — arbitrary paths are rejected to prevent directory
+/// (temp) directory , arbitrary paths are rejected to prevent directory
 /// traversal attacks.
 #[tauri::command]
 pub async fn reveal_in_explorer(app: AppHandle, path: String) -> Result<(), String> {
@@ -171,9 +173,11 @@ pub async fn reveal_in_explorer(app: AppHandle, path: String) -> Result<(), Stri
     #[cfg(windows)]
     {
         // S27-002: Pass canonical path to explorer.exe to prevent TOCTOU.
-        std::process::Command::new("explorer.exe")
-            .args(["/select,", &canonical.to_string_lossy()])
-            .spawn()
+        // B7: spawn through the windowless helper; Quiet never affects the
+        // Explorer window itself, only any child console.
+        let mut cmd = std::process::Command::new("explorer.exe");
+        cmd.args(["/select,", &canonical.to_string_lossy()]);
+        process_spawn::spawn_detached(&mut cmd, SpawnPolicy::Quiet)
             .map_err(|e| format!("Cannot open explorer: {e}"))?;
     }
 
@@ -211,17 +215,17 @@ pub async fn open_external_url(_app: AppHandle, url: String) -> Result<(), Strin
 
     #[cfg(windows)]
     {
-        std::process::Command::new("rundll32.exe")
-            .args(["url.dll,FileProtocolHandler", &url])
-            .spawn()
+        let mut cmd = std::process::Command::new("rundll32.exe");
+        cmd.args(["url.dll,FileProtocolHandler", &url]);
+        process_spawn::spawn_detached(&mut cmd, SpawnPolicy::Quiet)
             .map_err(|e| format!("Cannot open browser: {e}"))?;
     }
     #[cfg(not(windows))]
     {
         let _ = app;
-        std::process::Command::new("xdg-open")
-            .arg(&url)
-            .spawn()
+        let mut cmd = std::process::Command::new("xdg-open");
+        cmd.arg(&url);
+        process_spawn::spawn_detached(&mut cmd, SpawnPolicy::Quiet)
             .map_err(|e| format!("Cannot open browser: {e}"))?;
     }
 

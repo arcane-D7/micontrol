@@ -5,7 +5,7 @@
  * surface tokens win over the `prefers-color-scheme` media query:
  *
  *   html:root.tray-window:not([data-theme='light'])
- *     = (0,3,1) — beats `:root:not([data-theme=light])` (0,2,0).
+ *     = (0,3,1) , beats `:root:not([data-theme=light])` (0,2,0).
  *
  * Commit `4386c5e` later reverted it back to `.tray-window` (0,1,0),
  * which loses to the media-query rule and re-introduces ghosted/tran-
@@ -45,11 +45,11 @@ describe('S65-001: S63 tray theme-specificity regression', () => {
   beforeAll(() => {
     const file = findBuiltCss();
     if (!file || !existsSync(file)) {
-      // Build hasn't run yet — skip gracefully. The health-check pipeline
+      // Build hasn't run yet , skip gracefully. The health-check pipeline
       // always runs the build before tests, so this only triggers when
       // running vitest standalone without a build step.
       console.warn(
-        '[TrayThemeRegression] dist/ build not found — skipping. ' +
+        '[TrayThemeRegression] dist/ build not found: skipping. ' +
           'Run `pnpm run build` first, or run the full health-check.',
       );
       return;
