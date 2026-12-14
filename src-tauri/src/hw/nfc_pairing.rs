@@ -18,6 +18,7 @@
 //! TNF_WELL_KNOWN / RTD_TEXT encoding (ISO/IEC 18092 NFC Data Exchange
 //! Format): header byte + language length + language code + UTF-8 payload.
 
+use crate::hw::errors::{HardwareError, HardwareResult};
 use serde::{Deserialize, Serialize};
 
 /// NDEF well-known type name formats (TNF).
@@ -146,13 +147,13 @@ pub struct NfcHandshake {
 
 impl NfcHandshake {
     /// Encode the handshake to a portable JSON string.
-    pub fn to_json(&self) -> Result<String, String> {
-        serde_json::to_string(self).map_err(|e| format!("handshake encode: {e}"))
+    pub fn to_json(&self) -> HardwareResult<String> {
+        serde_json::to_string(self).map_err(|e| HardwareError::Other(format!("handshake encode: {e}")))
     }
 }
 
 /// Build the NDEF text record carrying `handshake` (RFC-friendly JSON text).
-pub fn build_handshake_record(handshake: &NfcHandshake) -> Result<NdefRecord, String> {
+pub fn build_handshake_record(handshake: &NfcHandshake) -> HardwareResult<NdefRecord> {
     Ok(NdefRecord::text(&handshake.to_json()?))
 }
 
@@ -218,17 +219,17 @@ pub struct NfcCustomResult {
 }
 
 /// Build a custom NFC tag payload. Never panics; returns Err on invalid input.
-pub fn build_custom_tag(req: &NfcCustomRequest) -> Result<NfcCustomResult, String> {
+pub fn build_custom_tag(req: &NfcCustomRequest) -> HardwareResult<NfcCustomResult> {
     match req.kind {
-        NfcTagKind::PairHandshake => Err("use nfc_guidance for pairing".into()),
+        NfcTagKind::PairHandshake => Err(HardwareError::Other("use nfc_guidance for pairing".into())),
         NfcTagKind::Uri => {
             let uri = req.target.trim();
             if uri.is_empty() {
-                return Err("URI target must not be empty".into());
+                return Err(HardwareError::Other("URI target must not be empty".into()));
             }
             // Accept web URLs and app deep links (scheme://…).
             if !uri.contains(':') {
-                return Err("URI must include a scheme (e.g. https:// or app://)".into());
+                return Err(HardwareError::Other("URI must include a scheme (e.g. https:// or app://)".into()));
             }
             let rec = NdefRecord::uri(uri);
             Ok(NfcCustomResult {
@@ -240,10 +241,10 @@ pub fn build_custom_tag(req: &NfcCustomRequest) -> Result<NfcCustomResult, Strin
         NfcTagKind::Text => {
             let txt = req.target.trim();
             if txt.is_empty() {
-                return Err("text must not be empty".into());
+                return Err(HardwareError::Other("text must not be empty".into()));
             }
             if txt.len() > 300 {
-                return Err("text is too long for an NFC tag (max 300 chars)".into());
+                return Err(HardwareError::Other("text is too long for an NFC tag (max 300 chars)".into()));
             }
             let rec = NdefRecord::text(txt);
             Ok(NfcCustomResult {
@@ -259,10 +260,10 @@ pub fn build_custom_tag(req: &NfcCustomRequest) -> Result<NfcCustomResult, Strin
             let action = req.target.trim().to_ascii_lowercase();
             const ALLOWED: &[&str] = &["lock", "unlock", "presence", "status"];
             if !ALLOWED.contains(&action.as_str()) {
-                return Err(format!(
+                return Err(HardwareError::Other(format!(
                     "Unknown action '{action}'. Allowed: {}",
                     ALLOWED.join(", ")
-                ));
+                )));
             }
             let uri = format!("micontrol://action/{action}");
             let rec = NdefRecord::uri(&uri);
@@ -452,7 +453,7 @@ mod tests {
             target: "example.com".into(),
         })
         .unwrap_err();
-        assert!(err.contains("scheme"));
+        assert!(err.to_string().contains("scheme"));
     }
 
     #[test]
@@ -495,7 +496,7 @@ mod tests {
             target: "rm -rf".into(),
         })
         .unwrap_err();
-        assert!(err.contains("Unknown action"));
+        assert!(err.to_string().contains("Unknown action"));
     }
 
     /// Minimal base64 decode for tests (mirrors the standard engine).

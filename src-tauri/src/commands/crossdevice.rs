@@ -296,7 +296,7 @@ pub fn nfc_guidance(
 pub fn nfc_build_custom(
     request: crate::hw::nfc_pairing::NfcCustomRequest,
 ) -> HardwareResult<crate::hw::nfc_pairing::NfcCustomResult> {
-    crate::hw::nfc_pairing::build_custom_tag(&request).map_err(HardwareError::Other)
+    crate::hw::nfc_pairing::build_custom_tag(&request)
 }
 
 /// Open the Phone Link pairing wizard via the `ms-phone-link:` deep link
