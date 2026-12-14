@@ -49,6 +49,16 @@ describe('FanControl: no RPM sensor', () => {
     render(<FanControl fan={makeFan()} onModeChange={vi.fn()} />);
     expect(screen.getByText(/27\.9°/)).toBeInTheDocument();
   });
+
+  it('renders an explicit unavailable value when GPU and ambient readings are null', () => {
+    render(
+      <FanControl
+        fan={makeFan({ gpu_temp_celsius: null, ambient_temp_celsius: null })}
+        onModeChange={vi.fn()}
+      />,
+    );
+    expect(screen.getAllByText('–').length).toBeGreaterThan(0);
+  });
 });
 
 describe('FanControl: real sensor', () => {
@@ -77,6 +87,26 @@ describe('FanControl: set_fan_mode result', () => {
 
     await waitFor(() => expect(onModeChange).toHaveBeenCalledWith('fixed', 50));
     expect(await screen.findByText(/no RPM control: profile 'Balanced'/i)).toBeInTheDocument();
+  });
+
+  it('does not report success when the backend says the write was not applied', async () => {
+    const onModeChange = vi.fn().mockResolvedValue({
+      applied: false,
+      method: 'registry',
+      rpm_control: false,
+      warning: 'The EC did not confirm the requested mode.',
+      ec_verified: false,
+    });
+    render(<FanControl fan={makeFan()} onModeChange={onModeChange} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Off/i }));
+
+    await waitFor(() => expect(onModeChange).toHaveBeenCalledWith('off', undefined));
+    expect(
+      await screen.findByText('The EC did not confirm the requested mode.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Auto/i }).className).toMatch(/active/);
+    expect(screen.getByRole('button', { name: /Off/i }).className).not.toMatch(/active/);
   });
 
   it('keeps the slider on the stored request, not on a measurement', async () => {

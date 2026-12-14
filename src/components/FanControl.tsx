@@ -42,12 +42,20 @@ export default function FanControl({ fan, onModeChange }: Props) {
     try {
       const result = await onModeChange(m, m === 'fixed' ? speed : undefined);
       setLastResult(result ?? null);
+      if (!result?.applied) {
+        setMode(previous);
+        addToast({
+          message: result?.warning ?? t('fan.error'),
+          type: 'error',
+        });
+        return;
+      }
       // The command reports what actually changed. When the platform cannot
       // honour the request (no RPM control, no fan stop) the toast carries the
       // caveat instead of a bare "applied".
       addToast({
-        message: result?.warning ?? t('fan.applied'),
-        type: result?.warning ? 'info' : 'success',
+        message: result.warning ?? t('fan.applied'),
+        type: result.warning ? 'info' : 'success',
       });
     } catch (e) {
       // Nothing was applied , don't leave the button highlighted as if it were.
@@ -179,13 +187,12 @@ export default function FanControl({ fan, onModeChange }: Props) {
             {t('fan.temperature')}
           </div>
           <div className="card-value" style={{ fontSize: 22 }}>
-            {fan.gpu_temp_celsius != null ? `${fan.gpu_temp_celsius}°` : 'N/A'}
+            {fan.gpu_temp_celsius != null ? `${fan.gpu_temp_celsius}°` : '–'}
           </div>
-          {fan.ambient_temp_celsius != null && (
-            <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-              {t('fan.ambient')}: {fan.ambient_temp_celsius.toFixed(1)}°
-            </div>
-          )}
+          <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+            {t('fan.ambient')}:{' '}
+            {fan.ambient_temp_celsius != null ? `${fan.ambient_temp_celsius.toFixed(1)}°` : '–'}
+          </div>
         </div>
       </div>
 
