@@ -1577,7 +1577,7 @@ fn parse_ec_pipe_response(response: &str, cmd: &str) -> HardwareResult<serde_jso
 /// Send an iot_get command to the ecram_service pipe and return the JSON response.
 fn send_ec_pipe_command(cmd: &str) -> HardwareResult<serde_json::Value> {
     let request = format!(r#"{{"op":"iot_get","cmd":"{cmd}"}}"#);
-    let response = crate::hw::ecram::send_pipe_request(&request).map_err(HardwareError::Other)?;
+    let response = crate::hw::ecram::send_pipe_request(&request)?;
     parse_ec_pipe_response(&response, cmd)
 }
 

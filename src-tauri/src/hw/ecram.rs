@@ -1381,7 +1381,7 @@ const PIPE_PROBE_RETRIES: u32 = 4;
 fn open_ecram_pipe_with_retry(
     path_w: &[u16],
     retries: u32,
-) -> Result<windows::Win32::Foundation::HANDLE, String> {
+) -> HardwareResult<windows::Win32::Foundation::HANDLE> {
     use windows::Win32::Foundation::{HANDLE, INVALID_HANDLE_VALUE};
     use windows::Win32::Storage::FileSystem::{
         CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
@@ -1407,13 +1407,13 @@ fn open_ecram_pipe_with_retry(
 
         match opened {
             Ok(h) if h != INVALID_HANDLE_VALUE => return Ok(h),
-            Ok(_) => return Err("INVALID_HANDLE_VALUE opening pipe".to_string()),
+            Ok(_) => return Err(HardwareError::Other("INVALID_HANDLE_VALUE opening pipe".to_string())),
             Err(e) => {
                 let code = e.code();
                 let busy = code == windows::core::HRESULT(0x8007_00E7_u32 as i32);
                 let transient_absent = code == windows::core::HRESULT(0x8007_0002_u32 as i32);
                 if (!busy && !transient_absent) || attempt == retries {
-                    return Err(format!("Open pipe: {e}"));
+                    return Err(HardwareError::Other(format!("Open pipe: {e}")));
                 }
                 log::debug!(
                     target: "hw::ecram::pipe",
@@ -1426,7 +1426,7 @@ fn open_ecram_pipe_with_retry(
         }
     }
 
-    Err("Open pipe: retry budget exhausted".to_string())
+    Err(HardwareError::Other("Open pipe: retry budget exhausted".to_string()))
 }
 
 /// Send a JSON request to the custom IoTService.exe pipe server and return
@@ -1435,7 +1435,7 @@ fn open_ecram_pipe_with_retry(
 /// This is the generic pipe client used by EC command protocol queries.
 /// Returns `Err` if the pipe is not available or the request fails.
 #[cfg(windows)]
-pub fn send_pipe_request(request: &str) -> Result<String, String> {
+pub fn send_pipe_request(request: &str) -> HardwareResult<String> {
     use std::os::windows::ffi::OsStrExt;
     use std::time::{Duration, Instant};
     use windows::Win32::Foundation::{ERROR_NO_DATA, ERROR_PIPE_LISTENING};
@@ -1459,9 +1459,9 @@ pub fn send_pipe_request(request: &str) -> Result<String, String> {
     // Only a pipe that refuses even NOWAIT must be rejected, otherwise a
     // missing response would hang the blocking task forever.
     if configure_pipe_read_mode(handle) == PipeReadMode::Blocking {
-        return Err(
+        return Err(HardwareError::Other(
             "EC pipe refuses non-blocking mode; refusing an unbounded ReadFile".to_string(),
-        );
+        ));
     }
 
     // Write request
@@ -1474,7 +1474,7 @@ pub fn send_pipe_request(request: &str) -> Result<String, String> {
             Some(&mut written),
             None,
         )
-        .map_err(|e| format!("WriteFile: {e}"))?;
+        .map_err(|e| HardwareError::Other(format!("WriteFile: {e}")))?;
     }
 
     // Read response with a bounded wait. Partial reads are handled until the
@@ -1502,11 +1502,11 @@ pub fn send_pipe_request(request: &str) -> Result<String, String> {
                 std::thread::sleep(Duration::from_millis(10));
                 continue;
             }
-            return Err(if no_data {
+            return Err(HardwareError::Other(if no_data {
                 "ReadFile timeout waiting for ecram_service response".to_string()
             } else {
                 format!("ReadFile: {e}")
-            });
+            }));
         }
         if bytes_read == 0 {
             // PIPE_NOWAIT byte-mode reads can report success with zero bytes
@@ -1528,15 +1528,17 @@ pub fn send_pipe_request(request: &str) -> Result<String, String> {
     // S67: handle closed by `_pipe_guard` on drop.
 
     if total_read == 0 {
-        return Err("No response from pipe".to_string());
+        return Err(HardwareError::Other("No response from pipe".to_string()));
     }
 
     Ok(String::from_utf8_lossy(&response_buf[..total_read]).to_string())
 }
 
 #[cfg(not(windows))]
-pub fn send_pipe_request(_request: &str) -> Result<String, String> {
-    Err("Pipe client only supported on Windows".to_string())
+pub fn send_pipe_request(_request: &str) -> HardwareResult<String> {
+    Err(HardwareError::Other(
+        "Pipe client only supported on Windows".to_string(),
+    ))
 }
 
 /// Read ECRAM via the custom IoTService.exe named pipe broker.
