@@ -744,12 +744,13 @@
     "applied": "Setting saved",
     "error": "Failed to apply touchpad setting",
     "applyFailed": "Touchpad: hardware write failed",
-    "toastSensitivity": "Sensitivity applied",
+    "toastSensitivity": "Sensitivity",
     "toastHaptics": "Haptic feedback",
-    "toastHapticsIntensity": "Vibration intensity applied",
+    "toastHapticsIntensity": "Vibration intensity",
     "toastGestureScreenshot": "Gesture screenshot",
-    "toastRepress": "Repress applied",
-    "toastEdgeSlide": "Edge slide"
+    "toastRepress": "Repress",
+    "toastEdgeSlide": "Edge slide",
+    "toastUnverified": "{setting}: request accepted, hardware state not verified{value}"
   },
   "touchpadHelp": {
     "summary": "Where to touch, and how",

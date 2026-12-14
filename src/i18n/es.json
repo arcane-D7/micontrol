@@ -744,12 +744,13 @@
     "applied": "Ajuste guardado",
     "error": "Error al aplicar ajuste del touchpad",
     "applyFailed": "Touchpad: fallo de escritura de hardware",
-    "toastSensitivity": "Sensibilidad aplicada",
+    "toastSensitivity": "Sensibilidad",
     "toastHaptics": "Respuesta háptica",
-    "toastHapticsIntensity": "Intensidad de vibración aplicada",
+    "toastHapticsIntensity": "Intensidad de vibración",
     "toastGestureScreenshot": "Captura por gesto",
-    "toastRepress": "Repress aplicado",
-    "toastEdgeSlide": "Edge slide"
+    "toastRepress": "Repress",
+    "toastEdgeSlide": "Edge slide",
+    "toastUnverified": "{setting}: solicitud aceptada, estado del hardware no verificado{value}"
   },
   "touchpadHelp": {
     "summary": "Dónde tocar y cómo",
