@@ -55,6 +55,7 @@
 //! the UAC fallback; it is off by default and never applies to the two service
 //! `ensure_*` commands, which must never prompt at boot.
 
+use crate::hw::errors::{HardwareError, HardwareResult};
 use crate::util::auth;
 use crate::util::rate_limit::MessageRateLimiter;
 use crate::util::schtasks::{self, TaskDecision};
@@ -1926,7 +1927,7 @@ async fn run_via_service_pipe(
     let content = match result {
         Ok(c) => c,
         Err(e) => {
-            if e.starts_with("No response from bridge service") {
+            if e.to_string().starts_with("No response from bridge service") {
                 note_pipe_timeout("empty read");
             }
             // Rate-limited: with a wedged pipe (C-01) this line repeated
@@ -1936,7 +1937,7 @@ async fn run_via_service_pipe(
                     "Bridge service pipe request failed: {e} , falling back to scheduled task path"
                 )
             });
-            return Err(ServicePipeError::Transport(e));
+            return Err(ServicePipeError::Transport(e.to_string()));
         }
     };
 
@@ -1987,7 +1988,7 @@ async fn run_via_service_pipe(
 /// never block the calling thread indefinitely (a previous synchronous
 /// `ReadFile` could hang forever and stall the whole elevated-command chain).
 #[cfg(windows)]
-fn pipe_request(body: &str) -> Result<String, String> {
+fn pipe_request(body: &str) -> HardwareResult<String> {
     use std::os::windows::ffi::OsStrExt;
     use windows::core::PCWSTR;
     use windows::Win32::Foundation::{
@@ -2058,13 +2059,15 @@ fn pipe_request(body: &str) -> Result<String, String> {
                     ));
                     continue;
                 }
-                return Err(format!("Open bridge pipe: {e}"));
+                return Err(HardwareError::Other(format!("Open bridge pipe: {e}")));
             }
         }
     }
 
     if handle == INVALID_HANDLE_VALUE {
-        return Err("INVALID_HANDLE_VALUE opening bridge pipe".to_string());
+        return Err(HardwareError::Other(
+            "INVALID_HANDLE_VALUE opening bridge pipe".to_string(),
+        ));
     }
 
     // S67: RAII for the pipe handle as well. Before this, every early return
@@ -2079,7 +2082,7 @@ fn pipe_request(body: &str) -> Result<String, String> {
     // `write_result.map_err(...)?` below, which previously leaked it).
     let _event_guard = crate::util::win_handle::OwnedEvent::new(
         unsafe { CreateEventW(None, true, false, PCWSTR::null()) }
-            .map_err(|e| format!("CreateEventW bridge pipe: {e}"))?,
+            .map_err(|e| HardwareError::Other(format!("CreateEventW bridge pipe: {e}")))?,
     );
     let event = _event_guard.raw();
 
@@ -2129,7 +2132,8 @@ fn pipe_request(body: &str) -> Result<String, String> {
             }
         }
     }
-    write_result.map_err(|e| format!("WriteFile bridge pipe: {e}"))?;
+    write_result
+        .map_err(|e| HardwareError::Other(format!("WriteFile bridge pipe: {e}")))?;
 
     // Read the response via overlapped I/O with per-read bounded waits until
     // the full JSON object is received (ends with '}').
@@ -2190,7 +2194,9 @@ fn pipe_request(body: &str) -> Result<String, String> {
     // path, and leaked on every error path).
 
     if total_read == 0 {
-        return Err("No response from bridge service (timed out or empty)".to_string());
+        return Err(HardwareError::Other(
+            "No response from bridge service (timed out or empty)".to_string(),
+        ));
     }
     Ok(String::from_utf8_lossy(&response_buf[..total_read]).to_string())
 }
