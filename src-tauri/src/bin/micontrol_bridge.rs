@@ -37,6 +37,8 @@ use std::os::windows::ffi::OsStrExt;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 
+use micontrol_lib::hw::errors::{HardwareError, HardwareResult};
+
 // ── Constants ────────────────────────────────────────────────────────────────
 
 /// Named pipe name for the bridge service.
@@ -50,6 +52,13 @@ const PIPE_BUF_SIZE: u32 = 16384;
 /// Max command payload size (JSON).
 const MAX_MSG_BYTES: usize = 16384;
 
+fn bridge_error_message(error: &HardwareError) -> String {
+    match error {
+        HardwareError::Other(message) => message.clone(),
+        error => error.to_string(),
+    }
+}
+
 // ── Main ─────────────────────────────────────────────────────────────────────
 
 fn main() {
@@ -59,7 +68,10 @@ fn main() {
     match mode {
         "service" => {
             if let Err(e) = service::run() {
-                eprintln!("[micontrol_bridge] Service error: {e}");
+                eprintln!(
+                    "[micontrol_bridge] Service error: {}",
+                    bridge_error_message(&e)
+                );
                 std::process::exit(1);
             }
         }
@@ -73,14 +85,20 @@ fn main() {
         "install" => match install_service() {
             Ok(()) => println!("MiControlBridge service installed and started."),
             Err(e) => {
-                eprintln!("Failed to install MiControlBridge: {e}");
+                eprintln!(
+                    "Failed to install MiControlBridge: {}",
+                    bridge_error_message(&e)
+                );
                 std::process::exit(1);
             }
         },
         "uninstall" => match uninstall_service() {
             Ok(()) => println!("MiControlBridge service removed."),
             Err(e) => {
-                eprintln!("Failed to remove MiControlBridge: {e}");
+                eprintln!(
+                    "Failed to remove MiControlBridge: {}",
+                    bridge_error_message(&e)
+                );
                 std::process::exit(1);
             }
         },
@@ -113,7 +131,7 @@ fn main() {
                     std::process::exit(0);
                 }
                 Err(e) => {
-                    eprintln!("install-update failed: {e}");
+                    eprintln!("install-update failed: {}", bridge_error_message(&e));
                     std::process::exit(1);
                 }
             }
@@ -160,7 +178,7 @@ fn main() {
                     std::process::exit(0);
                 }
                 Err(e) => {
-                    eprintln!("auto-update failed: {e}");
+                    eprintln!("auto-update failed: {}", bridge_error_message(&e));
                     std::process::exit(1);
                 }
             }
@@ -192,7 +210,7 @@ fn current_exe() -> String {
 /// install. The long create retry loop below is the actual wait mechanism
 /// (1072 is transient and retried), so failing to observe deletion here must
 /// not be fatal , aborting guarantees a broken install, retrying usually wins.
-fn remove_service_wait(name: &str) -> Result<(), String> {
+fn remove_service_wait(name: &str) -> HardwareResult<()> {
     use micontrol_lib::util::win_service;
 
     // S58 FIX: disable SCM crash auto-restart BEFORE stopping. The service is
@@ -247,7 +265,7 @@ fn remove_service_wait(name: &str) -> Result<(), String> {
 }
 
 /// Install the MiControlBridge Windows service (requires admin).
-fn install_service() -> Result<(), String> {
+fn install_service() -> HardwareResult<()> {
     use micontrol_lib::util::win_service::{
         self, CreateSpec, FailureAction, ServiceErrorControl, ServiceStartType,
     };
@@ -296,7 +314,7 @@ fn install_service() -> Result<(), String> {
                     );
                     std::thread::sleep(std::time::Duration::from_millis(RETRY_DELAY_MS));
                 } else {
-                    return Err(format!("service create failed: {e}"));
+                    return Err(HardwareError::Other(format!("service create failed: {e}")));
                 }
             }
         }
@@ -321,7 +339,9 @@ fn install_service() -> Result<(), String> {
         // `sc start` + `sc query` fallback.
         match win_service::query(SERVICE_NAME) {
             Ok(info) if info.state == win_service::ServiceState::Running => {}
-            _ => return Err(format!("service start failed: {e}")),
+            _ => {
+                return Err(HardwareError::Other(format!("service start failed: {e}")));
+            }
         }
     }
 
@@ -329,7 +349,7 @@ fn install_service() -> Result<(), String> {
 }
 
 /// Uninstall the MiControlBridge Windows service (requires admin).
-fn uninstall_service() -> Result<(), String> {
+fn uninstall_service() -> HardwareResult<()> {
     use micontrol_lib::util::win_service;
 
     // Fire-and-forget stop + settle pause, exactly like the old
@@ -337,7 +357,8 @@ fn uninstall_service() -> Result<(), String> {
     let _ = win_service::stop_request(SERVICE_NAME);
     std::thread::sleep(std::time::Duration::from_millis(700));
     // Absent (1060) is fine; anything else real fails the uninstall.
-    win_service::delete(SERVICE_NAME).map_err(|e| format!("service delete failed: {e}"))?;
+    win_service::delete(SERVICE_NAME)
+        .map_err(|e| HardwareError::Other(format!("service delete failed: {e}")))?;
     // Wait for the entry to actually disappear (handles may linger).
     let _ = remove_service_wait(SERVICE_NAME);
     Ok(())
@@ -357,7 +378,7 @@ fn uninstall_service() -> Result<(), String> {
 /// app for the logged-on user.
 ///
 /// Returns the bridge's JSON reply (pretty-printed) on success.
-fn relay_install_update(installer_path: Option<String>) -> Result<String, String> {
+fn relay_install_update(installer_path: Option<String>) -> HardwareResult<String> {
     // leak-check: audited , every exit path closes the handle explicitly (S67).
     use std::ffi::OsStr;
     use std::os::windows::ffi::OsStrExt;
@@ -411,7 +432,9 @@ fn relay_install_update(installer_path: Option<String>) -> Result<String, String
         .map_err(|e| format!("Open bridge pipe: {e}"))?
     };
     if handle == INVALID_HANDLE_VALUE {
-        return Err("INVALID_HANDLE_VALUE opening bridge pipe".to_string());
+        return Err(HardwareError::Other(
+            "INVALID_HANDLE_VALUE opening bridge pipe".to_string(),
+        ));
     }
 
     let mut written = 0u32;
@@ -500,7 +523,9 @@ fn relay_install_update(installer_path: Option<String>) -> Result<String, String
     }
 
     if read_result.is_empty() {
-        return Err("Bridge returned no response".to_string());
+        return Err(HardwareError::Other(
+            "Bridge returned no response".to_string(),
+        ));
     }
 
     // Pretty-print the bridge's JSON reply.
@@ -524,13 +549,15 @@ fn now_unix_ms() -> u64 {
 /// This is the CLI/MCP hook for "instalar a versão beta que queremos e o
 /// instalador faz isso sozinho": point this at a fresh setup.exe URL and the
 /// whole update runs silently via the bridge.
-fn relay_auto_update(url: Option<String>) -> Result<String, String> {
+fn relay_auto_update(url: Option<String>) -> HardwareResult<String> {
     let url = url.ok_or_else(|| {
         "auto-update requires a URL: micontrol_bridge auto-update <installer_url> (or set the beta feed)".to_string()
     })?;
     let url = url.trim();
     if url.is_empty() {
-        return Err("auto-update: empty installer URL".to_string());
+        return Err(HardwareError::Other(
+            "auto-update: empty installer URL".to_string(),
+        ));
     }
 
     // ── Download the installer (blocking via a local tokio runtime) ─────────
@@ -546,16 +573,16 @@ fn relay_auto_update(url: Option<String>) -> Result<String, String> {
     if !filename.to_lowercase().ends_with(".exe")
         && !filename.to_lowercase().ends_with("_payload.zip")
     {
-        return Err(format!(
+        return Err(HardwareError::Other(format!(
             "auto-update: downloaded file is not a MiControl installer (.exe) or payload (_payload.zip): {filename}"
-        ));
+        )));
     }
 
     let dest = temp_dir.join(filename);
     eprintln!("[auto-update] Downloading {url} -> {}", dest.display());
 
     let rt = tokio::runtime::Runtime::new().map_err(|e| format!("tokio runtime: {e}"))?;
-    let result: Result<(), String> = rt.block_on(async {
+    let result: HardwareResult<()> = rt.block_on(async {
         let client = reqwest::Client::builder()
             .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) MiControl/0.2")
             .timeout(std::time::Duration::from_secs(600))
@@ -600,7 +627,7 @@ mod service {
 
     static SHUTDOWN: AtomicBool = AtomicBool::new(false);
 
-    pub fn run() -> Result<(), String> {
+    pub fn run() -> HardwareResult<()> {
         let mut name_w: Vec<u16> = OsString::from(SERVICE_NAME)
             .encode_wide()
             .chain(Some(0))
@@ -619,7 +646,7 @@ mod service {
 
         unsafe {
             StartServiceCtrlDispatcherW(table.as_ptr())
-                .map_err(|e| format!("StartServiceCtrlDispatcherW: {e}"))?;
+                .map_err(|e| HardwareError::Other(format!("StartServiceCtrlDispatcherW: {e}")))?;
         }
         Ok(())
     }
@@ -1345,7 +1372,7 @@ mod pipe_server {
 
         let mut response = match dispatch_with_auth(request_str) {
             Ok(data) => serde_json::json!({ "ok": true, "data": data }),
-            Err(e) => serde_json::json!({ "ok": false, "error": e }),
+            Err(e) => serde_json::json!({ "ok": false, "error": bridge_error_message(&e) }),
         };
         if !request_id.is_null() {
             response["request_id"] = request_id;
@@ -1362,7 +1389,7 @@ mod pipe_server {
 
     /// Verify HMAC + freshness, then execute the command via the library
     /// elevated dispatcher. Returns the `data` value on success.
-    fn dispatch_with_auth(request_str: &str) -> Result<serde_json::Value, String> {
+    fn dispatch_with_auth(request_str: &str) -> HardwareResult<serde_json::Value> {
         let mut payload: serde_json::Value =
             serde_json::from_str(request_str).map_err(|e| format!("Invalid JSON request: {e}"))?;
 
@@ -1472,10 +1499,12 @@ mod pipe_server {
         if result["ok"].as_bool().unwrap_or(false) {
             Ok(result["data"].clone())
         } else {
-            Err(result["error"]
-                .as_str()
-                .unwrap_or("Bridge dispatch failed")
-                .to_string())
+            Err(HardwareError::Other(
+                result["error"]
+                    .as_str()
+                    .unwrap_or("Bridge dispatch failed")
+                    .to_string(),
+            ))
         }
     }
 
