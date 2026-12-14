@@ -14,7 +14,7 @@ import { getLanguage } from '../../hooks/useI18n';
 const NBSP = '\u00a0';
 
 /** O valor honesto para "o hardware não reporta isto". */
-export const EMPTY = 'N/A';
+export const EMPTY = '–';
 
 function formatter(digits: number): Intl.NumberFormat {
   try {
