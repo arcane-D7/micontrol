@@ -9,6 +9,7 @@ use tauri::{AppHandle, Manager};
 use zip::write::SimpleFileOptions;
 use zip::CompressionMethod;
 
+use crate::hw::errors::ErrorResponse;
 use crate::util::process_spawn::{self, SpawnPolicy};
 
 /// Files that contain user data and should be included in the GDPR export.
@@ -36,7 +37,7 @@ const USER_DATA_FILES: &[&str] = &[
 /// AND `local_data_dir()` (`%LOCALAPPDATA%\MiControl`), because security-sensitive
 /// files (ai_usage.json, hotkeys.json, etc.) are stored in the latter.
 #[tauri::command]
-pub async fn export_user_data(app: AppHandle) -> Result<String, String> {
+pub async fn export_user_data(app: AppHandle) -> Result<String, ErrorResponse> {
     let app_data = app
         .path()
         .app_data_dir()
@@ -147,10 +148,10 @@ pub async fn export_user_data(app: AppHandle) -> Result<String, String> {
 /// (temp) directory , arbitrary paths are rejected to prevent directory
 /// traversal attacks.
 #[tauri::command]
-pub async fn reveal_in_explorer(app: AppHandle, path: String) -> Result<(), String> {
+pub async fn reveal_in_explorer(app: AppHandle, path: String) -> Result<(), ErrorResponse> {
     let p = PathBuf::from(&path);
     if !p.exists() {
-        return Err(format!("File does not exist: {path}"));
+        return Err(format!("File does not exist: {path}").into());
     }
 
     // Resolve the canonical path to prevent traversal tricks (e.g. "..\..").
@@ -167,7 +168,7 @@ pub async fn reveal_in_explorer(app: AppHandle, path: String) -> Result<(), Stri
 
     let is_allowed = canonical.starts_with(&app_data) || canonical.starts_with(&export_dir);
     if !is_allowed {
-        return Err("Access denied: path is outside the allowed directories".to_string());
+        return Err("Access denied: path is outside the allowed directories".to_string().into());
     }
 
     #[cfg(windows)]
@@ -191,7 +192,7 @@ pub async fn reveal_in_explorer(app: AppHandle, path: String) -> Result<(), Stri
 /// arbitrary protocols (file://, ms-settings:, etc.) if a caller is ever
 /// tricked into passing a malicious value.
 #[tauri::command]
-pub async fn open_external_url(_app: AppHandle, url: String) -> Result<(), String> {
+pub async fn open_external_url(_app: AppHandle, url: String) -> Result<(), ErrorResponse> {
     const ALLOWED_HOSTS: &[&str] = &[
         "github.com",
         "www.github.com",
@@ -204,13 +205,13 @@ pub async fn open_external_url(_app: AppHandle, url: String) -> Result<(), Strin
 
     let parsed = url::Url::parse(&url).map_err(|e| format!("Invalid URL: {e}"))?;
     if parsed.scheme() != "https" {
-        return Err("Only https:// URLs are allowed".into());
+        return Err("Only https:// URLs are allowed".to_string().into());
     }
     let host = parsed
         .host_str()
         .ok_or_else(|| "URL has no host".to_string())?;
     if !ALLOWED_HOSTS.contains(&host.to_ascii_lowercase().as_str()) {
-        return Err(format!("Host not allowed: {host}"));
+        return Err(format!("Host not allowed: {host}").into());
     }
 
     #[cfg(windows)]

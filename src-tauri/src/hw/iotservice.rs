@@ -446,23 +446,27 @@ fn derive_aes_key(key: &[u8]) -> [u8; 32] {
 /// Encrypt a WiFi password using AES-256-GCM with a raw key.
 ///
 /// Returns `{nonce_hex}:{ciphertext_hex}` (ciphertext includes the GCM tag).
-fn encrypt_with_key(password: &str, key: &[u8], nonce_hex: &str) -> Result<String, String> {
+fn encrypt_with_key(password: &str, key: &[u8], nonce_hex: &str) -> HardwareResult<String> {
     use aes_gcm::{aead::Aead, Aes256Gcm, KeyInit, Nonce};
 
-    let nonce_bytes = hex::decode(nonce_hex).map_err(|e| format!("Invalid nonce: {e}"))?;
+    let nonce_bytes = hex::decode(nonce_hex)
+        .map_err(|e| HardwareError::Other(format!("Invalid nonce: {e}")))?;
     // AES-GCM requires a 12-byte nonce; truncate the 16-byte nonce to 12 bytes
     let nonce_12: Vec<u8> = nonce_bytes.into_iter().take(12).collect();
     if nonce_12.len() != 12 {
-        return Err("AES-GCM nonce must be at least 12 bytes".to_string());
+        return Err(HardwareError::Other(
+            "AES-GCM nonce must be at least 12 bytes".to_string(),
+        ));
     }
 
     let aes_key = derive_aes_key(key);
-    let cipher = Aes256Gcm::new_from_slice(&aes_key).map_err(|e| format!("AES key error: {e}"))?;
+    let cipher = Aes256Gcm::new_from_slice(&aes_key)
+        .map_err(|e| HardwareError::Other(format!("AES key error: {e}")))?;
     let nonce = Nonce::from_slice(&nonce_12);
 
     let ciphertext = cipher
         .encrypt(nonce, password.as_bytes())
-        .map_err(|e| format!("AES-GCM encryption failed: {e}"))?;
+        .map_err(|e| HardwareError::Other(format!("AES-GCM encryption failed: {e}")))?;
 
     let encrypted_hex: String = ciphertext.iter().map(|b| format!("{b:02x}")).collect();
     Ok(format!("{nonce_hex}:{encrypted_hex}"))
@@ -472,41 +476,48 @@ fn encrypt_with_key(password: &str, key: &[u8], nonce_hex: &str) -> Result<Strin
 ///
 /// Input format: `{nonce_hex}:{ciphertext_hex}`
 #[cfg(test)]
-fn decrypt_with_key(encrypted: &str, key: &[u8]) -> Result<String, String> {
+fn decrypt_with_key(encrypted: &str, key: &[u8]) -> HardwareResult<String> {
     use aes_gcm::{aead::Aead, Aes256Gcm, KeyInit, Nonce};
 
     let parts: Vec<&str> = encrypted.splitn(2, ':').collect();
     if parts.len() != 2 {
-        return Err("Invalid encrypted password format".to_string());
+        return Err(HardwareError::Other(
+            "Invalid encrypted password format".to_string(),
+        ));
     }
     let nonce_hex = parts[0];
     let encrypted_hex = parts[1];
 
-    let nonce_bytes = hex::decode(nonce_hex).map_err(|e| format!("Invalid nonce: {e}"))?;
+    let nonce_bytes = hex::decode(nonce_hex)
+        .map_err(|e| HardwareError::Other(format!("Invalid nonce: {e}")))?;
     // AES-GCM requires a 12-byte nonce; truncate the 16-byte nonce to 12 bytes
     let nonce_12: Vec<u8> = nonce_bytes.into_iter().take(12).collect();
     if nonce_12.len() != 12 {
-        return Err("AES-GCM nonce must be at least 12 bytes".to_string());
+        return Err(HardwareError::Other(
+            "AES-GCM nonce must be at least 12 bytes".to_string(),
+        ));
     }
 
-    let encrypted_bytes =
-        hex::decode(encrypted_hex).map_err(|e| format!("Invalid ciphertext: {e}"))?;
+    let encrypted_bytes = hex::decode(encrypted_hex)
+        .map_err(|e| HardwareError::Other(format!("Invalid ciphertext: {e}")))?;
 
     let aes_key = derive_aes_key(key);
-    let cipher = Aes256Gcm::new_from_slice(&aes_key).map_err(|e| format!("AES key error: {e}"))?;
+    let cipher = Aes256Gcm::new_from_slice(&aes_key)
+        .map_err(|e| HardwareError::Other(format!("AES key error: {e}")))?;
     let nonce = Nonce::from_slice(&nonce_12);
 
     let plaintext = cipher
         .decrypt(nonce, encrypted_bytes.as_ref())
-        .map_err(|e| format!("AES-GCM decryption failed: {e}"))?;
+        .map_err(|e| HardwareError::Other(format!("AES-GCM decryption failed: {e}")))?;
 
-    String::from_utf8(plaintext).map_err(|e| format!("Decrypted password is not valid UTF-8: {e}"))
+    String::from_utf8(plaintext)
+        .map_err(|e| HardwareError::Other(format!("Decrypted password is not valid UTF-8: {e}")))
 }
 
 /// Encrypt a WiFi password using the shared HMAC key.
 ///
 /// Returns a hex-encoded string: `{nonce_hex}:{encrypted_hex}`.
-fn encrypt_wifi_password(password: &str) -> Result<String, String> {
+fn encrypt_wifi_password(password: &str) -> HardwareResult<String> {
     let key = crate::util::auth::get_or_create_key()?;
     let nonce_hex = crate::util::auth::generate_nonce();
     encrypt_with_key(password, &key, &nonce_hex)
@@ -1566,7 +1577,7 @@ fn parse_ec_pipe_response(response: &str, cmd: &str) -> HardwareResult<serde_jso
 /// Send an iot_get command to the ecram_service pipe and return the JSON response.
 fn send_ec_pipe_command(cmd: &str) -> HardwareResult<serde_json::Value> {
     let request = format!(r#"{{"op":"iot_get","cmd":"{cmd}"}}"#);
-    let response = crate::hw::ecram::send_pipe_request(&request).map_err(HardwareError::Other)?;
+    let response = crate::hw::ecram::send_pipe_request(&request)?;
     parse_ec_pipe_response(&response, cmd)
 }
 
