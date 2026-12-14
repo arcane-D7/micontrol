@@ -152,6 +152,7 @@ windows = { version = "0.58", features = [
   "Win32_Security_Authentication_Identity",
   "Win32_Security_Cryptography",
   "Win32_Security_Cryptography_Catalog",
+  "Win32_Security_WinTrust",
   "Win32_System_SystemInformation",
   "Win32_UI_Shell_Common",
   "Win32_System_WinRT",

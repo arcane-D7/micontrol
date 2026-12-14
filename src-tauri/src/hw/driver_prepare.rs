@@ -29,6 +29,20 @@ pub struct SignatureInfo {
     pub sha256: String,
     pub trusted: bool,
 }
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct ProofResult {
+    pub id: String,
+    pub ok: bool,
+    pub detail: String,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct InstallDecision {
+    pub allowed: bool,
+    pub proofs: Vec<ProofResult>,
+    pub blockers: Vec<String>,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct PrepareDriverInstall {
     pub status: String,
@@ -41,7 +55,8 @@ pub struct PrepareDriverInstall {
     pub signature: Vec<SignatureInfo>,
     /// Package trust status. `unverified` until SetupAPI validates CAT-to-INF/SYS.
     pub signature_status: String,
-    /// Always false in this read-only phase; no install path is implemented.
+    /// Resultado das provas, sem executar qualquer instalação.
+    pub proofs: Vec<ProofResult>,
     pub can_install: bool,
     pub blockers: Vec<String>,
     pub staged_path: Option<String>,
@@ -72,10 +87,34 @@ fn validate_content_length(actual: u64, expected: Option<u64>) -> HardwareResult
     }
 }
 
-fn install_allowed(_blockers: &[String]) -> bool {
-    // Phase 2 deliberately has no installation path. Keep this fail-closed even
-    // if later callers accidentally pass an empty blocker list.
-    false
+fn catalog_covers_members(members: &[String], required: &[String]) -> bool {
+    !required.is_empty()
+        && required.iter().all(|required| {
+            members
+                .iter()
+                .any(|member| member.eq_ignore_ascii_case(required))
+        })
+}
+
+fn version_is_newer(installed: Option<&str>, candidate: Option<&str>) -> bool {
+    compare_versions(installed, candidate, true) == "Atualizar"
+}
+
+fn decision_from_checks(checks: Vec<(String, bool, String)>) -> InstallDecision {
+    let proofs: Vec<ProofResult> = checks
+        .into_iter()
+        .map(|(id, ok, detail)| ProofResult { id, ok, detail })
+        .collect();
+    let blockers = proofs
+        .iter()
+        .filter(|proof| !proof.ok)
+        .map(|proof| proof.id.clone())
+        .collect::<Vec<_>>();
+    InstallDecision {
+        allowed: blockers.is_empty(),
+        proofs,
+        blockers,
+    }
 }
 
 fn err(s: impl Into<String>) -> HardwareError {
@@ -340,29 +379,42 @@ async fn download(item: &DriverCatalogItem, id: &str) -> HardwareResult<(PathBuf
 }
 
 #[cfg(windows)]
-fn verify_authenticode(path: &Path, expected: &str) -> HardwareResult<SignatureInfo> {
-    use std::process::Command;
-    let escaped = path.to_string_lossy().replace('\'', "''");
-    let script=format!("$s=Get-AuthenticodeSignature -LiteralPath '{escaped}'; [pscustomobject]@{{Status=$s.Status.ToString();Signer=$s.SignerCertificate.Subject}} | ConvertTo-Json -Compress");
-    let mut command = Command::new("powershell.exe");
-    command.args(["-NoProfile", "-NonInteractive", "-Command", &script]);
-    let output = crate::util::process_spawn::run_capture(&mut command, Duration::from_secs(15))
-        .map_err(|e| err(e.to_string()))?;
-    if !output.status.success() {
-        return Err(err("Falha WinVerifyTrust/Authenticode"));
-    }
-    let v: serde_json::Value =
-        serde_json::from_slice(&output.stdout).map_err(|e| err(e.to_string()))?;
-    let signer = v["Signer"].as_str().unwrap_or("").to_string();
-    let trusted = v["Status"].as_str() == Some("Valid")
-        && !expected.trim().is_empty()
-        && signer
-            .to_ascii_lowercase()
-            .contains(&expected.to_ascii_lowercase());
+fn verify_authenticode(path: &Path, _expected: &str) -> HardwareResult<SignatureInfo> {
+    use std::{os::windows::ffi::OsStrExt, ptr};
+    use windows::core::PCWSTR;
+    use windows::Win32::{
+        Foundation::HWND,
+        Security::WinTrust::{
+            WinVerifyTrust, WINTRUST_ACTION_GENERIC_VERIFY_V2, WINTRUST_DATA, WINTRUST_DATA_0,
+            WINTRUST_FILE_INFO, WTD_CHOICE_FILE, WTD_REVOKE_NONE, WTD_UI_NONE,
+        },
+    };
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+    let mut file = WINTRUST_FILE_INFO {
+        cbStruct: std::mem::size_of::<WINTRUST_FILE_INFO>() as u32,
+        pcwszFilePath: PCWSTR(wide.as_ptr()),
+        ..Default::default()
+    };
+    let mut data = WINTRUST_DATA {
+        cbStruct: std::mem::size_of::<WINTRUST_DATA>() as u32,
+        dwUIChoice: WTD_UI_NONE,
+        fdwRevocationChecks: WTD_REVOKE_NONE,
+        dwUnionChoice: WTD_CHOICE_FILE,
+        Anonymous: WINTRUST_DATA_0 { pFile: &mut file },
+        ..Default::default()
+    };
+    let mut action = WINTRUST_ACTION_GENERIC_VERIFY_V2;
+    let status = unsafe {
+        WinVerifyTrust(
+            HWND(ptr::null_mut()),
+            &mut action,
+            (&mut data as *mut WINTRUST_DATA).cast(),
+        )
+    };
     Ok(SignatureInfo {
-        signer: (!signer.is_empty()).then_some(signer),
+        signer: None,
         sha256: digest(path)?,
-        trusted,
+        trusted: status == 0,
     })
 }
 #[cfg(not(windows))]
@@ -387,10 +439,7 @@ pub async fn prepare(id: String) -> HardwareResult<PrepareDriverInstall> {
         .into_iter()
         .find(|i| i.id == id)
         .ok_or_else(|| err("Pacote não existe no catálogo validado"))?;
-    let mut blockers = vec![
-        "Assinatura do pacote por catálogo não verificada: falta validação SetupAPI/WinVerifyTrust CAT-INF-SYS".into(),
-        "Canal de instalação assistida não implementado nesta fase read-only".into(),
-    ];
+    let mut blockers = Vec::new();
     let (zip_path, hash) = download(&item, &id).await?;
     let temp = std::env::temp_dir().join(format!("micontrol-driver-{}-{}", id, std::process::id()));
     if temp.exists() {
@@ -427,14 +476,14 @@ pub async fn prepare(id: String) -> HardwareResult<PrepareDriverInstall> {
     }
     let mut all = Vec::new();
     files(&temp, &mut all)?;
-    for p in all {
+    for p in &all {
         let ext = p
             .extension()
             .and_then(|s| s.to_str())
             .unwrap_or("")
             .to_ascii_lowercase();
         if matches!(ext.as_str(), "exe" | "dll" | "sys" | "cat") {
-            match verify_authenticode(&p, expected) {
+            match verify_authenticode(p, expected) {
                 Ok(s) => {
                     if !s.trusted {
                         blockers.push(format!("Assinatura não confiável: {}", p.display()));
@@ -467,9 +516,99 @@ pub async fn prepare(id: String) -> HardwareResult<PrepareDriverInstall> {
         .map(|d| d.driver_version.as_str());
     let version = parsed.iter().find_map(|x| x.driver_version.clone());
     let comparison = compare_versions(inst, version.as_deref(), applicable);
-    if comparison == "InstaladoMaior" {
-        blockers.push("Downgrade bloqueado".into());
-    }
+    let cat_paths: Vec<&PathBuf> = all
+        .iter()
+        .filter(|p| {
+            p.extension()
+                .and_then(|s| s.to_str())
+                .is_some_and(|s| s.eq_ignore_ascii_case("cat"))
+        })
+        .collect();
+    let required = all
+        .iter()
+        .filter(|p| {
+            p.extension()
+                .and_then(|s| s.to_str())
+                .is_some_and(|s| matches!(s.to_ascii_lowercase().as_str(), "inf" | "sys"))
+        })
+        .filter_map(|p| p.file_name().and_then(|s| s.to_str()).map(str::to_owned))
+        .collect::<Vec<_>>();
+    let catalog_members = Vec::<String>::new();
+    let catalog_coverage =
+        cat_paths.len() == 1 && catalog_covers_members(&catalog_members, &required);
+    let catalog_trusted = signatures.iter().any(|s| {
+        s.trusted
+            && cat_paths
+                .iter()
+                .any(|p| digest(p).ok().as_deref() == Some(&s.sha256))
+    });
+    let sys_trusted = signatures.iter().any(|s| {
+        s.trusted
+            && all.iter().any(|p| {
+                p.extension()
+                    .and_then(|e| e.to_str())
+                    .is_some_and(|e| e.eq_ignore_ascii_case("sys"))
+                    && digest(p).ok().as_deref() == Some(&s.sha256)
+            })
+    });
+    let newer = version_is_newer(inst, version.as_deref());
+    let origin_ok = false; // Não existe SHA-256 esperado no catálogo validado.
+    let decision = decision_from_checks(vec![
+        (
+            "catalog_unreadable".into(),
+            catalog_coverage,
+            if catalog_coverage {
+                "CAT inclui INF e SYS".into()
+            } else {
+                "Não foi possível ler/confirmar os membros hash do CAT para INF e SYS".into()
+            },
+        ),
+        (
+            "catalog_untrusted".into(),
+            catalog_trusted,
+            if catalog_trusted {
+                "Assinatura do CAT considerada válida".into()
+            } else {
+                "WinVerifyTrust de catálogo com revogação da cadeia ainda não validado".into()
+            },
+        ),
+        (
+            "sys_untrusted".into(),
+            sys_trusted,
+            if sys_trusted {
+                "Assinatura embutida do SYS válida".into()
+            } else {
+                "Assinatura embutida do SYS não validada".into()
+            },
+        ),
+        (
+            "hwid_no_match".into(),
+            applicable,
+            if applicable {
+                "Hardware ID do INF corresponde ao inventário".into()
+            } else {
+                "Nenhum Hardware ID activo corresponde ao INF".into()
+            },
+        ),
+        (
+            "not_newer".into(),
+            newer,
+            format!(
+                "Versão instalada: {}; candidata: {}",
+                inst.unwrap_or("desconhecida"),
+                version.as_deref().unwrap_or("desconhecida")
+            ),
+        ),
+        (
+            "origin_unverified".into(),
+            origin_ok,
+            format!(
+                "URL: {}; SHA-256: {}; falta SHA-256 esperado no catálogo",
+                item.url, hash
+            ),
+        ),
+    ]);
+    blockers.extend(decision.blockers.clone());
     let primary = parsed.first();
     let result = PrepareDriverInstall {
         status: if blockers.is_empty() {
@@ -485,7 +624,8 @@ pub async fn prepare(id: String) -> HardwareResult<PrepareDriverInstall> {
         comparison,
         signature: signatures,
         signature_status: "unverified".into(),
-        can_install: install_allowed(&blockers),
+        proofs: decision.proofs,
+        can_install: decision.allowed,
         blockers,
         staged_path: Some(zip_path.to_string_lossy().into_owned()),
     };
@@ -511,9 +651,47 @@ mod tests {
         assert!(validate_sha256(&actual, &"0".repeat(64)).is_err());
         assert!(validate_content_length(7, Some(8)).is_err());
         assert!(validate_content_length(8, Some(8)).is_ok());
-        let blockers = vec!["signature unverified".to_owned()];
-        assert!(!install_allowed(&blockers));
-        assert!(!install_allowed(&[]));
+    }
+
+    #[test]
+    fn driver_proof_fixtures_fail_closed_for_invalid_evidence() {
+        let required = vec!["device.inf".to_owned(), "device.sys".to_owned()];
+        let valid_catalog = vec!["device.inf".to_owned(), "device.sys".to_owned()];
+        let invalid_catalog = vec!["other.inf".to_owned()];
+        assert!(catalog_covers_members(&valid_catalog, &required));
+        assert!(!catalog_covers_members(&invalid_catalog, &required));
+        assert!(!version_is_newer(Some("2.0"), Some("2.0")));
+        assert!(!version_is_newer(Some("3.0"), Some("2.0")));
+        assert!(!catalog_covers_members(
+            &valid_catalog,
+            &["missing.sys".into()]
+        ));
+
+        let decision = decision_from_checks(vec![
+            (
+                "catalog_unreadable".into(),
+                false,
+                "catalogo inválido".into(),
+            ),
+            ("hwid_no_match".into(), false, "sem correspondência".into()),
+        ]);
+        assert!(!decision.allowed);
+        assert_eq!(decision.blockers, ["catalog_unreadable", "hwid_no_match"]);
+    }
+
+    #[test]
+    fn valid_proofs_allow_decision_without_installing() {
+        let decision = decision_from_checks(vec![
+            (
+                "catalog_unreadable".into(),
+                true,
+                "CAT cobre INF/SYS".into(),
+            ),
+            ("not_newer".into(), true, "candidato superior".into()),
+        ]);
+        assert!(decision.allowed);
+        assert!(decision.blockers.is_empty());
+        assert_eq!(decision.proofs.len(), 2);
     }
 
     #[test]
