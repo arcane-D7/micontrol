@@ -148,7 +148,8 @@ pub struct NfcHandshake {
 impl NfcHandshake {
     /// Encode the handshake to a portable JSON string.
     pub fn to_json(&self) -> HardwareResult<String> {
-        serde_json::to_string(self).map_err(|e| HardwareError::Other(format!("handshake encode: {e}")))
+        serde_json::to_string(self)
+            .map_err(|e| HardwareError::Other(format!("handshake encode: {e}")))
     }
 }
 
@@ -221,7 +222,9 @@ pub struct NfcCustomResult {
 /// Build a custom NFC tag payload. Never panics; returns Err on invalid input.
 pub fn build_custom_tag(req: &NfcCustomRequest) -> HardwareResult<NfcCustomResult> {
     match req.kind {
-        NfcTagKind::PairHandshake => Err(HardwareError::Other("use nfc_guidance for pairing".into())),
+        NfcTagKind::PairHandshake => {
+            Err(HardwareError::Other("use nfc_guidance for pairing".into()))
+        }
         NfcTagKind::Uri => {
             let uri = req.target.trim();
             if uri.is_empty() {
@@ -229,7 +232,9 @@ pub fn build_custom_tag(req: &NfcCustomRequest) -> HardwareResult<NfcCustomResul
             }
             // Accept web URLs and app deep links (scheme://…).
             if !uri.contains(':') {
-                return Err(HardwareError::Other("URI must include a scheme (e.g. https:// or app://)".into()));
+                return Err(HardwareError::Other(
+                    "URI must include a scheme (e.g. https:// or app://)".into(),
+                ));
             }
             let rec = NdefRecord::uri(uri);
             Ok(NfcCustomResult {
@@ -244,7 +249,9 @@ pub fn build_custom_tag(req: &NfcCustomRequest) -> HardwareResult<NfcCustomResul
                 return Err(HardwareError::Other("text must not be empty".into()));
             }
             if txt.len() > 300 {
-                return Err(HardwareError::Other("text is too long for an NFC tag (max 300 chars)".into()));
+                return Err(HardwareError::Other(
+                    "text is too long for an NFC tag (max 300 chars)".into(),
+                ));
             }
             let rec = NdefRecord::text(txt);
             Ok(NfcCustomResult {

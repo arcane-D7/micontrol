@@ -1407,7 +1407,11 @@ fn open_ecram_pipe_with_retry(
 
         match opened {
             Ok(h) if h != INVALID_HANDLE_VALUE => return Ok(h),
-            Ok(_) => return Err(HardwareError::Other("INVALID_HANDLE_VALUE opening pipe".to_string())),
+            Ok(_) => {
+                return Err(HardwareError::Other(
+                    "INVALID_HANDLE_VALUE opening pipe".to_string(),
+                ))
+            }
             Err(e) => {
                 let code = e.code();
                 let busy = code == windows::core::HRESULT(0x8007_00E7_u32 as i32);
@@ -1426,7 +1430,9 @@ fn open_ecram_pipe_with_retry(
         }
     }
 
-    Err(HardwareError::Other("Open pipe: retry budget exhausted".to_string()))
+    Err(HardwareError::Other(
+        "Open pipe: retry budget exhausted".to_string(),
+    ))
 }
 
 /// Send a JSON request to the custom IoTService.exe pipe server and return
