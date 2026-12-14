@@ -540,11 +540,11 @@ mod wcs {
     struct Mscms(HMODULE);
 
     impl Mscms {
-        fn load() -> Result<Self, String> {
+        fn load() -> HardwareResult<Self> {
             unsafe {
                 LoadLibraryA(s!("mscms.dll"))
                     .map(Self)
-                    .map_err(|e| format!("cannot load mscms.dll: {e}"))
+                    .map_err(|e| HardwareError::Other(format!("cannot load mscms.dll: {e}")))
             }
         }
 
@@ -552,12 +552,13 @@ mod wcs {
             &self,
             name: &str,
             symbol: windows::core::PCSTR,
-        ) -> Result<unsafe extern "system" fn() -> isize, String> {
+        ) -> HardwareResult<unsafe extern "system" fn() -> isize> {
             unsafe {
                 // `windows-rs` returns the bare function pointer; NULL is what
                 // "this build does not export it" looks like.
-                GetProcAddress(self.0, symbol)
-                    .ok_or_else(|| format!("mscms.dll does not export {name}"))
+                GetProcAddress(self.0, symbol).ok_or_else(|| {
+                    HardwareError::Other(format!("mscms.dll does not export {name}"))
+                })
             }
         }
     }
@@ -589,12 +590,12 @@ mod wcs {
     /// `profile` the default ICC profile of a display (the modern equivalent of
     /// `SetICMProfile`). Writes the current user's association list, so it needs
     /// no elevation for a display the user owns.
-    pub fn associate_profile(device: &str, profile: &Path) -> Result<(), String> {
+    pub fn associate_profile(device: &str, profile: &Path) -> HardwareResult<()> {
         let profile = wide_os(profile.as_os_str());
-        let mut last_error = String::new();
+        let mut last_error: Option<HardwareError> = None;
         for name in device_names(device) {
             let device_w = wide(name);
-            let result = (|| -> Result<(), String> {
+            let result = (|| -> HardwareResult<()> {
                 let mscms = Mscms::load()?;
                 let proc = mscms.export(
                     "AssociateColorProfileWithDeviceW",
@@ -611,18 +612,18 @@ mod wcs {
                 if ok != 0 {
                     Ok(())
                 } else {
-                    Err(format!(
+                    Err(HardwareError::Other(format!(
                         "AssociateColorProfileWithDeviceW failed for {name} (error {})",
                         std::io::Error::last_os_error().raw_os_error().unwrap_or(0)
-                    ))
+                    )))
                 }
             })();
             match result {
                 Ok(()) => return Ok(()),
-                Err(e) => last_error = e,
+                Err(e) => last_error = Some(e),
             }
         }
-        Err(last_error)
+        Err(last_error.unwrap_or_else(|| HardwareError::Other(String::new())))
     }
 
     /// `WcsSetDefaultColorProfile(CURRENT_USER, device, CPT_ICC, CPST_NONE, 0,
@@ -642,10 +643,11 @@ mod wcs {
             // HardwareResult keeps this helper out of the legacy string-error
             // ratchet (check-error-catalog gate).
             let result = (|| -> HardwareResult<()> {
-                let mscms = Mscms::load().map_err(HardwareError::Other)?;
-                let proc = mscms
-                    .export("WcsSetDefaultColorProfile", s!("WcsSetDefaultColorProfile"))
-                    .map_err(HardwareError::Other)?;
+                let mscms = Mscms::load()?;
+                let proc = mscms.export(
+                    "WcsSetDefaultColorProfile",
+                    s!("WcsSetDefaultColorProfile"),
+                )?;
                 // BOOL WcsSetDefaultColorProfile(scope, device, cpt, cpst, id, name)
                 let set_profile: unsafe extern "system" fn(
                     u32,
@@ -687,12 +689,12 @@ mod wcs {
 
     /// `DisassociateColorProfileFromDeviceW(NULL, profile, device)` , removes one
     /// profile from the display's association list.
-    pub fn disassociate_profile(device: &str, profile: &Path) -> Result<(), String> {
+    pub fn disassociate_profile(device: &str, profile: &Path) -> HardwareResult<()> {
         let profile = wide_os(profile.as_os_str());
-        let mut last_error = String::new();
+        let mut last_error: Option<HardwareError> = None;
         for name in device_names(device) {
             let device_w = wide(name);
-            let result = (|| -> Result<(), String> {
+            let result = (|| -> HardwareResult<()> {
                 let mscms = Mscms::load()?;
                 let proc = mscms.export(
                     "DisassociateColorProfileFromDeviceW",
@@ -709,18 +711,18 @@ mod wcs {
                 if ok != 0 {
                     Ok(())
                 } else {
-                    Err(format!(
+                    Err(HardwareError::Other(format!(
                         "DisassociateColorProfileFromDeviceW failed for {name} (error {})",
                         std::io::Error::last_os_error().raw_os_error().unwrap_or(0)
-                    ))
+                    )))
                 }
             })();
             match result {
                 Ok(()) => return Ok(()),
-                Err(e) => last_error = e,
+                Err(e) => last_error = Some(e),
             }
         }
-        Err(last_error)
+        Err(last_error.unwrap_or_else(|| HardwareError::Other(String::new())))
     }
 
     /// Default ICC profile of `device`, as reported by
