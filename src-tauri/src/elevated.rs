@@ -12,6 +12,7 @@
 //!
 //! The main process polls the request-specific result file with a 15-second timeout.
 
+use crate::hw::errors::{HardwareError, HardwareResult};
 use crate::util::auth;
 use crate::util::panic::lock_or_recover;
 use crate::util::process_spawn;
@@ -54,7 +55,7 @@ const TASKKILL_TIMEOUT: Duration = Duration::from_secs(10);
 #[cfg(windows)]
 const SVC_INSTALL_TIMEOUT: Duration = Duration::from_secs(60);
 
-/// Format a spawn failure for the legacy `Result<Value, String>` wire while
+/// Format a spawn failure for the legacy `HardwareResult<Value>` wire while
 /// registering a timeout against the catalog: a timed-out child must never
 /// leave the command pending in the ledger, so the timeout is logged with
 /// its stable catalog id (`spawn.timeout`) and returned as a plain error.
@@ -112,7 +113,7 @@ pub fn run() {
                 .as_deref()
                 .map(result_path_for_request)
                 .unwrap_or_else(|| dir.join("elev_result.json"));
-            let result = make_err(e);
+            let result = make_err(e.to_string());
             let json = serde_json::to_string(&result)
                 .unwrap_or_else(|_| r#"{"ok":false,"error":"serialize_error"}"#.to_string());
             let _ = std::fs::write(&fallback_result_path, json);
@@ -1986,7 +1987,7 @@ pub fn dispatch_cmd(cmd: &str, args: Value) -> Value {
 /// Program Files, or in the dev target dir) and runs its `install` command.
 /// Returns a status object describing the outcome.
 #[cfg(windows)]
-fn install_bridge_service() -> Result<Value, String> {
+fn install_bridge_service() -> HardwareResult<Value> {
     use std::process::Command;
 
     // ── S68 (bridge hot-upgrade): a NEWER bridge in %LOCALAPPDATA% wins ────
@@ -2166,8 +2167,12 @@ fn install_bridge_service() -> Result<Value, String> {
     // the old SCM entry (stop wait bounded at 15 s) before re-creating it; on
     // expiry the child tree dies and the timeout reaches the ledger with its
     // catalog id instead of leaving the command pending forever.
-    let output = process_spawn::run_capture(&mut install, SVC_INSTALL_TIMEOUT)
-        .map_err(|e| spawn_error_string("Failed to run micontrol_bridge install", e))?;
+    let output = process_spawn::run_capture(&mut install, SVC_INSTALL_TIMEOUT).map_err(|e| {
+        HardwareError::Other(spawn_error_string(
+            "Failed to run micontrol_bridge install",
+            e,
+        ))
+    })?;
 
     let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
     let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
@@ -2182,8 +2187,10 @@ fn install_bridge_service() -> Result<Value, String> {
 }
 
 #[cfg(not(windows))]
-fn install_bridge_service() -> Result<Value, String> {
-    Err("Bridge service only supported on Windows".to_string())
+fn install_bridge_service() -> HardwareResult<Value> {
+    Err(HardwareError::NotSupported(
+        "Bridge service only supported on Windows".to_string(),
+    ))
 }
 
 /// S45-001: Launch a MiControl installer (NSIS setup) SILENTLY via the
@@ -2196,7 +2203,7 @@ fn install_bridge_service() -> Result<Value, String> {
 /// process (the installer's KillAppProcess would kill us mid-wait) and would
 /// also be pointless because the installer restarts the app via /R.
 #[cfg(windows)]
-fn install_update(installer: Option<Value>, paths: Option<Value>) -> Result<Value, String> {
+fn install_update(installer: Option<Value>, paths: Option<Value>) -> HardwareResult<Value> {
     use std::process::Command;
 
     // ── Resolve the installer path (accept single string or array) ─────────
@@ -2276,12 +2283,12 @@ fn install_update(installer: Option<Value>, paths: Option<Value>) -> Result<Valu
                 crate::bootstrap::shell_problem(&shell)
             );
             let result = crate::bootstrap::ensure_shell(&app_dir, None).map_err(|e| {
-                format!(
+                HardwareError::Other(format!(
                     "Setup shell unusable: {}. The automatic re-download also failed ({e}). \
                      The payload update was NOT started , MiControl is unchanged and still running. \
                      Reinstall MiControl (NSIS installer) to restore the decoupled updater.",
                     crate::bootstrap::shell_problem(&shell)
-                )
+                ))
             })?;
             log::info!(
                 "S65-002: bootstrapped setup shell to {} (downloaded={}, sig_verified={})",
@@ -2294,11 +2301,11 @@ fn install_update(installer: Option<Value>, paths: Option<Value>) -> Result<Valu
 
         // Hard gate: never spawn a shell that is still not a real binary.
         if !crate::bootstrap::is_valid_shell(&shell) {
-            return Err(format!(
+            return Err(HardwareError::Other(format!(
                 "Setup shell is still unusable after bootstrap: {}. \
                  The payload update was NOT started , MiControl is unchanged.",
                 crate::bootstrap::shell_problem(&shell)
-            ));
+            )));
         }
 
         // ── VAGA F4: Windows Firewall rules (best effort) ──────────────────
@@ -2371,7 +2378,9 @@ fn install_update(installer: Option<Value>, paths: Option<Value>) -> Result<Valu
         .args(["/S", "/P", "/UPDATE", "/R"])
         .creation_flags(CREATE_NO_WINDOW)
         .spawn()
-        .map_err(|e| format!("Failed to launch installer {installer_exe}: {e}"))?;
+        .map_err(|e| {
+            HardwareError::Other(format!("Failed to launch installer {installer_exe}: {e}"))
+        })?;
 
     let pid = child.id();
 
@@ -2385,8 +2394,10 @@ fn install_update(installer: Option<Value>, paths: Option<Value>) -> Result<Valu
 }
 
 #[cfg(not(windows))]
-fn install_update(_installer: Option<Value>, _paths: Option<Value>) -> Result<Value, String> {
-    Err("App updates only supported on Windows".to_string())
+fn install_update(_installer: Option<Value>, _paths: Option<Value>) -> HardwareResult<Value> {
+    Err(HardwareError::NotSupported(
+        "App updates only supported on Windows".to_string(),
+    ))
 }
 
 /// S42-020: Install and start the `MiControlFace` auth service (LocalSystem).
@@ -2396,7 +2407,7 @@ fn install_update(_installer: Option<Value>, _paths: Option<Value>) -> Result<Va
 /// Mirrors `install_bridge_service`: deploys a fresh copy under Program Files
 /// before registering the SCM service so the record points at a stable path.
 #[cfg(windows)]
-fn install_face_service() -> Result<Value, String> {
+fn install_face_service() -> HardwareResult<Value> {
     use std::process::Command;
 
     let svc_exe = find_face_svc_exe().ok_or_else(|| {
@@ -2432,8 +2443,12 @@ fn install_face_service() -> Result<Value, String> {
     // Known long operation (SVC_INSTALL_TIMEOUT), same reasoning as the
     // bridge install: SCM stop/delete/create with bounded internal waits; on
     // expiry the child dies and the timeout is reported, never left pending.
-    let output = process_spawn::run_capture(&mut install, SVC_INSTALL_TIMEOUT)
-        .map_err(|e| spawn_error_string("Failed to run micontrol_face_svc install", e))?;
+    let output = process_spawn::run_capture(&mut install, SVC_INSTALL_TIMEOUT).map_err(|e| {
+        HardwareError::Other(spawn_error_string(
+            "Failed to run micontrol_face_svc install",
+            e,
+        ))
+    })?;
 
     let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
     let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
@@ -2448,8 +2463,10 @@ fn install_face_service() -> Result<Value, String> {
 }
 
 #[cfg(not(windows))]
-fn install_face_service() -> Result<Value, String> {
-    Err("Face auth service only supported on Windows".to_string())
+fn install_face_service() -> HardwareResult<Value> {
+    Err(HardwareError::NotSupported(
+        "Face auth service only supported on Windows".to_string(),
+    ))
 }
 
 /// Post-reboot self-heal for the `MiControlFace` auth service.
@@ -2465,7 +2482,7 @@ fn install_face_service() -> Result<Value, String> {
 ///      tolerates ERROR_SERVICE_ALREADY_RUNNING and the SCM start races).
 ///   3. Return a status object (service_installed / running / action taken).
 #[cfg(windows)]
-fn ensure_face_service() -> Result<Value, String> {
+fn ensure_face_service() -> HardwareResult<Value> {
     use crate::util::win_service::{self, ServiceState};
 
     // Label for the status JSON / reinstall path, from the SCM's own answer.
@@ -2481,7 +2498,7 @@ fn ensure_face_service() -> Result<Value, String> {
     // ── 1. Query the SCM directly (QueryServiceStatusEx + QueryServiceConfigW;
     // no more text parsing).
     let info = win_service::query("MiControlFace")
-        .map_err(|e| format!("query MiControlFace failed: {e}"))?;
+        .map_err(|e| HardwareError::Other(format!("query MiControlFace failed: {e}")))?;
     let state = state_label(info.state).to_string();
 
     if info.state == ServiceState::Absent {
@@ -2540,8 +2557,10 @@ fn ensure_face_service() -> Result<Value, String> {
 }
 
 #[cfg(not(windows))]
-fn ensure_face_service() -> Result<Value, String> {
-    Err("Face auth service only supported on Windows".to_string())
+fn ensure_face_service() -> HardwareResult<Value> {
+    Err(HardwareError::NotSupported(
+        "Face auth service only supported on Windows".to_string(),
+    ))
 }
 
 /// S66-003: reinstall the MiControlFace service when its SCM entry is gone
@@ -2550,7 +2569,7 @@ fn ensure_face_service() -> Result<Value, String> {
 /// a persistently-failing install would spawn `micontrol_face_svc install`
 /// 120×/hour).
 #[cfg(windows)]
-fn ensure_face_service_reinstall(state: &str) -> Result<Value, String> {
+fn ensure_face_service_reinstall(state: &str) -> HardwareResult<Value> {
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -2595,10 +2614,10 @@ fn ensure_face_service_reinstall(state: &str) -> Result<Value, String> {
     // shape as the other service installs; a timeout kills the child and is
     // reported with the catalog id.
     let output = process_spawn::run_capture(&mut reinstall, SVC_INSTALL_TIMEOUT).map_err(|e| {
-        spawn_error_string(
+        HardwareError::Other(spawn_error_string(
             &format!("reinstall: failed to run {}", svc_exe.display()),
             e,
-        )
+        ))
     })?;
 
     let exit_ok = output.status.success();
@@ -2622,8 +2641,10 @@ fn ensure_face_service_reinstall(state: &str) -> Result<Value, String> {
 }
 
 #[cfg(not(windows))]
-fn ensure_face_service_reinstall(_state: &str) -> Result<Value, String> {
-    Err("Face auth service only supported on Windows".to_string())
+fn ensure_face_service_reinstall(_state: &str) -> HardwareResult<Value> {
+    Err(HardwareError::NotSupported(
+        "Face auth service only supported on Windows".to_string(),
+    ))
 }
 
 /// Locate the bundled `micontrol_face_svc.exe` (dev target dir or next to the
@@ -2796,14 +2817,14 @@ fn result_path_for_request(request_id: &str) -> PathBuf {
 fn select_all_pending_commands(
     dir: &std::path::Path,
     wanted: Option<&str>,
-) -> Result<Vec<PendingCommand>, String> {
+) -> HardwareResult<Vec<PendingCommand>> {
     // Fast path: explicit --request-id (UAC fallback) , exactly one command.
     if let Some(request_id) = wanted {
         let cmd_path = cmd_path_for_request(request_id);
         if !cmd_path.exists() {
-            return Err(format!(
+            return Err(HardwareError::Other(format!(
                 "request-specific command file not found for request_id={request_id}"
-            ));
+            )));
         }
         return Ok(vec![PendingCommand {
             request_id: request_id.to_string(),
@@ -2812,7 +2833,8 @@ fn select_all_pending_commands(
         }]);
     }
 
-    let entries = std::fs::read_dir(dir).map_err(|e| format!("Cannot read elev dir: {e}"))?;
+    let entries = std::fs::read_dir(dir)
+        .map_err(|e| HardwareError::Other(format!("Cannot read elev dir: {e}")))?;
 
     let mut cmds: Vec<(std::time::SystemTime, String)> = Vec::new();
     for entry in entries.flatten() {
@@ -3220,8 +3242,10 @@ mod tests {
 }
 
 #[cfg(not(windows))]
-fn install_update(_installer: Option<Value>, _paths: Option<Value>) -> Result<Value, String> {
-    Err("App updates only supported on Windows".to_string())
+fn install_update(_installer: Option<Value>, _paths: Option<Value>) -> HardwareResult<Value> {
+    Err(HardwareError::NotSupported(
+        "App updates only supported on Windows".to_string(),
+    ))
 }
 
 /// S50 SECURITY: returns true only for a genuine MiControl installer file name.
