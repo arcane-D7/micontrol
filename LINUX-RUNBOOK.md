@@ -10,7 +10,7 @@ verdes. Depois escreves `linux/DONE`, committas, fazes push e paras.
 
 ## Regras duras
 
-1. O teu trabalho vive na branch `feat/linux-minimal`. Nunca committas noutra branch.
+1. O teu trabalho vive na branch `hermes/linux-minimal`. Nunca committas noutra branch.
 2. Nunca facas merge para `main`, nunca abras PR, nunca cries tag ou release.
 3. Nao alteres nada em `src-tauri/`. A app Windows esta fora do ambito e tem de ficar intacta.
 4. Nao alteres `.github/`, `package.json`, `pnpm-lock.yaml` nem ficheiros de CI.
@@ -40,13 +40,13 @@ Para cada tarefa, sem excecao:
    tarefa seguinte. Nao deixes a arvore quebrada.
 6. Atualiza `linux/PROGRESS.md`: tarefa, estado, o que foi feito, o que falta, e o proximo passo.
 7. Commit com mensagem convencional (`feat(linux): ...`, `test(linux): ...`, `fix(linux): ...`).
-8. Push para `origin feat/linux-minimal`. Se o push falhar, tenta uma vez com `git pull --rebase`
+8. Push para `origin hermes/linux-minimal`. Se o push falhar, tenta uma vez com `git pull --rebase`
    e volta a tentar. Se continuar a falhar, registra e continua localmente.
 
 ## Condicoes de paragem
 
 - **Sucesso**: as oito tarefas estao feitas, os quatro gates passam, existe `linux/DONE` com a
-  data e um resumo, e esta tudo em `origin/feat/linux-minimal`. Nesse momento parar.
+  data e um resumo, e esta tudo em `origin/hermes/linux-minimal`. Nesse momento parar.
 - **Bloqueio externo** (falta de ferramenta, permissao ou decisao humana): documenta em
   `linux/PROGRESS.md` com precisao, committa o que estiver verde e continua com as tarefas que
   nao dependem do bloqueio.

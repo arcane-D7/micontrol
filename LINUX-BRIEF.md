@@ -7,7 +7,7 @@ o hardware responde em Linux sem driver assinado.
 ## Regras
 
 - Nao alterar nada em `src-tauri/`. A porta Windows fica intacta.
-- Nao criar PR, nao fazer merge para `main`. Commit e push apenas para `feat/linux-minimal`.
+- Nao criar PR, nao fazer merge para `main`. Commit e push apenas para `hermes/linux-minimal`.
 - Sem `unsafe`. Sem daemons. Um binario CLI.
 - Ler sysfs nao precisa de root. Escrever precisa, e o programa apenas reporta `permission denied`
   sem tentar elevar.
