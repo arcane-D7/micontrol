@@ -71,6 +71,37 @@ fn validate_sha256(actual: &str, expected: &str) -> HardwareResult<()> {
     }
 }
 
+fn origin_proof(
+    url: &str,
+    expected_sha256: Option<&str>,
+    actual_sha256: &str,
+) -> (bool, &'static str) {
+    let Ok(url) = url::Url::parse(url) else {
+        return (false, "origin_not_https");
+    };
+    if url.scheme() != "https" {
+        return (false, "origin_not_https");
+    }
+    let Some(host) = url.host_str() else {
+        return (false, "origin_domain_untrusted");
+    };
+    if host != "cdn.cnbj1.fds.api.mi-img.com"
+        && host != "mi-img.com"
+        && !host.ends_with(".mi-img.com")
+        && host != "mi.com"
+        && !host.ends_with(".mi.com")
+    {
+        return (false, "origin_domain_untrusted");
+    }
+    let Some(expected) = expected_sha256 else {
+        return (false, "origin_sha_missing");
+    };
+    if !actual_sha256.eq_ignore_ascii_case(expected) {
+        return (false, "origin_sha_mismatch");
+    }
+    (true, "origin_verified")
+}
+
 fn check_http_status(status: reqwest::StatusCode) -> HardwareResult<()> {
     if status.is_success() {
         Ok(())
@@ -552,7 +583,7 @@ pub async fn prepare(id: String) -> HardwareResult<PrepareDriverInstall> {
             })
     });
     let newer = version_is_newer(inst, version.as_deref());
-    let origin_ok = false; // Não existe SHA-256 esperado no catálogo validado.
+    let (origin_ok, origin_detail) = origin_proof(&item.url, item.sha256.as_deref(), &hash);
     let decision = decision_from_checks(vec![
         (
             "catalog_unreadable".into(),
@@ -599,14 +630,7 @@ pub async fn prepare(id: String) -> HardwareResult<PrepareDriverInstall> {
                 version.as_deref().unwrap_or("desconhecida")
             ),
         ),
-        (
-            "origin_unverified".into(),
-            origin_ok,
-            format!(
-                "URL: {}; SHA-256: {}; falta SHA-256 esperado no catálogo",
-                item.url, hash
-            ),
-        ),
+        ("origin_unverified".into(), origin_ok, origin_detail.into()),
     ]);
     blockers.extend(decision.blockers.clone());
     let primary = parsed.first();
@@ -636,6 +660,48 @@ pub async fn prepare(id: String) -> HardwareResult<PrepareDriverInstall> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn origin_proof_reports_each_failed_condition() {
+        let expected = "ab".repeat(32);
+        let cases = [
+            (
+                "http://cdn.cnbj1.fds.api.mi-img.com/a.zip",
+                Some(expected.as_str()),
+                expected.as_str(),
+                "origin_not_https",
+            ),
+            (
+                "https://evil.example/a.zip",
+                Some(expected.as_str()),
+                expected.as_str(),
+                "origin_domain_untrusted",
+            ),
+            (
+                "https://cdn.cnbj1.fds.api.mi-img.com/a.zip",
+                None,
+                expected.as_str(),
+                "origin_sha_missing",
+            ),
+            (
+                "https://cdn.cnbj1.fds.api.mi-img.com/a.zip",
+                Some(&"cd".repeat(32)),
+                expected.as_str(),
+                "origin_sha_mismatch",
+            ),
+        ];
+        for (url, wanted, actual, reason) in cases {
+            assert_eq!(origin_proof(url, wanted, actual), (false, reason));
+        }
+        assert_eq!(
+            origin_proof(
+                "https://cdn.cnbj1.fds.api.mi-img.com/a.zip",
+                Some(&expected.to_uppercase()),
+                &expected
+            ),
+            (true, "origin_verified")
+        );
+    }
+
     #[test]
     fn http_errors_and_injected_timeout_fail_closed() {
         assert!(check_http_status(reqwest::StatusCode::FORBIDDEN).is_err());

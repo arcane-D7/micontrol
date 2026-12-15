@@ -38,6 +38,8 @@ pub struct DriverCatalogItem {
     pub etag: Option<String>,
     pub content_length: Option<u64>,
     pub content_md5: Option<String>,
+    #[serde(default)]
+    pub sha256: Option<String>,
     pub last_modified: Option<String>,
     /// `confirmed` only when this HEAD matches a previous complete manifest.
     pub manifest_state: String,
@@ -93,6 +95,7 @@ struct CatalogEntry {
     url: String,
     version: Option<String>,
     size: Option<u64>,
+    sha256: Option<String>,
 }
 
 pub fn valid_model_slug(slug: &str) -> bool {
@@ -206,6 +209,7 @@ fn walk_entries(value: &Value, out: &mut Vec<CatalogEntry>) {
                         .get("size")
                         .and_then(Value::as_u64)
                         .or_else(|| size_from_description(map.get("description")?));
+                    let sha256 = map.get("sha256").and_then(Value::as_str).map(str::to_owned);
                     if !id.is_empty() && !title.is_empty() {
                         out.push(CatalogEntry {
                             id,
@@ -213,6 +217,7 @@ fn walk_entries(value: &Value, out: &mut Vec<CatalogEntry>) {
                             url,
                             version,
                             size,
+                            sha256,
                         });
                     }
                 }
@@ -553,6 +558,7 @@ async fn fetch_and_parse(
             url: e.url,
             version: e.version,
             size: e.size,
+            sha256: e.sha256,
             manifest_state: "unconfirmed".into(),
             ..Default::default()
         })
@@ -671,6 +677,15 @@ mod tests {
     }
 
     #[test]
+    fn cached_item_without_sha256_deserializes_as_missing() {
+        let item: DriverCatalogItem = serde_json::from_value(
+            serde_json::json!({"id": "1", "title": "Driver", "url": "https://mi.com/a.zip", "manifest_state": "unconfirmed"}),
+        )
+        .unwrap();
+        assert_eq!(item.sha256, None);
+    }
+
+    #[test]
     fn accepts_model_slug_and_rejects_untrusted_values() {
         assert!(valid_model_slug("TM2424"));
         assert!(!valid_model_slug("TM/2424"));
@@ -682,9 +697,18 @@ mod tests {
         let html = inline_fixture();
         let items = parse_catalog_html(&html).unwrap();
         assert_eq!(items.len(), 24);
+        assert!(items.iter().all(|item| item.sha256.is_none()));
         assert!(items.iter().any(|item| item.title == "应用软件 { nome }"
             && item.url.contains("%E5%BA%94%E7%94%A8%E8%BD%AF%E4%BB%B6")));
     }
+    #[test]
+    fn parser_preserves_optional_manifest_sha256() {
+        let value = serde_json::json!({"section": [{"view_type": "driver_info", "body": {"items": [{"download_url": "https://cdn.cnbj1.fds.api.mi-img.com/a.zip", "id": "1", "title": "Driver", "sha256": "ab12"}]}}]});
+        let html = format!("PageData: {value}");
+        let items = parse_catalog_html(&html).unwrap();
+        assert_eq!(items[0].sha256.as_deref(), Some("ab12"));
+    }
+
     #[test]
     fn empty_or_error_pages_are_failures_not_empty_catalogs() {
         assert!(parse_catalog_html("<html>Access Denied</html>").is_err());
