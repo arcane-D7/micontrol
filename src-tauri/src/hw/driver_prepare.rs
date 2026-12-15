@@ -90,10 +90,103 @@ fn validate_content_length(actual: u64, expected: Option<u64>) -> HardwareResult
 fn catalog_covers_members(members: &[String], required: &[String]) -> bool {
     !required.is_empty()
         && required.iter().all(|required| {
+            let required = member_filename(required);
             members
                 .iter()
-                .any(|member| member.eq_ignore_ascii_case(required))
+                .any(|member| member_filename(member).eq_ignore_ascii_case(&required))
         })
+}
+
+fn member_filename(value: &str) -> String {
+    value.rsplit(['/', '\\']).next().unwrap_or(value).to_owned()
+}
+
+// Catalog member discovery is heuristic: it extracts filename-like ASN.1 strings,
+// but does not validate the per-member hashes or the catalog signature.
+fn parse_catalog_members(bytes: &[u8]) -> HardwareResult<Vec<String>> {
+    fn read_length(bytes: &[u8], cursor: &mut usize) -> HardwareResult<usize> {
+        let first = *bytes
+            .get(*cursor)
+            .ok_or_else(|| err("Comprimento ASN.1 truncado"))?;
+        *cursor += 1;
+        if first & 0x80 == 0 {
+            return Ok(first as usize);
+        }
+        let count = (first & 0x7f) as usize;
+        if count == 0 || count > std::mem::size_of::<usize>() {
+            return Err(err("Comprimento ASN.1 inválido"));
+        }
+        let end = cursor
+            .checked_add(count)
+            .ok_or_else(|| err("Comprimento ASN.1 inválido"))?;
+        let encoded = bytes
+            .get(*cursor..end)
+            .ok_or_else(|| err("Comprimento ASN.1 truncado"))?;
+        *cursor = end;
+        let mut length = 0usize;
+        for byte in encoded {
+            length = length
+                .checked_mul(256)
+                .and_then(|n| n.checked_add(*byte as usize))
+                .ok_or_else(|| err("Comprimento ASN.1 excedido"))?;
+        }
+        Ok(length)
+    }
+
+    fn visit(bytes: &[u8], names: &mut Vec<String>) -> HardwareResult<()> {
+        let mut cursor = 0;
+        while cursor < bytes.len() {
+            let tag = *bytes.get(cursor).ok_or_else(|| err("Tag ASN.1 truncada"))?;
+            cursor += 1;
+            if tag & 0x1f == 0x1f {
+                return Err(err("Tag ASN.1 de número elevado não suportada"));
+            }
+            let length = read_length(bytes, &mut cursor)?;
+            let end = cursor
+                .checked_add(length)
+                .ok_or_else(|| err("ASN.1 excedido"))?;
+            let value = bytes
+                .get(cursor..end)
+                .ok_or_else(|| err("Valor ASN.1 truncado"))?;
+            if tag & 0x20 != 0 {
+                visit(value, names)?;
+            } else if tag == 0x04 {
+                // PKCS#7 encapsulates signed content in an OCTET STRING.
+                let _ = visit(value, names);
+            } else {
+                let text = match tag {
+                    0x1e if value.len() % 2 == 0 => {
+                        let units = value
+                            .chunks_exact(2)
+                            .map(|pair| u16::from_be_bytes([pair[0], pair[1]]))
+                            .collect::<Vec<_>>();
+                        String::from_utf16(&units).ok()
+                    }
+                    0x0c | 0x13 | 0x16 => std::str::from_utf8(value).ok().map(str::to_owned),
+                    _ => None,
+                };
+                if let Some(text) = text {
+                    let filename = member_filename(text.trim_matches(char::from(0)).trim());
+                    let lower = filename.to_ascii_lowercase();
+                    if [".inf", ".sys", ".dll", ".exe", ".cat"]
+                        .iter()
+                        .any(|extension| lower.ends_with(extension))
+                        && !names
+                            .iter()
+                            .any(|name| name.eq_ignore_ascii_case(&filename))
+                    {
+                        names.push(filename.to_ascii_lowercase());
+                    }
+                }
+            }
+            cursor = end;
+        }
+        Ok(())
+    }
+
+    let mut names = Vec::new();
+    visit(bytes, &mut names)?;
+    Ok(names)
 }
 
 fn version_is_newer(installed: Option<&str>, candidate: Option<&str>) -> bool {
@@ -533,7 +626,20 @@ pub async fn prepare(id: String) -> HardwareResult<PrepareDriverInstall> {
         })
         .filter_map(|p| p.file_name().and_then(|s| s.to_str()).map(str::to_owned))
         .collect::<Vec<_>>();
-    let catalog_members = Vec::<String>::new();
+    let (catalog_members, catalog_read_error) = match cat_paths.as_slice() {
+        [path] => match std::fs::read(path) {
+            Ok(bytes) => match parse_catalog_members(&bytes) {
+                Ok(members) => (members, None),
+                Err(error) => (Vec::new(), Some(error.to_string())),
+            },
+            Err(error) => (Vec::new(), Some(format!("Falha ao ler CAT: {error}"))),
+        },
+        [] => (Vec::new(), Some("Nenhum ficheiro CAT encontrado".into())),
+        _ => (
+            Vec::new(),
+            Some("Mais de um ficheiro CAT encontrado".into()),
+        ),
+    };
     let catalog_coverage =
         cat_paths.len() == 1 && catalog_covers_members(&catalog_members, &required);
     let catalog_trusted = signatures.iter().any(|s| {
@@ -560,7 +666,9 @@ pub async fn prepare(id: String) -> HardwareResult<PrepareDriverInstall> {
             if catalog_coverage {
                 "CAT inclui INF e SYS".into()
             } else {
-                "Não foi possível ler/confirmar os membros hash do CAT para INF e SYS".into()
+                catalog_read_error
+                    .clone()
+                    .unwrap_or_else(|| "CAT não contém todos os nomes INF/SYS requeridos".into())
             },
         ),
         (
@@ -651,6 +759,35 @@ mod tests {
         assert!(validate_sha256(&actual, &"0".repeat(64)).is_err());
         assert!(validate_content_length(7, Some(8)).is_err());
         assert!(validate_content_length(8, Some(8)).is_ok());
+    }
+
+    fn der(tag: u8, value: &[u8]) -> Vec<u8> {
+        let mut encoded = vec![tag, value.len() as u8];
+        encoded.extend_from_slice(value);
+        encoded
+    }
+
+    #[test]
+    fn catalog_parser_extracts_bmp_and_ascii_member_names() {
+        let mut bmp = Vec::new();
+        for unit in "C:\\\\Drivers\\\\Device.INF".encode_utf16() {
+            bmp.extend_from_slice(&unit.to_be_bytes());
+        }
+        let mut content = der(0x1e, &bmp);
+        content.extend(der(0x04, &der(0x16, b"device.sys")));
+        let catalog = der(0x30, &content);
+
+        let members = parse_catalog_members(&catalog).unwrap();
+        assert_eq!(members, ["device.inf", "device.sys"]);
+        assert!(catalog_covers_members(
+            &members,
+            &["DEVICE.INF".into(), "Device.sys".into()]
+        ));
+    }
+
+    #[test]
+    fn catalog_parser_rejects_invalid_der_buffer() {
+        assert!(parse_catalog_members(&[0x30, 0x05, 0x16, 0x01, b'x']).is_err());
     }
 
     #[test]
