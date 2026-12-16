@@ -28,6 +28,10 @@ pub struct SignatureInfo {
     pub signer: Option<String>,
     pub sha256: String,
     pub trusted: bool,
+    #[serde(default)]
+    pub revocation: Option<String>,
+    #[serde(default)]
+    pub reason: Option<String>,
 }
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct ProofResult {
@@ -502,6 +506,48 @@ async fn download(item: &DriverCatalogItem, id: &str) -> HardwareResult<(PathBuf
     Ok((path.clone(), digest(&path)?))
 }
 
+fn revocation_status(status: u32) -> (Option<&'static str>, Option<&'static str>) {
+    match status {
+        0 => (Some("ok"), None),
+        0x800B010C | 0x80092010 | 0x800B0111 => {
+            let reason = if status == 0x800B0111 {
+                "Certificado explicitamente não confiável"
+            } else {
+                "Certificado revogado"
+            };
+            (Some("revoked"), Some(reason))
+        }
+        0x800B010D => (
+            Some("not_checked"),
+            Some("A cadeia termina num certificado raiz de teste não confiável"),
+        ),
+        0x800B010E => (
+            Some("unreachable"),
+            Some("Falha ao confirmar o estado de revogação"),
+        ),
+        0x80092013 => (
+            Some("unreachable"),
+            Some("Estado de revogação indisponível sem acesso à rede"),
+        ),
+        _ => (None, None),
+    }
+}
+
+fn signature_revocation_detail(signatures: &[SignatureInfo]) -> String {
+    signatures
+        .iter()
+        .filter(|signature| !signature.trusted)
+        .map(|signature| {
+            let state = signature.revocation.as_deref().unwrap_or("not_checked");
+            match signature.reason.as_deref() {
+                Some(reason) => format!("revogação {state}: {reason}"),
+                None => format!("revogação {state}"),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
 #[cfg(windows)]
 fn verify_authenticode(path: &Path, _expected: &str) -> HardwareResult<SignatureInfo> {
     use std::{os::windows::ffi::OsStrExt, ptr};
@@ -510,9 +556,14 @@ fn verify_authenticode(path: &Path, _expected: &str) -> HardwareResult<Signature
         Foundation::HWND,
         Security::WinTrust::{
             WinVerifyTrust, WINTRUST_ACTION_GENERIC_VERIFY_V2, WINTRUST_DATA, WINTRUST_DATA_0,
-            WINTRUST_FILE_INFO, WTD_CHOICE_FILE, WTD_REVOKE_NONE, WTD_UI_NONE,
+            WINTRUST_DATA_PROVIDER_FLAGS, WINTRUST_DATA_REVOCATION_CHECKS, WINTRUST_FILE_INFO,
+            WTD_CHOICE_FILE, WTD_REVOCATION_CHECK_CHAIN, WTD_REVOKE_WHOLECHAIN, WTD_UI_NONE,
         },
     };
+
+    // Decisão do dono: exigir a revogação completa da cadeia, mesmo com consultas CRL/OCSP pela rede.
+    const WINTRUST_REVOCATION_POLICY: (u32, u32) =
+        (WTD_REVOKE_WHOLECHAIN.0, WTD_REVOCATION_CHECK_CHAIN.0);
     let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
     let mut file = WINTRUST_FILE_INFO {
         cbStruct: std::mem::size_of::<WINTRUST_FILE_INFO>() as u32,
@@ -522,12 +573,14 @@ fn verify_authenticode(path: &Path, _expected: &str) -> HardwareResult<Signature
     let mut data = WINTRUST_DATA {
         cbStruct: std::mem::size_of::<WINTRUST_DATA>() as u32,
         dwUIChoice: WTD_UI_NONE,
-        fdwRevocationChecks: WTD_REVOKE_NONE,
+        fdwRevocationChecks: WINTRUST_DATA_REVOCATION_CHECKS(WINTRUST_REVOCATION_POLICY.0),
+        dwProvFlags: WINTRUST_DATA_PROVIDER_FLAGS(WINTRUST_REVOCATION_POLICY.1),
         dwUnionChoice: WTD_CHOICE_FILE,
         Anonymous: WINTRUST_DATA_0 { pFile: &mut file },
         ..Default::default()
     };
     let mut action = WINTRUST_ACTION_GENERIC_VERIFY_V2;
+    // SAFETY: data and file remain alive for the call; their pointers refer to valid local values.
     let status = unsafe {
         WinVerifyTrust(
             HWND(ptr::null_mut()),
@@ -535,10 +588,14 @@ fn verify_authenticode(path: &Path, _expected: &str) -> HardwareResult<Signature
             (&mut data as *mut WINTRUST_DATA).cast(),
         )
     };
+    let code = status as u32;
+    let (revocation, reason) = revocation_status(code);
     Ok(SignatureInfo {
         signer: None,
         sha256: digest(path)?,
-        trusted: status == 0,
+        trusted: code == 0,
+        revocation: Some(revocation.unwrap_or("not_checked").to_owned()),
+        reason: reason.map(str::to_owned),
     })
 }
 #[cfg(not(windows))]
@@ -610,7 +667,15 @@ pub async fn prepare(id: String) -> HardwareResult<PrepareDriverInstall> {
             match verify_authenticode(p, expected) {
                 Ok(s) => {
                     if !s.trusted {
-                        blockers.push(format!("Assinatura não confiável: {}", p.display()));
+                        let state = s.revocation.as_deref().unwrap_or("not_checked");
+                        let reason = s
+                            .reason
+                            .as_deref()
+                            .unwrap_or("assinatura inválida ou ausente");
+                        blockers.push(format!(
+                            "Assinatura não confiável ({state}: {reason}): {}",
+                            p.display()
+                        ));
                     }
                     signatures.push(s)
                 }
@@ -708,7 +773,12 @@ pub async fn prepare(id: String) -> HardwareResult<PrepareDriverInstall> {
             if catalog_trusted {
                 "Assinatura do CAT considerada válida".into()
             } else {
-                "WinVerifyTrust de catálogo com revogação da cadeia ainda não validado".into()
+                let detail = signature_revocation_detail(&signatures);
+                if detail.is_empty() {
+                    "WinVerifyTrust de catálogo falhou: assinatura inválida ou ausente".into()
+                } else {
+                    format!("WinVerifyTrust de catálogo falhou: {detail}")
+                }
             },
         ),
         (
@@ -717,7 +787,12 @@ pub async fn prepare(id: String) -> HardwareResult<PrepareDriverInstall> {
             if sys_trusted {
                 "Assinatura embutida do SYS válida".into()
             } else {
-                "Assinatura embutida do SYS não validada".into()
+                let detail = signature_revocation_detail(&signatures);
+                if detail.is_empty() {
+                    "Assinatura embutida do SYS não validada: assinatura inválida ou ausente".into()
+                } else {
+                    format!("Assinatura embutida do SYS não validada: {detail}")
+                }
             },
         ),
         (
@@ -768,6 +843,58 @@ pub async fn prepare(id: String) -> HardwareResult<PrepareDriverInstall> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn revocation_status_maps_success_offline_and_revoked_codes() {
+        assert_eq!(revocation_status(0), (Some("ok"), None));
+        assert_eq!(
+            revocation_status(0x800B010C),
+            (Some("revoked"), Some("Certificado revogado"))
+        );
+        assert_eq!(
+            revocation_status(0x800B010D),
+            (
+                Some("not_checked"),
+                Some("A cadeia termina num certificado raiz de teste não confiável")
+            )
+        );
+        assert_eq!(
+            revocation_status(0x800B010E),
+            (
+                Some("unreachable"),
+                Some("Falha ao confirmar o estado de revogação")
+            )
+        );
+        assert_eq!(
+            revocation_status(0x800B0111),
+            (
+                Some("revoked"),
+                Some("Certificado explicitamente não confiável")
+            )
+        );
+        assert_eq!(
+            revocation_status(0x80092010),
+            (Some("revoked"), Some("Certificado revogado"))
+        );
+        assert_eq!(
+            revocation_status(0x80092013),
+            (
+                Some("unreachable"),
+                Some("Estado de revogação indisponível sem acesso à rede")
+            )
+        );
+        assert_eq!(revocation_status(0x800B0109), (None, None));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn wintrust_revocation_policy_constants_are_exact() {
+        use windows::Win32::Security::WinTrust::{
+            WTD_REVOCATION_CHECK_CHAIN, WTD_REVOKE_WHOLECHAIN,
+        };
+        assert_eq!(WTD_REVOKE_WHOLECHAIN.0, 1);
+        assert_eq!(WTD_REVOCATION_CHECK_CHAIN.0, 0x40);
+    }
+
     #[test]
     fn origin_proof_reports_each_failed_condition() {
         let expected = "ab".repeat(32);
