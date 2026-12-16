@@ -220,6 +220,366 @@ fn parse_catalog_members(bytes: &[u8]) -> HardwareResult<Vec<String>> {
     Ok(names)
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct CatalogMember {
+    name: String,
+    algorithm: DigestAlgorithm,
+    pe_image: bool,
+    digest: Vec<u8>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DigestAlgorithm {
+    Sha1,
+    Sha256,
+    Unsupported,
+}
+
+#[derive(Debug)]
+struct DerNode {
+    tag: u8,
+    value: Vec<u8>,
+    children: Vec<DerNode>,
+}
+
+fn parse_catalog_member_hashes(bytes: &[u8]) -> HardwareResult<Vec<CatalogMember>> {
+    fn parse(bytes: &[u8]) -> HardwareResult<Vec<DerNode>> {
+        let mut result = Vec::new();
+        let mut cursor = 0;
+        while cursor < bytes.len() {
+            let tag = *bytes.get(cursor).ok_or_else(|| err("Tag ASN.1 truncada"))?;
+            cursor += 1;
+            if tag & 0x1f == 0x1f {
+                return Err(err("Tag ASN.1 de número elevado não suportada"));
+            }
+            let first = *bytes
+                .get(cursor)
+                .ok_or_else(|| err("Comprimento ASN.1 truncado"))?;
+            cursor += 1;
+            let length = if first & 0x80 == 0 {
+                first as usize
+            } else {
+                let count = (first & 0x7f) as usize;
+                if count == 0 || count > std::mem::size_of::<usize>() {
+                    return Err(err("Comprimento ASN.1 inválido"));
+                }
+                let end = cursor
+                    .checked_add(count)
+                    .ok_or_else(|| err("ASN.1 excedido"))?;
+                let mut n = 0usize;
+                for b in bytes
+                    .get(cursor..end)
+                    .ok_or_else(|| err("Comprimento ASN.1 truncado"))?
+                {
+                    n = n
+                        .checked_mul(256)
+                        .and_then(|v| v.checked_add(*b as usize))
+                        .ok_or_else(|| err("ASN.1 excedido"))?;
+                }
+                cursor = end;
+                n
+            };
+            let end = cursor
+                .checked_add(length)
+                .ok_or_else(|| err("ASN.1 excedido"))?;
+            let value = bytes
+                .get(cursor..end)
+                .ok_or_else(|| err("Valor ASN.1 truncado"))?
+                .to_vec();
+            // PKCS#7 content may be wrapped in an OCTET STRING.
+            let children = if tag & 0x20 != 0 || tag == 0x04 {
+                parse(&value).unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+            result.push(DerNode {
+                tag,
+                value,
+                children,
+            });
+            cursor = end;
+        }
+        Ok(result)
+    }
+    fn find(nodes: &[DerNode], out: &mut Vec<CatalogMember>) {
+        fn gather(
+            nodes: &[DerNode],
+            names: &mut Vec<String>,
+            oids: &mut Vec<Vec<u8>>,
+            octets: &mut Vec<Vec<u8>>,
+        ) {
+            for node in nodes {
+                match node.tag {
+                    0x06 => oids.push(node.value.clone()),
+                    0x04 => {
+                        octets.push(node.value.clone());
+                        if node.value.len() >= 8 && node.value.len() % 2 == 0 {
+                            let units = node
+                                .value
+                                .chunks_exact(2)
+                                .map(|p| u16::from_le_bytes([p[0], p[1]]))
+                                .collect::<Vec<_>>();
+                            if let Ok(s) = String::from_utf16(&units) {
+                                names.push(s);
+                            }
+                        }
+                    }
+                    0x0c | 0x13 | 0x16 => {
+                        if let Ok(s) = std::str::from_utf8(&node.value) {
+                            names.push(s.to_owned());
+                        }
+                    }
+                    0x1e if node.value.len() % 2 == 0 => {
+                        let units = node
+                            .value
+                            .chunks_exact(2)
+                            .map(|p| u16::from_be_bytes([p[0], p[1]]))
+                            .collect::<Vec<_>>();
+                        if let Ok(s) = String::from_utf16(&units) {
+                            names.push(s);
+                        }
+                    }
+                    _ => {}
+                }
+                gather(&node.children, names, oids, octets);
+            }
+        }
+        for node in nodes {
+            if node.tag == 0x30 {
+                let (mut names, mut oids, mut octets) = (Vec::new(), Vec::new(), Vec::new());
+                gather(&node.children, &mut names, &mut oids, &mut octets);
+                let mut file_names = names
+                    .iter()
+                    .map(|s| member_filename(s.trim_matches(char::from(0)).trim()))
+                    .filter(|s| {
+                        [".inf", ".sys", ".dll", ".exe", ".cat"]
+                            .iter()
+                            .any(|e| s.to_ascii_lowercase().ends_with(e))
+                    })
+                    .map(|s| s.to_ascii_lowercase())
+                    .collect::<Vec<_>>();
+                file_names.sort();
+                file_names.dedup();
+                let name = (file_names.len() == 1).then(|| file_names.remove(0));
+                let has_indirect_data = oids
+                    .iter()
+                    .any(|o| o == &[0x2b, 0x06, 0x01, 0x04, 0x01, 0x82, 0x37, 0x02, 0x01, 0x04]);
+                let pe_image = oids
+                    .iter()
+                    .any(|o| o == &[0x2b, 0x06, 0x01, 0x04, 0x01, 0x82, 0x37, 0x02, 0x01, 0x0f]);
+                let algorithm = if oids
+                    .iter()
+                    .any(|o| o == &[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01])
+                {
+                    Some(DigestAlgorithm::Sha256)
+                } else if oids.iter().any(|o| o == &[0x2b, 0x0e, 0x03, 0x02, 0x1a]) {
+                    Some(DigestAlgorithm::Sha1)
+                } else if !oids.is_empty() {
+                    Some(DigestAlgorithm::Unsupported)
+                } else {
+                    None
+                };
+                if has_indirect_data {
+                    if let (Some(name), Some(algorithm)) = (name, algorithm) {
+                        let digest = octets.into_iter().find(|d| match algorithm {
+                            DigestAlgorithm::Sha1 => d.len() == 20,
+                            DigestAlgorithm::Sha256 => d.len() == 32,
+                            DigestAlgorithm::Unsupported => !d.is_empty(),
+                        });
+                        if let Some(digest) = digest {
+                            let member = CatalogMember {
+                                name: name.to_ascii_lowercase(),
+                                algorithm,
+                                pe_image,
+                                digest,
+                            };
+                            if !out.contains(&member) {
+                                out.push(member);
+                            }
+                        }
+                    }
+                }
+            }
+            find(&node.children, out);
+        }
+    }
+    let mut members = Vec::new();
+    find(&parse(bytes)?, &mut members);
+    Ok(members)
+}
+
+enum MemberHasher {
+    Sha1(sha1::Sha1),
+    Sha256(Sha256),
+}
+
+impl MemberHasher {
+    fn new(algorithm: DigestAlgorithm) -> Option<Self> {
+        match algorithm {
+            DigestAlgorithm::Sha1 => Some(Self::Sha1(sha1::Sha1::new())),
+            DigestAlgorithm::Sha256 => Some(Self::Sha256(Sha256::new())),
+            DigestAlgorithm::Unsupported => None,
+        }
+    }
+
+    fn update(&mut self, bytes: &[u8]) {
+        match self {
+            Self::Sha1(hasher) => hasher.update(bytes),
+            Self::Sha256(hasher) => hasher.update(bytes),
+        }
+    }
+
+    fn finish(self) -> Vec<u8> {
+        match self {
+            Self::Sha1(hasher) => hasher.finalize().to_vec(),
+            Self::Sha256(hasher) => hasher.finalize().to_vec(),
+        }
+    }
+}
+
+fn member_digest(bytes: &[u8], algorithm: DigestAlgorithm, pe_image: bool) -> Option<Vec<u8>> {
+    let mut hasher = MemberHasher::new(algorithm)?;
+    if !pe_image {
+        hasher.update(bytes);
+        return Some(hasher.finish());
+    }
+    let read_u16 = |at: usize| {
+        bytes
+            .get(at..at.checked_add(2)?)
+            .map(|b| u16::from_le_bytes([b[0], b[1]]))
+    };
+    let read_u32 = |at: usize| {
+        bytes
+            .get(at..at.checked_add(4)?)
+            .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize)
+    };
+    if bytes.get(..2)? != b"MZ" {
+        return None;
+    }
+    let pe = read_u32(0x3c)?;
+    if bytes.get(pe..pe.checked_add(4)?)? != b"PE\0\0" {
+        return None;
+    }
+    let optional = pe.checked_add(24)?;
+    let magic = read_u16(optional)?;
+    let (directory_offset, number_offset) = match magic {
+        0x10b => (96usize, 92usize),
+        0x20b => (112, 108),
+        _ => return None,
+    };
+    let section_count = read_u16(pe.checked_add(6)?)? as usize;
+    let optional_size = read_u16(pe.checked_add(20)?)? as usize;
+    let size_headers = read_u32(optional.checked_add(60)?)?;
+    let checksum = optional.checked_add(64)?;
+    let security_directory = optional.checked_add(directory_offset.checked_add(32)?)?;
+    if read_u32(optional.checked_add(number_offset)?)? <= 4
+        || security_directory.checked_add(8)? > size_headers
+        || size_headers > bytes.len()
+        || checksum.checked_add(4)? > security_directory
+    {
+        return None;
+    }
+    hasher.update(bytes.get(..checksum)?);
+    hasher.update(bytes.get(checksum.checked_add(4)?..security_directory)?);
+    hasher.update(bytes.get(security_directory.checked_add(8)?..size_headers)?);
+    let section_table = optional.checked_add(optional_size)?;
+    let mut sections = Vec::new();
+    for i in 0..section_count {
+        let header = section_table.checked_add(i.checked_mul(40)?)?;
+        let size = read_u32(header.checked_add(16)?)?;
+        let offset = read_u32(header.checked_add(20)?)?;
+        if size > 0 {
+            sections.push((offset, size));
+        }
+    }
+    sections.sort_unstable();
+    let mut hashed_size = size_headers;
+    for (offset, size) in sections {
+        let end = offset.checked_add(size)?;
+        hasher.update(bytes.get(offset..end)?);
+        hashed_size = hashed_size.checked_add(size)?;
+    }
+    if hashed_size < bytes.len() {
+        let cert_offset = read_u32(security_directory)?;
+        let cert_size = read_u32(security_directory.checked_add(4)?)?;
+        if cert_size > 0
+            && cert_offset >= hashed_size
+            && cert_offset.checked_add(cert_size)? <= bytes.len()
+        {
+            hasher.update(bytes.get(hashed_size..cert_offset)?);
+            hasher.update(bytes.get(cert_offset.checked_add(cert_size)?..)?);
+        } else {
+            hasher.update(bytes.get(hashed_size..)?);
+        }
+    }
+    Some(hasher.finish())
+}
+
+fn verify_member_hashes(members: &[CatalogMember], root: &Path) -> (bool, Vec<String>, usize) {
+    let mut blockers = Vec::new();
+    let mut matched = 0;
+    for member in members {
+        if member.algorithm == DigestAlgorithm::Unsupported {
+            blockers.push("member_hash_unsupported_algo".into());
+            continue;
+        }
+        let path = root.join(&member.name);
+        let path = if path.is_file() {
+            path
+        } else {
+            let mut found = None;
+            fn locate(
+                root: &Path,
+                wanted: &str,
+                found: &mut Option<PathBuf>,
+            ) -> std::io::Result<()> {
+                for entry in std::fs::read_dir(root)? {
+                    let path = entry?.path();
+                    if path.is_dir() {
+                        locate(&path, wanted, found)?;
+                    } else if path
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .is_some_and(|n| n.eq_ignore_ascii_case(wanted))
+                    {
+                        *found = Some(path);
+                    }
+                }
+                Ok(())
+            }
+            let _ = locate(root, &member.name, &mut found);
+            let Some(path) = found else {
+                blockers.push("member_hash_missing".into());
+                continue;
+            };
+            path
+        };
+        let Ok(bytes) = std::fs::read(path) else {
+            blockers.push("member_hash_missing".into());
+            continue;
+        };
+        let Some(actual) = member_digest(&bytes, member.algorithm, member.pe_image) else {
+            blockers.push("member_hash_mismatch".into());
+            continue;
+        };
+        if actual == member.digest {
+            matched += 1;
+        } else {
+            blockers.push("member_hash_mismatch".into());
+        }
+    }
+    blockers.sort();
+    blockers.dedup();
+    if members.is_empty() {
+        blockers.push("member_hash_missing".into());
+    }
+    (
+        blockers.is_empty() && !members.is_empty(),
+        blockers,
+        matched,
+    )
+}
+
 fn version_is_newer(installed: Option<&str>, candidate: Option<&str>) -> bool {
     compare_versions(installed, candidate, true) == "Atualizar"
 }
@@ -671,8 +1031,20 @@ pub async fn prepare(id: String) -> HardwareResult<PrepareDriverInstall> {
             Some("Mais de um ficheiro CAT encontrado".into()),
         ),
     };
-    let catalog_coverage =
-        cat_paths.len() == 1 && catalog_covers_members(&catalog_members, &required);
+    let catalog_member_hashes = cat_paths
+        .first()
+        .and_then(|path| std::fs::read(path).ok())
+        .and_then(|bytes| parse_catalog_member_hashes(&bytes).ok())
+        .unwrap_or_default();
+    let hashed_names = catalog_member_hashes
+        .iter()
+        .map(|member| member.name.clone())
+        .collect::<Vec<_>>();
+    let catalog_coverage = cat_paths.len() == 1
+        && (catalog_covers_members(&catalog_members, &required)
+            || catalog_covers_members(&hashed_names, &required));
+    let (members_hashed, member_hash_blockers, member_hash_count) =
+        verify_member_hashes(&catalog_member_hashes, &temp);
     let catalog_trusted = signatures.iter().any(|s| {
         s.trusted
             && cat_paths
@@ -700,6 +1072,17 @@ pub async fn prepare(id: String) -> HardwareResult<PrepareDriverInstall> {
                 catalog_read_error
                     .clone()
                     .unwrap_or_else(|| "CAT não contém todos os nomes INF/SYS requeridos".into())
+            },
+        ),
+        (
+            "members_hashed".into(),
+            members_hashed,
+            if members_hashed {
+                format!("{member_hash_count} hashes de membros coincidem")
+            } else if member_hash_blockers.is_empty() {
+                "CAT sem hashes de membros extraíveis".into()
+            } else {
+                member_hash_blockers.join(", ")
             },
         ),
         (
@@ -849,6 +1232,156 @@ mod tests {
             &members,
             &["DEVICE.INF".into(), "Device.sys".into()]
         ));
+    }
+
+    #[test]
+    fn catalog_member_hash_parser_and_verifier_cover_supported_and_bad_hashes() {
+        use std::io::Write as _;
+        let payload = b"signed driver member";
+        let hash = Sha256::digest(payload);
+        let mut info = der(
+            0x30,
+            &[
+                der(
+                    0x06,
+                    &[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01],
+                ),
+                der(0x05, &[]),
+            ]
+            .concat(),
+        );
+        info.extend(der(0x04, &hash));
+        let digest_info = der(0x30, &info);
+        let entry = der(
+            0x30,
+            &[
+                der(
+                    0x06,
+                    &[0x2b, 0x06, 0x01, 0x04, 0x01, 0x82, 0x37, 0x02, 0x01, 0x04],
+                ),
+                der(0x16, b"device.sys"),
+                digest_info,
+            ]
+            .concat(),
+        );
+        let parsed = parse_catalog_member_hashes(&entry).unwrap();
+        assert_eq!(parsed.len(), 1);
+        let dir = std::env::temp_dir().join(format!("cat-hash-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::File::create(dir.join("device.sys"))
+            .unwrap()
+            .write_all(payload)
+            .unwrap();
+        assert_eq!(verify_member_hashes(&parsed, &dir), (true, vec![], 1));
+        std::fs::write(dir.join("device.sys"), b"altered").unwrap();
+        assert_eq!(
+            verify_member_hashes(&parsed, &dir).1,
+            ["member_hash_mismatch"]
+        );
+        std::fs::remove_file(dir.join("device.sys")).unwrap();
+        assert_eq!(
+            verify_member_hashes(&parsed, &dir).1,
+            ["member_hash_missing"]
+        );
+        let unknown = der(
+            0x30,
+            &[
+                der(
+                    0x06,
+                    &[0x2b, 0x06, 0x01, 0x04, 0x01, 0x82, 0x37, 0x02, 0x01, 0x04],
+                ),
+                der(0x16, b"device.sys"),
+                der(
+                    0x30,
+                    &[der(0x06, &[0x2a, 0x03]), der(0x04, &[1, 2, 3])].concat(),
+                ),
+            ]
+            .concat(),
+        );
+        let unknown = parse_catalog_member_hashes(&unknown).unwrap();
+        assert_eq!(
+            verify_member_hashes(&unknown, &dir).1,
+            ["member_hash_unsupported_algo"]
+        );
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[tokio::test]
+    #[ignore = "requires live Xiaomi CDN and Windows Authenticode trust"]
+    async fn live_catalog_validation_against_xiaomi() {
+        let mut all_ok = true;
+        for (name, url) in [
+            ("IOT", "https://cdn.cnbj1.fds.api.mi-img.com/website-storage/P52/Drive/IOT/IOT.zip"),
+            ("NFC", "https://cdn.cnbj1.fds.api.mi-img.com/website-storage/P52/Drive/NFC/NFC.zip"),
+            ("01.Intel_Chipset", "https://cdn.cnbj1.fds.api.mi-img.com/website-storage/P52/Drive/01.Intel_Chipset/01.Intel_Chipset.zip"),
+        ] {
+            let response = reqwest::get(url).await.unwrap();
+            let etag = response.headers().get(reqwest::header::ETAG).and_then(|v| v.to_str().ok()).unwrap_or("missing").to_owned();
+            let bytes = response.error_for_status().unwrap().bytes().await.unwrap();
+            let package_sha = hex::encode(Sha256::digest(&bytes));
+            let dir = std::env::temp_dir().join(format!("live-cat-{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes.as_ref())).unwrap();
+            let mut cat_path = None;
+            for i in 0..archive.len() {
+                let mut file = archive.by_index(i).unwrap();
+                if file.is_dir() { continue; }
+                let rel = PathBuf::from(file.name());
+                let output = dir.join(&rel);
+                std::fs::create_dir_all(output.parent().unwrap()).unwrap();
+                let mut content = Vec::new(); file.read_to_end(&mut content).unwrap();
+                std::fs::write(&output, content).unwrap();
+                if rel.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("cat")) { cat_path = Some(output); }
+            }
+            let cat_path = cat_path.expect("CAT missing from downloaded package");
+            let members = parse_catalog_member_hashes(&std::fs::read(&cat_path).unwrap()).unwrap();
+            let mut extracted_files = Vec::new();
+            fn collect_files(root: &Path, out: &mut Vec<PathBuf>) {
+                if let Ok(entries) = std::fs::read_dir(root) {
+                    for entry in entries.flatten() {
+                        let path = entry.path();
+                        if path.is_dir() {
+                            collect_files(&path, out);
+                        } else {
+                            out.push(path);
+                        }
+                    }
+                }
+            }
+            collect_files(&dir, &mut extracted_files);
+            let payload_files = extracted_files
+                .iter()
+                .filter(|path| !path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("cat")))
+                .collect::<Vec<_>>();
+            let uncovered = payload_files
+                .iter()
+                .filter(|path| !members.iter().any(|member| path.file_name().and_then(|n| n.to_str()).is_some_and(|name| name.eq_ignore_ascii_case(&member.name))))
+                .map(|path| path.file_name().unwrap().to_string_lossy().into_owned())
+                .collect::<Vec<_>>();
+            let covered_payloads = payload_files.len() - uncovered.len();
+            for member in &members {
+                let file = extracted_files
+                    .iter()
+                    .find(|path| path.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.eq_ignore_ascii_case(&member.name)));
+                let computed = file
+                    .and_then(|p| std::fs::read(p).ok())
+                    .and_then(|b| member_digest(&b, member.algorithm, member.pe_image))
+                    .map(hex::encode)
+                    .unwrap_or_else(|| "missing_or_invalid_pe".into());
+                println!("member {} {:?} catalog={} computed={computed}", member.name, member.algorithm, hex::encode(&member.digest));
+            }
+            let (ok, blockers, matched) = verify_member_hashes(&members, &dir);
+            let signature = verify_authenticode(&cat_path, "Microsoft Windows Hardware Compatibility Publisher").unwrap();
+            println!("{name}: URL={url} size={} SHA256={package_sha} ETag={etag} members={} matched={matched} payload_covered={}/{} uncovered={uncovered:?} blockers={blockers:?} signature_trusted={}", archive.into_inner().get_ref().len(), members.len(), covered_payloads, payload_files.len(), signature.trusted);
+            all_ok &= ok && signature.trusted;
+            std::fs::remove_dir_all(dir).unwrap();
+        }
+        assert!(
+            all_ok,
+            "one or more Xiaomi driver catalogs failed validation; see report above"
+        );
     }
 
     #[test]
