@@ -119,6 +119,7 @@ windows = { version = "0.58", features = [
   "Win32_System_ProcessStatus",
   "Win32_System_Pipes",
   "Win32_Security",
+  "Win32_Security_WinTrust",
   "Win32_Security_Authorization",
   "Win32_System_Memory",
   "Win32_UI_WindowsAndMessaging",
