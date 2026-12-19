@@ -289,6 +289,7 @@ pub async fn set_fan_mode(
     )
     .await
     .map_err(ErrorResponse::from)?;
+    crate::hw::fan::persist_fan_last_known_good_for_user(&mode, speed_percent);
     Ok(FanModeResult::from_bridge(&data))
 }
 
@@ -688,6 +689,8 @@ pub async fn set_eye_protection(enabled: bool, intensity: Option<u8>) -> Result<
         serde_json::json!({ "enabled": enabled, "intensity": intensity }),
     )
     .await?;
+    crate::hw::eye_protection::persist_eye_protection_for_user(enabled, intensity)
+        .map_err(ErrorResponse::from)?;
     Ok(())
 }
 

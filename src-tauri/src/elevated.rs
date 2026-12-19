@@ -458,7 +458,8 @@ fn dispatch(cmd: ElevCmd) -> Value {
             };
             let intensity: Option<u8> =
                 serde_json::from_value(cmd.args["intensity"].clone()).unwrap_or(None);
-            match crate::hw::eye_protection::set_eye_protection(enabled, intensity) {
+            match crate::hw::eye_protection::apply_eye_protection(enabled, intensity.unwrap_or(50))
+            {
                 Ok(()) => make_ok(Value::Null),
                 Err(e) => make_err(e.to_string()),
             }
