@@ -133,8 +133,11 @@ pub async fn get_charge_limit_state() -> Result<crate::hw::charging::ChargeLimit
     } else {
         let raw =
             elev_bridge::run_elevated("get_charge_limit_state", serde_json::json!({})).await?;
-        serde_json::from_value(raw)
-            .map_err(|e| ErrorResponse::from(HardwareError::Other(format!("deserialize: {e}"))))?
+        let mut state: crate::hw::charging::ChargeLimitState = serde_json::from_value(raw)
+            .map_err(|e| ErrorResponse::from(HardwareError::Other(format!("deserialize: {e}"))))?;
+        state.requested_threshold = crate::hw::charging::get_requested_threshold();
+        state.applied = state.hardware_threshold == Some(state.requested_threshold);
+        state
     };
 
     // Refresh the app-side cache the hold state renders from: this is where
@@ -176,6 +179,7 @@ pub async fn set_charging_threshold(
     let result: ChargingResult =
         serde_json::from_value(raw).map_err(|e| format!("Unexpected elevated result: {e}"))?;
     *lock_or_recover(&state.charging_threshold) = result.threshold;
+    crate::hw::charging::persist_requested_threshold(result.threshold);
     Ok(result)
 }
 
@@ -191,16 +195,22 @@ pub async fn get_battery_care() -> Result<bool, ErrorResponse> {
 
 #[tauri::command]
 pub async fn set_battery_care(enabled: bool) -> Result<ChargingResult, ErrorResponse> {
+    let current_requested = crate::hw::charging::get_requested_threshold();
+    let limit = if enabled { current_requested } else { 100 };
     let raw = elev_bridge::run_elevated(
         "set_battery_care",
-        serde_json::json!({ "enabled": enabled }),
+        serde_json::json!({ "enabled": enabled, "limit": limit }),
     )
     .await?;
-    serde_json::from_value(raw).map_err(|e| {
+    let result: ChargingResult = serde_json::from_value(raw).map_err(|e| {
         ErrorResponse::from(HardwareError::Other(format!(
             "Unexpected elevated result: {e}"
         )))
-    })
+    })?;
+    crate::hw::charging::persist_requested_threshold(crate::hw::charging::battery_care_target(
+        enabled, limit,
+    ));
+    Ok(result)
 }
 
 /// Returns diagnostic information about the performance mode control channel:

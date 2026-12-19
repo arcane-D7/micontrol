@@ -193,7 +193,6 @@ pub fn set_charging_threshold(threshold: u8) -> HardwareResult<ChargingResult> {
         // a failure of the ECWT itself, so SGER alone is not proof. Read back.
         match read_hardware_threshold() {
             Ok(actual) if actual == threshold => {
-                persist_threshold(threshold);
                 log::info!(
                     target: "hw::charging",
                     "charging limit {threshold}% applied on firmware (WMAA 0x1000/0x02, code {code})"
@@ -235,7 +234,7 @@ pub fn set_charging_threshold(threshold: u8) -> HardwareResult<ChargingResult> {
     }
 }
 
-/// Combined view: requested value (registry) + firmware value.
+/// Combined view: requested value (user state store) + firmware value.
 ///
 /// Never fails: an unreadable firmware is reported as
 /// `hardware_threshold: None, applied: false, detail: Some(..)` so the UI can
@@ -268,7 +267,7 @@ pub fn get_charge_limit_state() -> ChargeLimitState {
     }
 }
 
-/// The user's requested limit (registry), 100 when unset.
+/// The user's requested limit (state store), 100 when unset.
 ///
 /// This is **not** hardware state , call it what it is.
 pub fn get_requested_threshold() -> u8 {
@@ -1139,16 +1138,17 @@ pub fn get_battery_care() -> HardwareResult<bool> {
 
 /// Turn charging protection on (at `limit`) or off (charges to 100%).
 pub fn set_battery_care(enabled: bool, limit: u8) -> HardwareResult<ChargingResult> {
-    let target = if enabled {
-        if limit >= 100 || percent_to_code(limit).is_none() {
-            80
-        } else {
-            limit
-        }
-    } else {
+    set_charging_threshold(battery_care_target(enabled, limit))
+}
+
+pub(crate) fn battery_care_target(enabled: bool, limit: u8) -> u8 {
+    if !enabled {
         100
-    };
-    set_charging_threshold(target)
+    } else if limit >= 100 || percent_to_code(limit).is_none() {
+        80
+    } else {
+        limit
+    }
 }
 
 // ── Requested-value persistence (state store) ───────────────────────────────
@@ -1160,11 +1160,19 @@ pub fn set_battery_care(enabled: bool, limit: u8) -> HardwareResult<ChargingResu
 // imported read-only on the first store miss and then left in place: only a
 // SYSTEM context could delete it, and nothing reads it anymore.
 
-/// Persist the requested threshold through the state store. Best-effort by
-/// design: this is a preference cache, not enforcement state; a failed save
-/// only loses the fallback value.
-fn persist_threshold(threshold: u8) {
-    let store = crate::util::state_store::charging_store();
+/// Persist the requested threshold in the current user's state store.
+/// Call this from the app process, never from the elevated dispatcher.
+pub fn persist_requested_threshold(threshold: u8) {
+    persist_threshold_to(&crate::util::state_store::charging_store(), threshold);
+}
+
+fn persist_threshold_to(
+    store: &Result<
+        crate::util::state_store::Store<crate::util::state_store::ChargingThresholdState>,
+        crate::util::state_store::StoreError,
+    >,
+    threshold: u8,
+) {
     let state = crate::util::state_store::ChargingThresholdState { threshold };
     match store {
         Ok(store) => {
@@ -1580,6 +1588,23 @@ mod tests {
         let holder = Ok(store);
         assert_eq!(load_threshold_from(&holder, None), Some(80));
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn requested_threshold_persists_and_loads_from_the_user_store() {
+        let root = scratch_root("user-requested");
+        let store = crate::util::state_store::charging_store_in(&root);
+        persist_threshold_to(&Ok(store), 80);
+
+        let reloaded = crate::util::state_store::charging_store_in(&root);
+        assert_eq!(load_threshold_from(&Ok(reloaded), None), Some(80));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn battery_care_selects_the_requested_or_disabled_target() {
+        assert_eq!(battery_care_target(false, 80), 100);
+        assert_eq!(battery_care_target(true, 80), 80);
     }
 
     #[test]
