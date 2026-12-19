@@ -94,23 +94,52 @@ fn brightness_source_path() -> std::path::PathBuf {
         .join("brightness_source.json")
 }
 
-fn persist_brightness_source(source: &str, reason: &str) {
+fn persist_brightness_source_to(
+    path: &std::path::Path,
+    source: &str,
+    reason: &str,
+) -> std::io::Result<()> {
     let state = BrightnessSourceState {
         source: source.to_string(),
         reason: reason.to_string(),
         updated_at_ms: now_ms(),
     };
-    let path = brightness_source_path();
     if let Some(dir) = path.parent() {
-        let _ = std::fs::create_dir_all(dir);
+        std::fs::create_dir_all(dir)?;
     }
-    match serde_json::to_string_pretty(&state) {
-        Ok(json) => {
-            if let Err(e) = std::fs::write(&path, json) {
-                log::debug!(target: "hw::display", "failed to persist brightness source: {e}");
-            }
-        }
-        Err(e) => log::debug!(target: "hw::display", "failed to serialize brightness source: {e}"),
+    let json = serde_json::to_string_pretty(&state)
+        .map_err(|e| std::io::Error::other(format!("serialize brightness source: {e}")))?;
+    std::fs::write(path, json)
+}
+
+/// Persist the source reported by the elevated brightness operation in this
+/// process's user profile, not in the elevated helper's profile.
+pub fn persist_brightness_source_for_user(source: &str) {
+    let source_code = match source {
+        "igcl" => SOURCE_IGCL,
+        "wmi-fallback" => SOURCE_WMI_FALLBACK,
+        _ => return,
+    };
+    BRIGHTNESS_SOURCE.store(source_code, Ordering::Relaxed);
+    if let Err(e) = persist_brightness_source_to(
+        &brightness_source_path(),
+        source,
+        "elevated brightness write succeeded",
+    ) {
+        log::debug!(target: "hw::display", "failed to persist brightness source: {e}");
+    }
+}
+
+fn read_brightness_source_from(path: &std::path::Path) -> String {
+    let Ok(data) = std::fs::read_to_string(path) else {
+        return "unknown".to_string();
+    };
+    let Ok(state) = serde_json::from_str::<BrightnessSourceState>(&data) else {
+        return "unknown".to_string();
+    };
+    match state.source.as_str() {
+        "igcl" | "wmi-fallback" => state.source,
+        _ => "unknown".to_string(),
     }
 }
 
@@ -119,13 +148,8 @@ fn persist_brightness_source(source: &str, reason: &str) {
 fn persisted_brightness_source() -> &'static str {
     static CACHED: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
     CACHED.get_or_init(|| {
-        let Ok(data) = std::fs::read_to_string(brightness_source_path()) else {
-            return "unknown";
-        };
-        let Ok(state) = serde_json::from_str::<BrightnessSourceState>(&data) else {
-            return "unknown";
-        };
-        match state.source.as_str() {
+        let source = read_brightness_source_from(&brightness_source_path());
+        match source.as_str() {
             "igcl" => "igcl",
             "wmi-fallback" => "wmi-fallback",
             _ => "unknown",
@@ -149,7 +173,6 @@ fn set_brightness_source(source: u8, reason: &str) {
     } else {
         log::info!(target: "hw::display", "brightness source: {name} ({reason})");
     }
-    persist_brightness_source(name, reason);
 }
 
 /// Called by the IGCL session when ControlLib.dll loads but no device is
@@ -1141,6 +1164,9 @@ pub fn set_brightness(level: u8) -> HardwareResult<()> {
         }
     } else {
         set_brightness_wmi(level)?;
+        if BRIGHTNESS_SOURCE.load(Ordering::Relaxed) == SOURCE_UNKNOWN {
+            set_brightness_source(SOURCE_WMI_FALLBACK, "using WMI brightness backend");
+        }
     }
     Ok(())
 }
@@ -5072,35 +5098,27 @@ mod tests {
         assert_eq!(brightness_source_name(SOURCE_UNKNOWN), "unknown");
     }
 
-    /// A source change must persist `source` + `reason` so a post-mortem (or
-    /// the next session's UI) can explain why brightness is on WMI.
+    /// Pure file persistence and parsing retain the established JSON shape.
     #[test]
     fn brightness_source_transition_is_persisted_with_reason() {
-        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let path = std::env::temp_dir().join("micontrol_test_brightness_source.json");
+        let path = std::env::temp_dir().join(format!(
+            "micontrol_test_brightness_source_{}.json",
+            now_ms()
+        ));
         let _ = std::fs::remove_file(&path);
-        std::env::set_var("MICONTROL_BRIGHTNESS_SOURCE_PATH", &path);
 
-        set_brightness_source(
-            SOURCE_WMI_FALLBACK,
-            "ctlEnumerateDevices returned 0 devices (test)",
-        );
+        persist_brightness_source_to(&path, "wmi-fallback", "IGCL brightness write failed (test)")
+            .expect("state file must be written");
 
-        let data = std::fs::read_to_string(&path).expect("state file must be written");
+        let data = std::fs::read_to_string(&path).expect("state file must be readable");
         let state: BrightnessSourceState =
             serde_json::from_str(&data).expect("state file must be valid JSON");
         assert_eq!(state.source, "wmi-fallback");
-        assert!(
-            state.reason.contains("0 devices"),
-            "reason must survive: {}",
-            state.reason
-        );
+        assert!(state.reason.contains("IGCL brightness write failed"));
         assert!(state.updated_at_ms > 0);
+        assert_eq!(read_brightness_source_from(&path), "wmi-fallback");
 
-        // Reset the live state and clean up.
-        BRIGHTNESS_SOURCE.store(SOURCE_UNKNOWN, Ordering::Relaxed);
         let _ = std::fs::remove_file(&path);
-        std::env::remove_var("MICONTROL_BRIGHTNESS_SOURCE_PATH");
     }
 
     /// The slow retry is a 10-minute window: IGCL must not be retried on every
