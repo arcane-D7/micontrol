@@ -428,9 +428,10 @@ fn dispatch(cmd: ElevCmd) -> Value {
                 Ok(v) => v,
                 Err(e) => return make_err(format!("Bad enabled arg: {e}")),
             };
-            // Care and limit are one firmware field: enable at the user's
-            // requested level (registry), disable → 100%.
-            let limit = crate::hw::charging::get_requested_threshold();
+            let limit: u8 = match serde_json::from_value(cmd.args["limit"].clone()) {
+                Ok(v) => v,
+                Err(e) => return make_err(format!("Bad limit arg: {e}")),
+            };
             match crate::hw::charging::set_battery_care(enabled, limit) {
                 Ok(r) => make_ok(serde_json::to_value(r).unwrap_or(Value::Null)),
                 Err(e) => make_err(e.to_string()),
