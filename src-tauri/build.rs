@@ -2,17 +2,36 @@ use sha2::{Digest, Sha256};
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+#[path = "build_metadata.rs"]
+mod build_metadata;
+
+fn git_commit() -> Option<String> {
+    let mut candidates = vec!["git"];
+    #[cfg(windows)]
+    candidates.extend([
+        r"C:\Program Files\Git\cmd\git.exe",
+        r"C:\Program Files\Git\bin\git.exe",
+    ]);
+
+    for git in candidates {
+        let commit = Command::new(git)
+            .args(["rev-parse", "--short", "HEAD"])
+            .output()
+            .ok()
+            .filter(|output| output.status.success())
+            .and_then(|output| String::from_utf8(output.stdout).ok())
+            .and_then(|value| build_metadata::validate_short_commit(value.trim()));
+        if commit.is_some() {
+            return commit;
+        }
+    }
+
+    build_metadata::resolve_head_short(std::path::Path::new("../.git"))
+}
+
 fn emit_build_metadata() {
     println!("cargo:rerun-if-changed=..");
-    let commit = Command::new("git")
-        .args(["rev-parse", "--short", "HEAD"])
-        .output()
-        .ok()
-        .filter(|output| output.status.success())
-        .and_then(|output| String::from_utf8(output.stdout).ok())
-        .map(|value| value.trim().to_owned())
-        .filter(|value| !value.is_empty())
-        .unwrap_or_else(|| "unknown".to_owned());
+    let commit = git_commit().unwrap_or_else(|| "unknown".to_owned());
     println!("cargo:rustc-env=MICONTROL_GIT_COMMIT={commit}");
 
     let build_time = SystemTime::now()
