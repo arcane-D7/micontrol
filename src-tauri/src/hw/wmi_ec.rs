@@ -778,6 +778,14 @@ pub(crate) const TRANSIENT_READ_ATTEMPTS: u32 = 3;
 pub(crate) const PATIENT_READ_ATTEMPTS: u32 = 5;
 pub(crate) const PATIENT_READ_BACKOFF_MS: u64 = 250;
 
+/// Attempts for a transient provider stall (`0x80041002`) on a WMAA write.
+///
+/// Three attempts with 200/400 ms backoff keep the stall recovery bounded to
+/// about 600 ms, shorter than the patient read budget. Repeating the same WMAA
+/// write is idempotent: it writes the same threshold or mode value.
+const TRANSIENT_WRITE_ATTEMPTS: u32 = 3;
+const TRANSIENT_WRITE_BACKOFF_MS: u64 = 200;
+
 /// Is this error the provider stall that must be retried?
 ///
 /// ONLY `0x80041002` (WBEM_E_NOT_FOUND) , on this provider that HRESULT is
@@ -829,7 +837,7 @@ where
                 let backoff_ms = base_backoff_ms * u64::from(attempt);
                 log::debug!(
                     target: "hw::wmi_ec",
-                    "WMAA read hit a degraded WMI provider ({e}); retry {attempt}/{} after {backoff_ms} ms",
+                    "WMAA call hit a degraded WMI provider ({e}); retry {attempt}/{} after {backoff_ms} ms",
                     attempts - 1
                 );
                 sleep(backoff_ms);
@@ -872,10 +880,27 @@ pub fn wmi_read_patient(fun2: u16, fun3: u16) -> HardwareResult<WmaaResponse> {
     )
 }
 
+/// Retry a WMAA write after only the transient provider stall.
+fn wmi_write_with_retry<T, F, S>(call: F, sleep: S) -> HardwareResult<T>
+where
+    F: FnMut() -> HardwareResult<T>,
+    S: FnMut(u64),
+{
+    with_transient_retry_config(
+        call,
+        sleep,
+        TRANSIENT_WRITE_ATTEMPTS,
+        TRANSIENT_WRITE_BACKOFF_MS,
+    )
+}
+
 /// Write a WMAA register via WMI MiInterface.
 #[cfg(windows)]
 pub fn wmi_write(fun2: u16, fun3: u16, fun4: u32) -> HardwareResult<WmaaResponse> {
-    imp::wmi_call(FUN1_WRITE, fun2, fun3, fun4)
+    wmi_write_with_retry(
+        || imp::wmi_call(FUN1_WRITE, fun2, fun3, fun4),
+        |ms| std::thread::sleep(std::time::Duration::from_millis(ms)),
+    )
 }
 
 // ── Public API ─────────────────────────────────────────────────────────────
@@ -1499,5 +1524,57 @@ mod tests {
         );
         assert!(result.is_err());
         assert_eq!(calls, 1, "permission failures fail fast");
+    }
+
+    #[test]
+    fn wmi_write_retry_recovers_after_one_provider_stall() {
+        let mut calls = 0u32;
+        let mut sleeps = Vec::new();
+        let result = wmi_write_with_retry(
+            || {
+                calls += 1;
+                if calls == 1 {
+                    Err(HardwareError::Wmi("0x80041002".into()))
+                } else {
+                    Ok(65u16)
+                }
+            },
+            |ms| sleeps.push(ms),
+        );
+        assert_eq!(result.unwrap(), 65);
+        assert_eq!(calls, 2);
+        assert_eq!(sleeps, vec![200]);
+    }
+
+    #[test]
+    fn wmi_write_retry_stops_after_three_transient_failures() {
+        let mut calls = 0u32;
+        let mut sleeps = Vec::new();
+        let result: HardwareResult<u16> = wmi_write_with_retry(
+            || {
+                calls += 1;
+                Err(HardwareError::Wmi("0x80041002".into()))
+            },
+            |ms| sleeps.push(ms),
+        );
+        assert!(result.is_err());
+        assert_eq!(calls, 3);
+        assert_eq!(sleeps, vec![200, 400]);
+    }
+
+    #[test]
+    fn wmi_write_retry_does_not_retry_other_errors() {
+        let mut calls = 0u32;
+        let mut sleeps = Vec::new();
+        let result: HardwareResult<u16> = wmi_write_with_retry(
+            || {
+                calls += 1;
+                Err(HardwareError::Wmi("0x80041003".into()))
+            },
+            |ms| sleeps.push(ms),
+        );
+        assert!(result.is_err());
+        assert_eq!(calls, 1);
+        assert!(sleeps.is_empty());
     }
 }
