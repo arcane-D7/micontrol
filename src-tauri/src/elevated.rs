@@ -563,7 +563,7 @@ fn dispatch(cmd: ElevCmd) -> Value {
                 Err(e) => return make_err(format!("Bad level arg: {e}")),
             };
             match crate::hw::display::set_brightness(level) {
-                Ok(()) => make_ok(Value::Null),
+                Ok(()) => make_ok(json!(crate::hw::display::brightness_source())),
                 Err(e) => make_err(e.to_string()),
             }
         }
@@ -642,10 +642,7 @@ fn dispatch(cmd: ElevCmd) -> Value {
         }
 
         "run_hardware_discovery" => {
-            let data_dir = std::env::var("APPDATA")
-                .ok()
-                .map(|a| PathBuf::from(a).join("MiControl"));
-            let profile = crate::hw::discovery::rediscover(data_dir);
+            let profile = crate::hw::discovery::rediscover_without_persistence();
             make_ok(serde_json::to_value(profile).unwrap_or(Value::Null))
         }
 

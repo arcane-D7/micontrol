@@ -149,7 +149,11 @@ pub async fn set_brightness(level: u8) -> Result<(), ErrorResponse> {
     }
     elev_bridge::run_elevated("set_brightness", serde_json::json!({ "level": level }))
         .await
-        .map(|_| ())
+        .map(|raw| {
+            if let Some(source) = raw.as_str() {
+                crate::hw::display::persist_brightness_source_for_user(source);
+            }
+        })
         .map_err(ErrorResponse::from)
 }
 
@@ -591,8 +595,10 @@ pub async fn run_hardware_discovery() -> Result<HardwareProfile, ErrorResponse> 
     let raw =
         elev_bridge::run_elevated_no_prompt("run_hardware_discovery", serde_json::Value::Null)
             .await?;
-    serde_json::from_value(raw)
-        .map_err(|e| ErrorResponse::from(anyhow::anyhow!("Unexpected profile result: {e}")))
+    let profile: HardwareProfile = serde_json::from_value(raw)
+        .map_err(|e| ErrorResponse::from(anyhow::anyhow!("Unexpected profile result: {e}")))?;
+    crate::hw::discovery::persist_profile_for_user(&profile);
+    Ok(profile)
 }
 
 /// Install a specific driver by name.  The bundled .inf must exist in resources.

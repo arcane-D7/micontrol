@@ -159,6 +159,20 @@ pub fn rediscover(app_data_dir: Option<PathBuf>) -> HardwareProfile {
     profile
 }
 
+/// Run discovery for the elevated dispatcher without writing into its profile.
+pub fn rediscover_without_persistence() -> HardwareProfile {
+    let profile = run_discovery();
+    set_global_profile(profile.clone());
+    profile
+}
+
+/// Persist a profile returned by the elevated dispatcher in the app process's
+/// user context and refresh its in-process snapshot.
+pub fn persist_profile_for_user(profile: &HardwareProfile) {
+    save_profile(profile, None);
+    set_global_profile(profile.clone());
+}
+
 /// Try to install a bundled driver using `pnputil /add-driver … /install`.
 /// Requires administrator rights , returns a descriptive error if access is denied.
 pub fn install_driver(inf_path: &str) -> HardwareResult<String> {
@@ -336,9 +350,6 @@ fn load_or_discover(data_dir: Option<&Path>) -> HardwareProfile {
 
 fn save_profile(profile: &HardwareProfile, data_dir: Option<&Path>) {
     if let Some(path) = profile_file_path(data_dir) {
-        if let Some(parent) = path.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
         if let Ok(json) = serde_json::to_string_pretty(profile) {
             // Sign the profile JSON with HMAC for integrity verification
             if let Ok(key) = crate::util::auth::get_or_create_key() {
@@ -351,12 +362,22 @@ fn save_profile(profile: &HardwareProfile, data_dir: Option<&Path>) {
                 let _ = std::fs::write(&hmac_path, hmac);
             }
 
-            match std::fs::write(&path, json) {
-                Ok(()) => log::info!("Hardware profile saved to {}", path.display()),
-                Err(e) => log::warn!("Could not save hardware profile: {e}"),
+            if let Err(e) = write_profile_json(&path, profile) {
+                log::warn!("Could not save hardware profile: {e}");
+            } else {
+                log::info!("Hardware profile saved to {}", path.display());
             }
         }
     }
+}
+
+fn write_profile_json(path: &Path, profile: &HardwareProfile) -> std::io::Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let json = serde_json::to_string_pretty(profile)
+        .map_err(|e| std::io::Error::other(format!("serialize hardware profile: {e}")))?;
+    std::fs::write(path, json)
 }
 
 fn refresh_iot_readiness(mut profile: HardwareProfile) -> HardwareProfile {
@@ -1179,6 +1200,32 @@ fn is_touchpad_vendor_channel_path(path: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hardware_profile_json_round_trips_in_a_caller_supplied_directory() {
+        let root = std::env::temp_dir().join(format!(
+            "micontrol_hardware_profile_test_{}_{}",
+            std::process::id(),
+            now_unix()
+        ));
+        let path = root.join("MiControl").join("hardware_profile.json");
+        let profile = HardwareProfile {
+            discovered_at: 12345,
+            device_model: Some("test-model".to_string()),
+            ..HardwareProfile::default()
+        };
+
+        write_profile_json(&path, &profile).expect("profile should persist");
+        let contents = std::fs::read_to_string(&path).expect("profile should be readable");
+        let parsed: HardwareProfile =
+            serde_json::from_str(&contents).expect("profile should retain valid JSON");
+        assert_eq!(parsed.discovered_at, profile.discovered_at);
+        assert_eq!(parsed.device_model.as_deref(), Some("test-model"));
+        assert!(contents.contains("\"discovered_at\""));
+        assert!(contents.contains("\"device_model\""));
+
+        let _ = std::fs::remove_dir_all(root);
+    }
 
     #[test]
     fn iot_pipe_probe_retries_when_service_exists_but_pipe_is_not_ready_yet() {
