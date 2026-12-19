@@ -1175,24 +1175,8 @@ pub fn set_fan_mode(mode: FanMode, speed_percent: u8) -> HardwareResult<FanModeR
     // DPTF variable and never touch QFAN, the register the read path reports.
     // "Success" is not evidence , the register is read back before and after,
     // and only `qfan_write_verified` may set `ec_verified`.
-    let ec_mode = match mode {
-        FanMode::Auto | FanMode::Fixed => {
-            if speed_percent >= 80 {
-                crate::hw::wmi_ec::EcPerformanceMode::UltraPerformance
-            } else if speed_percent >= 50 {
-                crate::hw::wmi_ec::EcPerformanceMode::Balanced
-            } else {
-                crate::hw::wmi_ec::EcPerformanceMode::Quiet
-            }
-        }
-        FanMode::Off => crate::hw::wmi_ec::EcPerformanceMode::SuperQuiet,
-    };
+    let ec_mode = ec_mode_for_fan_mode(&mode, speed_percent);
     let ec_profile = ec_profile_label(ec_mode);
-
-    // C3: after a successful registry persist, snapshot the applied
-    // preference as the state store's last-known-good (registry stays the
-    // source of truth).
-    persist_fan_last_known_good(&mode, speed_percent, ec_profile);
 
     // Runs inside the elevated helper, so the in-process WMAA read works here.
     let before = crate::hw::wmi_ec::read_active_mode()
@@ -1421,8 +1405,8 @@ fn get_fan_rpm_wmi() -> HardwareResult<Option<u32>> {
 // store (`%LOCALAPPDATA%\MiControl\state\fan.json`) carries the
 // last-known-good snapshot of the last successfully applied mode, so
 // `get_fan_info` can still report the last applied preference when the
-// registry cannot be read. A store failure never fails a fan operation: it
-// degrades to the pre-store behavior (defaults).
+// registry cannot be read. The app process owns this per-user write. A store
+// failure degrades to the pre-store behavior (defaults).
 
 /// Registry codes for [`FanMode`] (the `persist_fan_registry` wire format).
 fn fan_mode_code(mode: &FanMode) -> u8 {
@@ -1456,18 +1440,24 @@ fn persist_fan_last_known_good_in(
     store.save(&state)
 }
 
-/// Snapshot the applied fan preference into the state store (best-effort).
-fn persist_fan_last_known_good(mode: &FanMode, speed_percent: u8, profile: &str) {
-    #[cfg(test)]
-    {
-        // Test hygiene: unit tests run on the developer machine and must not
-        // write the real user state. Tests exercise this path through the
-        // explicit-root helper; when a redirected root is already set by a
-        // parallel display test, writing there is harmless.
-        if std::env::var_os("MICONTROL_STATE_ROOT").is_none() {
-            return;
+fn ec_mode_for_fan_mode(mode: &FanMode, speed_percent: u8) -> crate::hw::wmi_ec::EcPerformanceMode {
+    match mode {
+        FanMode::Auto | FanMode::Fixed => {
+            if speed_percent >= 80 {
+                crate::hw::wmi_ec::EcPerformanceMode::UltraPerformance
+            } else if speed_percent >= 50 {
+                crate::hw::wmi_ec::EcPerformanceMode::Balanced
+            } else {
+                crate::hw::wmi_ec::EcPerformanceMode::Quiet
+            }
         }
+        FanMode::Off => crate::hw::wmi_ec::EcPerformanceMode::SuperQuiet,
     }
+}
+
+/// Snapshot the last-known-good mode in the current user's store (best-effort).
+pub fn persist_fan_last_known_good_for_user(mode: &FanMode, speed_percent: u8) {
+    let profile = ec_profile_label(ec_mode_for_fan_mode(mode, speed_percent));
     match crate::util::state_store::fan_store() {
         Ok(store) => {
             if let Err(e) = persist_fan_last_known_good_in(&store, mode, speed_percent, profile) {
@@ -1852,7 +1842,14 @@ mod tests {
 
         // Save, read back: mode + speed survive.
         persist_fan_last_known_good_in(&store, &FanMode::Fixed, 65, "Balanced")
-            .expect("save last-known-good");
+            .expect("first persist");
+        let raw: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(store.path()).expect("read state file"))
+                .expect("parse state envelope");
+        assert_eq!(raw["schema"], 1);
+        assert_eq!(raw["value"]["profile"], "Balanced");
+        assert_eq!(raw["value"]["last_mode_code"], 1);
+        assert_eq!(raw["value"]["last_speed_percent"], 65);
         assert_eq!(fan_last_known_good_from(&store), Some((FanMode::Fixed, 65)));
 
         // A second applied mode overwrites the snapshot (last-known-good).

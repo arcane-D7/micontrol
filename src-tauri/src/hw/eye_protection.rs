@@ -165,13 +165,7 @@ fn legacy_eye_protection_state() -> Option<crate::util::state_store::EyeProtecti
 pub fn set_eye_protection(enabled: bool, intensity: Option<u8>) -> HardwareResult<()> {
     let intensity = intensity.unwrap_or(DEFAULT_INTENSITY).clamp(0, 100);
 
-    if enabled {
-        apply_gamma_ramp(intensity)?;
-    } else {
-        reset_gamma_ramp()?;
-    }
-
-    // Persist state
+    apply_eye_protection(enabled, intensity)?;
     persist_eye_protection(enabled, intensity)?;
     log::info!(
         target: "hw::eye_protection",
@@ -275,6 +269,26 @@ fn apply_ramp_via_ffi(ramp: &mut GammaRamp) -> HardwareResult<()> {
     }
 }
 
+/// Apply eye protection without writing per-user state. The elevated helper
+/// uses this path; the app process owns persistence.
+pub fn apply_eye_protection(enabled: bool, intensity: u8) -> HardwareResult<()> {
+    let intensity = intensity.clamp(0, 100);
+    if enabled {
+        apply_gamma_ramp(intensity)?;
+    } else {
+        reset_gamma_ramp()?;
+    }
+    Ok(())
+}
+
+/// Save eye protection state for the current user process.
+pub fn persist_eye_protection_for_user(enabled: bool, intensity: Option<u8>) -> HardwareResult<()> {
+    persist_eye_protection(
+        enabled,
+        intensity.unwrap_or(DEFAULT_INTENSITY).clamp(0, 100),
+    )
+}
+
 /// Persist eye protection state through the state store. The legacy HKCU
 /// values are imported read-only on the next get and left in place (nothing
 /// reads them once the store exists; deleting registry values the app does
@@ -282,10 +296,20 @@ fn apply_ramp_via_ffi(ramp: &mut GammaRamp) -> HardwareResult<()> {
 fn persist_eye_protection(enabled: bool, intensity: u8) -> HardwareResult<()> {
     let store = crate::util::state_store::eye_protection_store()
         .map_err(|e| state_store_error("eye protection store", e))?;
-    let state = crate::util::state_store::EyeProtectionState { enabled, intensity };
-    store
-        .save(&state)
+    persist_eye_protection_in(&store, enabled, intensity)
         .map_err(|e| state_store_error("eye protection save", e))
+}
+
+fn persist_eye_protection_in(
+    store: &crate::util::state_store::Store<crate::util::state_store::EyeProtectionState>,
+    enabled: bool,
+    intensity: u8,
+) -> Result<(), crate::util::state_store::StoreError> {
+    let state = crate::util::state_store::EyeProtectionState {
+        enabled,
+        intensity: intensity.clamp(0, 100),
+    };
+    store.save(&state)
 }
 
 /// Map a state-store failure into the catalog-classified IO error.
@@ -342,6 +366,23 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("create scratch root");
         dir
+    }
+
+    #[test]
+    fn persist_eye_state_writes_user_store_envelope_and_reads_back() {
+        let root = scratch_root("persist");
+        let store = crate::util::state_store::eye_protection_store_in(&root);
+        persist_eye_protection_in(&store, true, 65).expect("persist state");
+        let state = store.load().expect("load").expect("saved state");
+        assert!(state.enabled);
+        assert_eq!(state.intensity, 65);
+        let raw: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(store.path()).expect("read state file"))
+                .expect("parse state envelope");
+        assert_eq!(raw["schema"], 1);
+        assert_eq!(raw["value"]["enabled"], true);
+        assert_eq!(raw["value"]["intensity"], 65);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
