@@ -2034,7 +2034,7 @@ mod tests {
                 include_str!("../hw/fan.rs"),
                 &[
                     "persist_fan_registry(",
-                    "persist_fan_last_known_good(",
+                    "persist_fan_last_known_good_for_user(",
                     "persist_fan_last_known_good_in(",
                     "fan_last_known_good(",
                     "fan_last_known_good_from(",
