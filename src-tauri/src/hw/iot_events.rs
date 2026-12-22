@@ -112,7 +112,7 @@ impl IotEventsConfig {
         cfg
     }
 
-    pub fn save(&self) -> Result<(), String> {
+    pub fn save(&self) -> crate::hw::errors::HardwareResult<()> {
         use crate::util::registry::RegKeyGuard;
         use windows::Win32::System::Registry::HKEY_CURRENT_USER;
 
@@ -147,7 +147,7 @@ impl IotEventsConfig {
     /// read fell back to `on_ac_mode = None` and `scenario_rules` never had
     /// anything to apply. Returns `Ok(true)` when the key was created, `Ok(false)`
     /// when it already existed. User scope: no elevation involved.
-    pub fn ensure_key() -> Result<bool, String> {
+    pub fn ensure_key() -> crate::hw::errors::HardwareResult<bool> {
         use crate::util::registry::RegKeyGuard;
         use windows::Win32::System::Registry::HKEY_CURRENT_USER;
 

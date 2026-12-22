@@ -300,8 +300,10 @@ pub fn evaluate(inputs: &PolicyInputs) -> PolicyDecision {
 }
 
 /// Reject a forbidden operation with an explicit reason.
-pub fn reject_forbidden(operation: ForbiddenOperation) -> Result<(), String> {
-    Err(operation.reason().to_string())
+pub fn reject_forbidden(operation: ForbiddenOperation) -> crate::hw::errors::HardwareResult<()> {
+    Err(crate::hw::errors::HardwareError::Other(
+        operation.reason().to_string(),
+    ))
 }
 
 #[cfg(test)]
@@ -376,7 +378,10 @@ mod tests {
         ] {
             let result = reject_forbidden(operation);
             assert!(result.is_err());
-            assert_eq!(result.unwrap_err(), operation.reason());
+            assert!(matches!(
+                result.unwrap_err(),
+                crate::hw::errors::HardwareError::Other(reason) if reason == operation.reason()
+            ));
         }
     }
 

@@ -324,7 +324,7 @@ fn clean_category(category: &CleanupCategory) -> CleanupResult {
                         "category=RecycleBin freed={pre_size} items={pre_items}"
                     );
                 }
-                Err(e) => totals.errors.push(e),
+                Err(e) => totals.errors.push(e.to_string()),
             }
             return totals.into_result(category);
         }
@@ -692,7 +692,7 @@ fn get_recycle_bin_size() -> (u64, u64) {
 ///
 /// Returns `Ok` for both `S_OK` (0) and `S_FALSE` (1): `S_FALSE` means the bin
 /// was already empty, which is a normal outcome, not a failure.
-fn empty_recycle_bin() -> Result<(), String> {
+fn empty_recycle_bin() -> HardwareResult<()> {
     // SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND
     const SHERB_FLAGS: u32 = 0x0001 | 0x0002 | 0x0004;
     #[cfg(windows)]
@@ -702,11 +702,16 @@ fn empty_recycle_bin() -> Result<(), String> {
         if hr_is_success(hr) {
             Ok(())
         } else {
-            Err(format!("SHEmptyRecycleBinW failed: 0x{:08X}", hr as u32))
+            Err(HardwareError::Other(format!(
+                "SHEmptyRecycleBinW failed: 0x{:08X}",
+                hr as u32
+            )))
         }
     }
     #[cfg(not(windows))]
-    Err("Recycle Bin cleanup is only supported on Windows".to_string())
+    Err(HardwareError::Other(
+        "Recycle Bin cleanup is only supported on Windows".to_string(),
+    ))
 }
 
 /// HRESULT success test (`S_OK` = 0, `S_FALSE` = 1, everything negative failed).

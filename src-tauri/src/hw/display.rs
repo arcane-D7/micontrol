@@ -232,6 +232,7 @@ fn probe_brightness_source_once() {}
 #[cfg(windows)]
 mod igcl_session {
     use super::igcl::*;
+    use crate::hw::errors::HardwareResult;
     use libloading::Library;
     use std::sync::{LazyLock, Mutex};
 
@@ -271,14 +272,16 @@ mod igcl_session {
     fn enumerate_devices(
         lib: &Library,
         api: CtlApiHandle,
-    ) -> Result<Option<*mut std::ffi::c_void>, String> {
+    ) -> HardwareResult<Option<*mut std::ffi::c_void>> {
         let ctl_enumerate: libloading::Symbol<FnCtlEnumerateDevices> =
             unsafe { lib.get(b"ctlEnumerateDevices\0") }
                 .map_err(|e| format!("ctlEnumerateDevices symbol missing: {e}"))?;
         let mut count: u32 = 0;
         let rc = unsafe { ctl_enumerate(api, &mut count, std::ptr::null_mut()) };
         if rc != 0 && (rc & 0x8000_0000) != 0 {
-            return Err(format!("ctlEnumerateDevices count failed rc=0x{rc:08X}"));
+            return Err(crate::hw::errors::HardwareError::Other(format!(
+                "ctlEnumerateDevices count failed rc=0x{rc:08X}"
+            )));
         }
         if count == 0 {
             return Ok(None);
@@ -286,7 +289,9 @@ mod igcl_session {
         let mut devices = vec![std::ptr::null_mut::<std::ffi::c_void>(); count as usize];
         let rc2 = unsafe { ctl_enumerate(api, &mut count, devices.as_mut_ptr()) };
         if rc2 != 0 && (rc2 & 0x8000_0000) != 0 {
-            return Err(format!("ctlEnumerateDevices fill failed rc=0x{rc2:08X}"));
+            return Err(crate::hw::errors::HardwareError::Other(format!(
+                "ctlEnumerateDevices fill failed rc=0x{rc2:08X}"
+            )));
         }
         Ok(devices.first().copied().filter(|d| !d.is_null()))
     }
@@ -307,7 +312,7 @@ mod igcl_session {
     /// them and continue; only hard failures (`rc & 0x80000000 != 0`) are
     /// treated as errors , and even then the session is stored holding the
     /// Library so the DLL stays mapped.
-    pub fn get_session() -> Result<(Library, *mut std::ffi::c_void), String> {
+    pub fn get_session() -> HardwareResult<(Library, *mut std::ffi::c_void)> {
         let mut guard = IGG_SESSION.lock().map_err(|e| e.to_string())?;
         if let Some(s) = guard.as_mut() {
             // P10: a null device used to stick for the whole session ("falling

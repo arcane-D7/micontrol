@@ -44,6 +44,7 @@
 //! Every sample is logged raw (`rssi=`, `streak=`, `far_for=`) so a field test
 //! can be read without a debugger.
 
+use crate::hw::errors::HardwareResult;
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
@@ -472,7 +473,7 @@ async fn scanner_loop() {
 
 /// Single scan pass against the configured phone. Never panics on BLE errors;
 /// failures degrade to `scan_ok: false` while keeping prior state.
-async fn scan_once() -> Result<(), String> {
+async fn scan_once() -> HardwareResult<()> {
     let cfg = PresenceConfig::load();
     if !cfg.enabled {
         return Ok(());
@@ -723,7 +724,7 @@ async fn peripheral_match(
 }
 
 /// One discovery pass returning the target device (with its RSSI) if found.
-async fn scan_for_device(target: &MatchTarget) -> Result<Option<FoundDevice>, String> {
+async fn scan_for_device(target: &MatchTarget) -> HardwareResult<Option<FoundDevice>> {
     use btleplug::api::{Central, Manager as _, ScanFilter};
 
     let manager = btleplug::platform::Manager::new()
@@ -731,7 +732,9 @@ async fn scan_for_device(target: &MatchTarget) -> Result<Option<FoundDevice>, St
         .map_err(|e| e.to_string())?;
     let adapters = manager.adapters().await.map_err(|e| e.to_string())?;
     if adapters.is_empty() {
-        return Err("no BLE adapter found".to_string());
+        return Err(crate::hw::errors::HardwareError::Other(
+            "no BLE adapter found".to_string(),
+        ));
     }
 
     // Try every adapter , a phone may be bound to the second radio.
@@ -776,7 +779,7 @@ async fn scan_for_device(target: &MatchTarget) -> Result<Option<FoundDevice>, St
         );
     }
     match last_err {
-        Some(e) => Err(e),
+        Some(e) => Err(crate::hw::errors::HardwareError::Other(e)),
         None => Ok(None),
     }
 }
