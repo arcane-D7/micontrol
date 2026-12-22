@@ -181,10 +181,12 @@ fn now_unix() -> i64 {
 /// One full auth attempt: load store, run the pipeline (via the shared
 /// library's AuthSession), set the runner state.
 fn run_auth_once(runner: &Arc<AuthRunner>) {
+    use micontrol_lib::hw::errors::{HardwareError, HardwareResult};
     use micontrol_lib::hw::face::service::AuthSession;
 
-    let result = (|| -> Result<AuthResultJson, String> {
-        let store: FaceStore = load_gallery().map_err(|e| format!("store load: {e}"))?;
+    let result = (|| -> HardwareResult<AuthResultJson> {
+        let store: FaceStore =
+            load_gallery().map_err(|e| HardwareError::Other(format!("store load: {e}")))?;
         if store.is_empty() {
             return Ok(AuthResultJson {
                 success: false,
@@ -214,7 +216,9 @@ fn run_auth_once(runner: &Arc<AuthRunner>) {
                 similarity: r.similarity,
                 reason: r.reason.clone(),
             }),
-            None => Err("auth session ended without result".to_string()),
+            None => Err(HardwareError::Other(
+                "auth session ended without result".to_string(),
+            )),
         }
     })();
 
@@ -246,7 +250,7 @@ fn run_auth_once(runner: &Arc<AuthRunner>) {
                 success: false,
                 user: None,
                 similarity: 0.0,
-                reason: e,
+                reason: e.to_string(),
             });
         }
     }
@@ -257,7 +261,7 @@ fn run_auth_once(runner: &Arc<AuthRunner>) {
 #[cfg(not(feature = "face"))]
 fn run_auth_synthetic(
     session: &mut micontrol_lib::hw::face::service::AuthSession,
-) -> Result<(), String> {
+) -> micontrol_lib::hw::errors::HardwareResult<()> {
     use micontrol_lib::hw::face::liveness::Challenge;
     // Force a blink challenge for deterministic behavior.
     if session.liveness_force_challenge(Challenge::Blink(1)) {
@@ -277,17 +281,19 @@ fn run_auth_synthetic(
 fn run_auth_camera(
     session: &mut micontrol_lib::hw::face::service::AuthSession,
     store: &FaceStore,
-) -> Result<(), String> {
+) -> micontrol_lib::hw::errors::HardwareResult<()> {
     use micontrol_lib::hw::face::camera::Camera;
     use micontrol_lib::hw::face::models::FaceDetector;
 
     // 1. Load models (idempotent). Missing models → infra error.
     let mut det = FaceDetector::default();
-    det.load().map_err(|e| format!("model load: {e}"))?;
+    det.load()
+        .map_err(|e| micontrol_lib::hw::errors::HardwareError::Other(format!("model load: {e}")))?;
 
     // 2. Open the configured camera with retry/backoff.
     let cam_index = store.settings.camera_index;
-    let mut cam = Camera::open(cam_index, 8.0).map_err(|e| format!("camera: {e}"))?;
+    let mut cam = Camera::open(cam_index, 8.0)
+        .map_err(|e| micontrol_lib::hw::errors::HardwareError::Other(format!("camera: {e}")))?;
 
     // 3. Capture loop until the session concludes or we exceed a hard budget.
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(25);

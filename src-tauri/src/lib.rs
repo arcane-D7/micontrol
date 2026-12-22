@@ -181,7 +181,7 @@ mod build_metadata_tests {
 
 /// Open (or show) the main application window.
 #[tauri::command]
-async fn open_main_window(app: tauri::AppHandle) -> Result<(), String> {
+async fn open_main_window(app: tauri::AppHandle) -> crate::hw::errors::HardwareResult<()> {
     // S55 FIX 13 (root cause found): window operations (show/set_focus/
     // set_always_on_top) MUST run on the process main thread on Windows.
     // The context-menu path (`open_window_sync` via on_menu_event) already
@@ -199,7 +199,7 @@ async fn open_main_window(app: tauri::AppHandle) -> Result<(), String> {
     // handler as soon as the main window takes focus.
     let app_for_main = app.clone();
     app.run_on_main_thread(move || raise_main_window(&app_for_main))
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| crate::hw::errors::HardwareError::Other(e.to_string()))?;
     Ok(())
 }
 
@@ -337,7 +337,7 @@ fn mcp_get_enabled() -> bool {
 /// Persist the MCP integration toggle. Applying the change requires the app
 /// to restart (the MCP socket server is started/stopped at plugin setup).
 #[tauri::command]
-fn mcp_set_enabled(enabled: bool) -> Result<(), String> {
+fn mcp_set_enabled(enabled: bool) -> crate::hw::errors::HardwareResult<()> {
     crate::util::mcp_config::set_enabled(enabled);
     if enabled {
         log::info!("[mcp] MCP integration enabled , restart app to open the socket server (TCP localhost:4000)");
@@ -1318,7 +1318,10 @@ pub fn run() {
 /// Resize the tray popup window, keeping the bottom edge fixed (grows upward).
 /// `height` is in logical (CSS) pixels, as reported by ResizeObserver on the frontend.
 #[tauri::command]
-async fn resize_tray_popup(app: tauri::AppHandle, height: f64) -> Result<(), String> {
+async fn resize_tray_popup(
+    app: tauri::AppHandle,
+    height: f64,
+) -> crate::hw::errors::HardwareResult<()> {
     const MIN_H: f64 = 200.0;
     const MAX_H: f64 = 780.0;
     let height = height.clamp(MIN_H, MAX_H);

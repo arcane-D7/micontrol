@@ -130,12 +130,14 @@ async fn run_cycle() {
 }
 
 async fn bounded_recovery<T>(
-    operation: impl Future<Output = Result<T, String>>,
+    operation: impl Future<Output = crate::hw::errors::HardwareResult<T>>,
     name: &str,
-) -> Result<T, String> {
+) -> crate::hw::errors::HardwareResult<T> {
     tokio::time::timeout(HEALTH_RECOVERY_TIMEOUT, operation)
         .await
-        .map_err(|_| format!("{name} recovery timed out"))?
+        .map_err(|_| {
+            crate::hw::errors::HardwareError::Other(format!("{name} recovery timed out"))
+        })?
 }
 
 async fn check_bridge() {
@@ -166,7 +168,16 @@ async fn check_bridge() {
         if let Ok(mut snapshot) = state().lock() {
             mark_recovering(&mut snapshot.bridge, at);
         }
-        match bounded_recovery(crate::elev_bridge::ensure_bridge_service(), "bridge").await {
+        match bounded_recovery(
+            async {
+                crate::elev_bridge::ensure_bridge_service()
+                    .await
+                    .map_err(crate::hw::errors::HardwareError::Other)
+            },
+            "bridge",
+        )
+        .await
+        {
             Ok(_) => {
                 // Re-probe before declaring recovery: `ensure_bridge_service`
                 // answering "already_running" (P1, SCM-based) says nothing about
@@ -185,7 +196,7 @@ async fn check_bridge() {
             Err(error) => {
                 if let Ok(mut snapshot) = state().lock() {
                     snapshot.bridge.state = HealthState::Failed;
-                    snapshot.bridge.last_error = Some(error);
+                    snapshot.bridge.last_error = Some(error.to_string());
                 }
             }
         }
@@ -229,10 +240,14 @@ async fn check_iot() {
             mark_recovering(&mut snapshot.iot, at);
         }
         match bounded_recovery(
-            crate::elev_bridge::run_elevated_no_prompt(
-                "ensure_ecram_service",
-                serde_json::Value::Null,
-            ),
+            async {
+                crate::elev_bridge::run_elevated_no_prompt(
+                    "ensure_ecram_service",
+                    serde_json::Value::Null,
+                )
+                .await
+                .map_err(crate::hw::errors::HardwareError::Other)
+            },
             "IoT service",
         )
         .await
@@ -261,7 +276,7 @@ async fn check_iot() {
             Err(error) => {
                 if let Ok(mut snapshot) = state().lock() {
                     snapshot.iot.state = HealthState::Failed;
-                    snapshot.iot.last_error = Some(error);
+                    snapshot.iot.last_error = Some(error.to_string());
                 }
             }
         }
@@ -293,7 +308,16 @@ async fn check_face() {
         if let Ok(mut snapshot) = state().lock() {
             mark_recovering(&mut snapshot.face, at);
         }
-        match bounded_recovery(crate::elev_bridge::ensure_face_service(), "Face service").await {
+        match bounded_recovery(
+            async {
+                crate::elev_bridge::ensure_face_service()
+                    .await
+                    .map_err(crate::hw::errors::HardwareError::Other)
+            },
+            "Face service",
+        )
+        .await
+        {
             Ok(_) => {
                 if let Ok(mut snapshot) = state().lock() {
                     mark_healthy(&mut snapshot.face, now_ms());
@@ -302,7 +326,7 @@ async fn check_face() {
             Err(error) => {
                 if let Ok(mut snapshot) = state().lock() {
                     snapshot.face.state = HealthState::Failed;
-                    snapshot.face.last_error = Some(error);
+                    snapshot.face.last_error = Some(error.to_string());
                 }
             }
         }
