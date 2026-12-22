@@ -391,7 +391,7 @@ pub fn is_bridge_service_available() -> bool {
 ///
 /// Never shows a UAC prompt (see the P8 note in the module docs): a consent
 /// dialog at boot is exactly what the autonomous-bridge design prevents.
-pub async fn ensure_bridge_service() -> Result<Value, String> {
+pub async fn ensure_bridge_service() -> HardwareResult<Value> {
     let service = bridge_service_state();
     let probe = BridgeProbe {
         service,
@@ -409,14 +409,14 @@ pub async fn ensure_bridge_service() -> Result<Value, String> {
             // `StartServiceW` + the bounded RUNNING wait sleep on the calling
             // thread , run it on the fixed blocking pool so the async runtime
             // is never stalled (S69: fixed pool, no thread churn).
-            let start_result: Result<(), String> =
+            let start_result: HardwareResult<()> =
                 match crate::util::fixed_pool::run_blocking_timeout(Duration::from_secs(12), || {
                     win_service::start_service(BRIDGE_SERVICE_NAME)
                 })
                 .await
                 {
-                    Ok(inner) => inner,
-                    Err(e) => Err(format!("start_service task failed: {e}")),
+                    Ok(inner) => inner.map_err(HardwareError::from),
+                    Err(e) => Err(format!("start_service task failed: {e}").into()),
                 };
 
             match start_result {
@@ -471,7 +471,7 @@ pub async fn ensure_bridge_service() -> Result<Value, String> {
 /// Never prompts UAC , strictly, even when `MICONTROL_ELEV_ALLOW_UAC=1`, since
 /// this runs unattended at boot. Callers invoke this once at app startup and
 /// on the Face Unlock tab when `service_running` is false.
-pub async fn ensure_face_service() -> Result<Value, String> {
+pub async fn ensure_face_service() -> HardwareResult<Value> {
     run_elevated_strict("ensure_face_service", serde_json::json!({})).await
 }
 static NEXT_REQ: AtomicU64 = AtomicU64::new(1);
@@ -703,7 +703,7 @@ fn timeout_for_cmd(cmd: &str) -> Duration {
 ///
 /// `cmd` must match one of the branches in `elevated::dispatch()`.
 /// `args` is the JSON arguments object (use `serde_json::json!({...})`).
-pub async fn run_elevated(cmd: &'static str, args: Value) -> Result<Value, String> {
+pub async fn run_elevated(cmd: &'static str, args: Value) -> HardwareResult<Value> {
     run_elevated_impl(cmd, args, true).await
 }
 
@@ -748,7 +748,7 @@ pub fn parse_bool_flag(value: &str) -> bool {
 /// `MICONTROL_ELEV_ALLOW_UAC=1` (see [`background_uac_fallback_enabled`]). It is
 /// off by default; call [`run_elevated_strict`] behaviour via the service
 /// `ensure_*` entry points, which never prompt.
-pub async fn run_elevated_no_prompt(cmd: &'static str, args: Value) -> Result<Value, String> {
+pub async fn run_elevated_no_prompt(cmd: &'static str, args: Value) -> HardwareResult<Value> {
     run_elevated_impl(cmd, args, background_uac_fallback_enabled()).await
 }
 
@@ -757,7 +757,7 @@ pub async fn run_elevated_no_prompt(cmd: &'static str, args: Value) -> Result<Va
 /// Used by the boot-critical service self-heal (`ensure_bridge_service`,
 /// `ensure_face_service`): a consent dialog raised at startup by the app itself
 /// is never acceptable, even in a debugging session.
-async fn run_elevated_strict(cmd: &'static str, args: Value) -> Result<Value, String> {
+async fn run_elevated_strict(cmd: &'static str, args: Value) -> HardwareResult<Value> {
     run_elevated_impl(cmd, args, false).await
 }
 
@@ -767,13 +767,15 @@ async fn run_elevated_strict(cmd: &'static str, args: Value) -> Result<Value, St
 /// task, or the UAC fallback. Feature-specific administrator writes that need
 /// the autonomous service boundary must call this helper instead of the
 /// generic elevation ladder.
-pub async fn run_elevated_bridge_only(cmd: &'static str, args: Value) -> Result<Value, String> {
+pub async fn run_elevated_bridge_only(cmd: &'static str, args: Value) -> HardwareResult<Value> {
     let result = run_via_service_pipe(cmd, args, timeout_for_cmd(cmd)).await;
     if result.is_ok() {
         note_pipe_success();
     }
     result.map_err(|error| match error {
-        ServicePipeError::Transport(reason) | ServicePipeError::Command(reason) => reason,
+        ServicePipeError::Transport(reason) | ServicePipeError::Command(reason) => {
+            HardwareError::Other(reason)
+        }
     })
 }
 
@@ -977,7 +979,7 @@ fn boot_report() -> &'static std::sync::Mutex<BootReport> {
 /// `&'static str` cmd keeps the registry allocation-free for the common
 /// success path; failures store the reason string (bounded, see
 /// [`format_boot_summary`]).
-fn note_boot_outcome(cmd: &'static str, elapsed: Duration, result: &Result<Value, String>) {
+fn note_boot_outcome(cmd: &'static str, elapsed: Duration, result: &HardwareResult<Value>) {
     if process_elapsed_ms() > BOOT_WINDOW.as_millis() as u64 {
         return;
     }
@@ -995,13 +997,13 @@ fn note_boot_outcome(cmd: &'static str, elapsed: Duration, result: &Result<Value
             if let Some(existing) = report.failures.iter_mut().find(|f| f.cmd == cmd) {
                 existing.attempts = existing.attempts.saturating_add(1);
                 existing.elapsed_ms = elapsed_ms;
-                existing.reason = reason.clone();
+                existing.reason = reason.to_string();
             } else {
                 report.failures.push(BootFailure {
                     cmd,
                     elapsed_ms,
                     attempts: 1,
-                    reason: reason.clone(),
+                    reason: reason.to_string(),
                 });
             }
         }
@@ -1094,7 +1096,7 @@ async fn run_elevated_impl(
     cmd: &'static str,
     args: Value,
     allow_uac: bool,
-) -> Result<Value, String> {
+) -> HardwareResult<Value> {
     let started = Instant::now();
     let budget = timeout_for_cmd(cmd);
     // A command the user explicitly triggered may still need the UAC fallback
@@ -1171,7 +1173,7 @@ async fn run_elevated_impl(
                 )
             };
             log::warn!(target: "elev_bridge", "{log_line}");
-            Err(reason)
+            Err(HardwareError::Other(reason))
         }
     };
     let elapsed = started.elapsed();
@@ -1213,7 +1215,7 @@ async fn run_elevated_inner(
     phase: std::sync::Arc<std::sync::atomic::AtomicU8>,
     poll_deadline: Instant,
     hard_deadline: Instant,
-) -> Result<Value, String> {
+) -> HardwareResult<Value> {
     let set_phase = |p: ElevPhase| phase.store(p as u8, Ordering::Relaxed);
 
     // Serialise elevated calls. The scheduled-task path has no request-id argv,
@@ -1230,11 +1232,11 @@ async fn run_elevated_inner(
         match tokio::time::timeout(remaining(poll_deadline), ELEV_REQUEST_LOCK.lock()).await {
             Ok(guard) => guard,
             Err(_) => {
-                return Err(format!(
+                return Err(HardwareError::Other(format!(
                     "Elevated command '{cmd}' could not start within its {} s budget: another \
                  elevated command held the serialization lock (phase 'startup')",
                     timeout_for_cmd(cmd).as_secs()
-                ));
+                )));
             }
         };
 
@@ -1249,7 +1251,7 @@ async fn run_elevated_inner(
         let cmd_static: &'static str = cmd;
         return match crate::util::fixed_pool::run_blocking_timeout(
             remaining(poll_deadline),
-            move || {
+            move || -> HardwareResult<Value> {
                 let result = crate::elevated::dispatch_cmd(cmd_static, args2);
                 if result["ok"].as_bool().unwrap_or(false) {
                     Ok(result["data"].clone())
@@ -1257,14 +1259,15 @@ async fn run_elevated_inner(
                     Err(result["error"]
                         .as_str()
                         .unwrap_or("elevated dispatch failed")
-                        .to_string())
+                        .to_string()
+                        .into())
                 }
             },
         )
         .await
         {
             Ok(v) => v,
-            Err(e) => Err(format!("blocking task failed: {e}")),
+            Err(e) => Err(format!("blocking task failed: {e}").into()),
         };
     }
 
@@ -1295,7 +1298,7 @@ async fn run_elevated_inner(
                     Err(error) => match pipe_failure_route(error) {
                         PipeFailureRoute::ReturnCommandError(reason) => {
                             note_pipe_success();
-                            return Err(reason);
+                            return Err(reason.into());
                         }
                         PipeFailureRoute::FallbackToTask(reason) => {
                             log::debug!(target: "elev_bridge", "Bridge pipe transport failure for '{cmd}': {reason}");
@@ -1342,7 +1345,7 @@ async fn run_elevated_inner(
                     Err(error) => match pipe_failure_route(error) {
                         PipeFailureRoute::ReturnCommandError(reason) => {
                             note_pipe_success();
-                            return Err(reason);
+                            return Err(reason.into());
                         }
                         PipeFailureRoute::FallbackToTask(reason) => {
                             log::debug!(target: "elev_bridge", "Bridge pipe transport failure for '{cmd}': {reason}");
@@ -1377,7 +1380,8 @@ async fn run_elevated_inner(
         return Err(format!(
             "Elevated command '{cmd}' skipped: elevated infrastructure is degraded \
              (bridge service and scheduled task both unavailable) , circuit open"
-        ));
+        )
+        .into());
     }
 
     // P1-3: the pipe attempts above are capped at a fraction of the budget. If
@@ -1390,7 +1394,8 @@ async fn run_elevated_inner(
              (the bridge pipe did not answer) , aborted instead of dispatching a helper that \
              could not be awaited within the limit",
             timeout_for_cmd(cmd).as_secs()
-        ));
+        )
+        .into());
     }
 
     // ── L-01: plan the task path ONCE, before any file IO or spawn ───────
@@ -1475,7 +1480,8 @@ async fn run_elevated_inner(
             "Elevated command not executed: scheduled task '{TASK_NAME}' is unavailable \
              and UAC fallback is disabled for this operation (the MiControlBridge service \
              pipe is the primary elevated path)."
-        ));
+        )
+        .into());
     }
 
     let dir = crate::elevated::elev_dir();
@@ -1509,7 +1515,7 @@ async fn run_elevated_inner(
     } else {
         Ok(())
     };
-    if let Some(warning) = sweep_warning(sweep) {
+    if let Some(warning) = sweep_warning(sweep.map_err(HardwareError::from)) {
         log::warn!(target: "elev_bridge", "Elevated command '{cmd}': {warning}");
     }
 
@@ -1619,7 +1625,7 @@ async fn run_elevated_inner(
                             );
                             launch_uac_fallback(&request_id, &cmd_path).await?;
                         } else {
-                            return Err(no_uac(&cmd_path).await);
+                            return Err(no_uac(&cmd_path).await.into());
                         }
                     }
                 }
@@ -1631,7 +1637,7 @@ async fn run_elevated_inner(
                             );
                             launch_uac_fallback(&request_id, &cmd_path).await?;
                         } else {
-                            return Err(no_uac(&cmd_path).await);
+                            return Err(no_uac(&cmd_path).await.into());
                         }
                     }
                 }
@@ -1639,7 +1645,7 @@ async fn run_elevated_inner(
                     if allow_uac {
                         launch_uac_fallback(&request_id, &cmd_path).await?;
                     } else {
-                        return Err(no_uac(&cmd_path).await);
+                        return Err(no_uac(&cmd_path).await.into());
                     }
                 }
             }
@@ -1679,7 +1685,7 @@ async fn run_elevated_inner(
             // Verify the response HMAC to detect tampering or spoofing.
             if let Err(e) = auth::verify_payload(&mut v, &key) {
                 log::warn!("Elevated response HMAC verification failed: {e}");
-                return Err(format!("Elevated response authentication failed: {e}"));
+                return Err(format!("Elevated response authentication failed: {e}").into());
             }
 
             let result_req = v["request_id"].as_str().unwrap_or_default();
@@ -1687,7 +1693,8 @@ async fn run_elevated_inner(
                 return Err(format!(
                     "Elevated result request_id mismatch (expected {}, got {})",
                     request_id, result_req
-                ));
+                )
+                .into());
             }
 
             return if v["ok"].as_bool().unwrap_or(false) {
@@ -1697,7 +1704,8 @@ async fn run_elevated_inner(
                 Err(v["error"]
                     .as_str()
                     .unwrap_or("elevated process failed")
-                    .to_string())
+                    .to_string()
+                    .into())
             };
         }
 
@@ -1730,7 +1738,8 @@ async fn run_elevated_inner(
                         cmd,
                         elapsed_ms,
                         timeout.as_secs()
-                    ));
+                    )
+                    .into());
                 }
                 // Re-write the command file in case the bad task process
                 // consumed or deleted it.
@@ -1751,7 +1760,8 @@ async fn run_elevated_inner(
                         "Elevated process timed out after {} s and UAC fallback \
                          failed: {e}. Reinstall MiControl to fix the scheduled task.",
                         timeout.as_secs()
-                    ));
+                    )
+                    .into());
                 }
                 // UAC helper ran synchronously; result should be present now.
                 if result_path.exists() {
@@ -1766,7 +1776,7 @@ async fn run_elevated_inner(
                     // Verify the response HMAC.
                     if let Err(e) = auth::verify_payload(&mut v, &key) {
                         log::warn!("Elevated response HMAC verification failed: {e}");
-                        return Err(format!("Elevated response authentication failed: {e}"));
+                        return Err(format!("Elevated response authentication failed: {e}").into());
                     }
 
                     let result_req = v["request_id"].as_str().unwrap_or_default();
@@ -1774,7 +1784,8 @@ async fn run_elevated_inner(
                         return Err(format!(
                             "Elevated result request_id mismatch (expected {}, got {})",
                             request_id, result_req
-                        ));
+                        )
+                        .into());
                     }
                     return if v["ok"].as_bool().unwrap_or(false) {
                         Ok(v["data"].clone())
@@ -1782,14 +1793,16 @@ async fn run_elevated_inner(
                         Err(v["error"]
                             .as_str()
                             .unwrap_or("elevated process failed")
-                            .to_string())
+                            .to_string()
+                            .into())
                     };
                 }
                 return Err(format!(
                     "Elevated process timed out after {} s. UAC fallback ran \
                      but produced no result.",
                     timeout.as_secs()
-                ));
+                )
+                .into());
             }
             #[cfg(not(windows))]
             {
@@ -2205,7 +2218,7 @@ fn pipe_request(body: &str) -> HardwareResult<String> {
 
 /// UAC fallback: launch the current binary as administrator via ShellExecuteExW
 /// "runas" so that a single UAC prompt lets us run `micontrol.exe --elevated`.
-async fn launch_uac_fallback(request_id: &str, cmd_path: &std::path::Path) -> Result<(), String> {
+async fn launch_uac_fallback(request_id: &str, cmd_path: &std::path::Path) -> HardwareResult<()> {
     #[cfg(windows)]
     {
         let req_id_owned = request_id.to_string();
@@ -2223,7 +2236,8 @@ async fn launch_uac_fallback(request_id: &str, cmd_path: &std::path::Path) -> Re
                 "Scheduled task '{}' not found AND UAC fallback failed: {e}. \
                  Reinstall MiControl to register the scheduled task.",
                 TASK_NAME
-            ));
+            )
+            .into());
         }
         Ok(())
     }
@@ -2245,12 +2259,14 @@ async fn launch_uac_fallback(request_id: &str, cmd_path: &std::path::Path) -> Re
 /// is gated by [`UAC_DECLINED`] , once the user dismisses the dialog, every
 /// later call in this process skips the prompt (no more prompt storms).
 #[cfg(windows)]
-fn launch_elevated_via_uac(request_id: &str) -> Result<(), String> {
+fn launch_elevated_via_uac(request_id: &str) -> HardwareResult<()> {
     // Session memory: the user already declined a UAC prompt , do NOT ask
     // again (this is what turned into the MCElev_heal.bat prompt storm).
     if UAC_DECLINED.load(Ordering::SeqCst) {
         return Err(
-            "UAC fallback was declined earlier in this session , skipping prompt".to_string(),
+            "UAC fallback was declined earlier in this session , skipping prompt"
+                .to_string()
+                .into(),
         );
     }
 
@@ -2300,7 +2316,7 @@ fn launch_elevated_via_uac(request_id: &str) -> Result<(), String> {
                      prompts for this session"
                 );
             }
-            return Err(format!("ShellExecuteExW: {e}"));
+            return Err(format!("ShellExecuteExW: {e}").into());
         }
 
         if !info.hProcess.is_invalid() {
@@ -2322,7 +2338,7 @@ fn launch_elevated_via_uac(request_id: &str) -> Result<(), String> {
 /// After this returns the caller should call `app.exit(0)` to shut down the
 /// current (non-elevated) instance and let the elevated instance take over.
 #[cfg(windows)]
-pub fn relaunch_self_as_admin() -> Result<(), String> {
+pub fn relaunch_self_as_admin() -> HardwareResult<()> {
     use std::ffi::OsStr;
     use std::os::windows::ffi::OsStrExt;
     use windows::core::PCWSTR;
@@ -2390,7 +2406,7 @@ fn now_ms() -> u64 {
 /// 30.8 s before the request was even written. Returning `Option<String>`
 /// (instead of `Result`) makes it impossible to reintroduce `?` at the call
 /// site without changing the type.
-fn sweep_warning(result: Result<(), String>) -> Option<String> {
+fn sweep_warning(result: HardwareResult<()>) -> Option<String> {
     result
         .err()
         .map(|e| format!("stale-file sweep skipped ({e}) , dispatching anyway"))

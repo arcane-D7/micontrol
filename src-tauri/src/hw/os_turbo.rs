@@ -1688,7 +1688,7 @@ async fn run_sweep() {
             )
             .await
             .and_then(|data| {
-                serde_json::from_value::<OsTurboStatus>(data).map_err(|e| e.to_string())
+                serde_json::from_value::<OsTurboStatus>(data).map_err(HardwareError::from)
             });
             match refreshed {
                 Ok(status) => {

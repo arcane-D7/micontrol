@@ -181,7 +181,7 @@ pub async fn face_service_install() -> Result<serde_json::Value, FaceErrorRespon
             crate::elev_bridge::run_elevated("face_service_install", serde_json::json!({}))
                 .await
                 .map_err(|e| {
-                    let msg = if e.contains("Unknown elevated command") {
+                    let msg = if e.to_string().contains("Unknown elevated command") {
                         "The installed helper does not support 'face_service_install' yet. \
                      Please reinstall miControl (v0.1.18+) and try again."
                             .to_string()
@@ -620,7 +620,7 @@ pub async fn face_set_password(
         let result = crate::elev_bridge::run_elevated("face_set_password", args)
             .await
             .map_err(|e| {
-                let msg = if e.contains("Unknown elevated command") {
+                let msg = if e.to_string().contains("Unknown elevated command") {
                     "The installed helper does not support 'face_set_password' yet. \
                          Please reinstall miControl (v0.1.18+) and try again."
                         .to_string()

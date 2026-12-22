@@ -130,9 +130,9 @@ async fn run_cycle() {
 }
 
 async fn bounded_recovery<T>(
-    operation: impl Future<Output = Result<T, String>>,
+    operation: impl Future<Output = crate::hw::errors::HardwareResult<T>>,
     name: &str,
-) -> Result<T, String> {
+) -> crate::hw::errors::HardwareResult<T> {
     tokio::time::timeout(HEALTH_RECOVERY_TIMEOUT, operation)
         .await
         .map_err(|_| format!("{name} recovery timed out"))?
@@ -185,7 +185,7 @@ async fn check_bridge() {
             Err(error) => {
                 if let Ok(mut snapshot) = state().lock() {
                     snapshot.bridge.state = HealthState::Failed;
-                    snapshot.bridge.last_error = Some(error);
+                    snapshot.bridge.last_error = Some(error.to_string());
                 }
             }
         }
@@ -261,7 +261,7 @@ async fn check_iot() {
             Err(error) => {
                 if let Ok(mut snapshot) = state().lock() {
                     snapshot.iot.state = HealthState::Failed;
-                    snapshot.iot.last_error = Some(error);
+                    snapshot.iot.last_error = Some(error.to_string());
                 }
             }
         }
@@ -302,7 +302,7 @@ async fn check_face() {
             Err(error) => {
                 if let Ok(mut snapshot) = state().lock() {
                     snapshot.face.state = HealthState::Failed;
-                    snapshot.face.last_error = Some(error);
+                    snapshot.face.last_error = Some(error.to_string());
                 }
             }
         }
