@@ -119,7 +119,9 @@ pub fn base_url(cfg: &SyncthingConfig) -> String {
 }
 
 /// `GET /rest/system/status`
-pub async fn fetch_system_status(cfg: &SyncthingConfig) -> Result<SyncthingSystemStatus, String> {
+pub async fn fetch_system_status(
+    cfg: &SyncthingConfig,
+) -> crate::hw::errors::HardwareResult<SyncthingSystemStatus> {
     let url = format!("{}/rest/system/status", base_url(cfg));
     let resp = client_for(cfg)
         .get(&url)
@@ -127,15 +129,20 @@ pub async fn fetch_system_status(cfg: &SyncthingConfig) -> Result<SyncthingSyste
         .await
         .map_err(|e| format!("syncthing status: {e}"))?;
     if !resp.status().is_success() {
-        return Err(format!("syncthing status: HTTP {}", resp.status()));
+        return Err(crate::hw::errors::HardwareError::Other(format!(
+            "syncthing status: HTTP {}",
+            resp.status()
+        )));
     }
-    resp.json()
-        .await
-        .map_err(|e| format!("syncthing status parse: {e}"))
+    resp.json().await.map_err(|e| {
+        crate::hw::errors::HardwareError::Other(format!("syncthing status parse: {e}"))
+    })
 }
 
 /// `GET /rest/config/folders`
-pub async fn fetch_folders(cfg: &SyncthingConfig) -> Result<Vec<SyncthingFolder>, String> {
+pub async fn fetch_folders(
+    cfg: &SyncthingConfig,
+) -> crate::hw::errors::HardwareResult<Vec<SyncthingFolder>> {
     let url = format!("{}/rest/config/folders", base_url(cfg));
     let resp = client_for(cfg)
         .get(&url)
@@ -143,11 +150,14 @@ pub async fn fetch_folders(cfg: &SyncthingConfig) -> Result<Vec<SyncthingFolder>
         .await
         .map_err(|e| format!("syncthing folders: {e}"))?;
     if !resp.status().is_success() {
-        return Err(format!("syncthing folders: HTTP {}", resp.status()));
+        return Err(crate::hw::errors::HardwareError::Other(format!(
+            "syncthing folders: HTTP {}",
+            resp.status()
+        )));
     }
-    resp.json()
-        .await
-        .map_err(|e| format!("syncthing folders parse: {e}"))
+    resp.json().await.map_err(|e| {
+        crate::hw::errors::HardwareError::Other(format!("syncthing folders parse: {e}"))
+    })
 }
 
 /// `GET /rest/system/status` + `config/folders` , the compact UI status.
@@ -171,7 +181,7 @@ pub async fn get_status(cfg: &SyncthingConfig) -> SyncthingStatus {
             device_id: None,
             uptime_secs: None,
             connection_service_status: None,
-            error: Some(e),
+            error: Some(e.to_string()),
             folders: Vec::new(),
         },
     }

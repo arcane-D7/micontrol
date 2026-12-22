@@ -231,7 +231,7 @@ pub fn defer_probe(secs: u64, reason: &str) {
 /// Accepts both shapes for rolling upgrades:
 ///   * `{"supported":true,"watts":65}` , new structured payload;
 ///   * `65` , legacy bare number returned by older bridge binaries.
-pub fn parse_response(value: &serde_json::Value) -> Result<AdapterPowerReading, String> {
+pub fn parse_response(value: &serde_json::Value) -> HardwareResult<AdapterPowerReading> {
     if let Some(watts) = value.as_u64() {
         return Ok(AdapterPowerReading::watts(watts as u32));
     }
@@ -250,11 +250,13 @@ pub fn parse_response(value: &serde_json::Value) -> Result<AdapterPowerReading, 
         if let Some(watts) = object.get("watts").and_then(|v| v.as_u64()) {
             return Ok(AdapterPowerReading::watts(watts as u32));
         }
-        return Err(format!("adapter-power response missing 'watts': {value}"));
+        return Err(HardwareError::Other(format!(
+            "adapter-power response missing 'watts': {value}"
+        )));
     }
-    Err(format!(
+    Err(HardwareError::Other(format!(
         "unexpected adapter-power response from bridge: {value}"
-    ))
+    )))
 }
 
 #[cfg(windows)]
@@ -274,7 +276,7 @@ async fn read_impl(allow_uac: bool, cmd: &'static str) -> HardwareResult<Adapter
 
     match result {
         Ok(value) => {
-            let reading = parse_response(&value).map_err(HardwareError::Other)?;
+            let reading = parse_response(&value)?;
             if reading.supported {
                 ADAPTER_POWER_GATE.note_supported();
             } else {

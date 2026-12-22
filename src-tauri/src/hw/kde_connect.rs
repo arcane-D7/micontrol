@@ -127,11 +127,17 @@ pub fn build_identity() -> KdeMessage {
 }
 
 /// Parse a UDP identity reply into a [`KdeDevice`].
-pub fn parse_identity_payload(payload: &[u8], src: SocketAddr) -> Result<KdeDevice, String> {
+pub fn parse_identity_payload(
+    payload: &[u8],
+    src: SocketAddr,
+) -> crate::hw::errors::HardwareResult<KdeDevice> {
     let msg: KdeMessage =
         serde_json::from_slice(payload).map_err(|e| format!("invalid kdeconnect packet: {e}"))?;
     if msg.msg_type != "kdeconnect.identity" {
-        return Err(format!("unexpected message type {}", msg.msg_type));
+        return Err(crate::hw::errors::HardwareError::Other(format!(
+            "unexpected message type {}",
+            msg.msg_type
+        )));
     }
     let body: KdeIdentityBody = serde_json::from_value(
         msg.body

@@ -388,7 +388,9 @@ pub enum ValidatedToggle {
     },
 }
 
-pub fn validate_toggle_args(args: &serde_json::Value) -> Result<ValidatedToggle, String> {
+pub fn validate_toggle_args(
+    args: &serde_json::Value,
+) -> crate::hw::errors::HardwareResult<ValidatedToggle> {
     let enabled = args
         .get("enabled")
         .and_then(serde_json::Value::as_bool)
@@ -404,16 +406,24 @@ pub fn validate_toggle_args(args: &serde_json::Value) -> Result<ValidatedToggle,
             let hive = match args.get("hive").and_then(serde_json::Value::as_str) {
                 Some("hkcu") => Hive::CurrentUser,
                 Some("hklm") => Hive::LocalMachine,
-                Some(other) => return Err(format!("startup_toggle: unknown hive '{other}'")),
-                None => return Err("startup_toggle: missing 'hive'".to_string()),
+                Some(other) => {
+                    return Err(crate::hw::errors::HardwareError::Other(format!(
+                        "startup_toggle: unknown hive '{other}'"
+                    )))
+                }
+                None => {
+                    return Err(crate::hw::errors::HardwareError::Other(
+                        "startup_toggle: missing 'hive'".to_string(),
+                    ))
+                }
             };
             if hive == Hive::CurrentUser {
                 // HKCU is written in-process; accepting it on the SYSTEM helper
                 // would write the wrong hive (the helper runs as another user
                 // or as LocalSystem). Refuse it explicitly.
-                return Err(
+                return Err(crate::hw::errors::HardwareError::Other(
                     "startup_toggle: hkcu must be applied in-process, not elevated".to_string(),
-                );
+                ));
             }
             let key = args
                 .get("key")
@@ -426,7 +436,9 @@ pub fn validate_toggle_args(args: &serde_json::Value) -> Result<ValidatedToggle,
                 .ok_or_else(|| "startup_toggle: missing 'value'".to_string())?
                 .to_string();
             if !is_safe_value_name(&value) {
-                return Err("startup_toggle: invalid registry value name".to_string());
+                return Err(crate::hw::errors::HardwareError::Other(
+                    "startup_toggle: invalid registry value name".to_string(),
+                ));
             }
             Ok(ValidatedToggle::Approved {
                 hive,
@@ -442,11 +454,15 @@ pub fn validate_toggle_args(args: &serde_json::Value) -> Result<ValidatedToggle,
                 .ok_or_else(|| "startup_toggle: missing 'path'".to_string())?
                 .to_string();
             if !is_safe_task_path(&path) {
-                return Err("startup_toggle: invalid task path".to_string());
+                return Err(crate::hw::errors::HardwareError::Other(
+                    "startup_toggle: invalid task path".to_string(),
+                ));
             }
             Ok(ValidatedToggle::Task { path, enabled })
         }
-        other => Err(format!("startup_toggle: unknown kind '{other}'")),
+        other => Err(crate::hw::errors::HardwareError::Other(format!(
+            "startup_toggle: unknown kind '{other}'"
+        ))),
     }
 }
 
@@ -1669,13 +1685,13 @@ mod tests {
         };
         let args = elevated_args(&plan, false);
         assert_eq!(
-            validate_toggle_args(&args),
-            Ok(ValidatedToggle::Approved {
+            validate_toggle_args(&args).unwrap(),
+            ValidatedToggle::Approved {
                 hive: Hive::LocalMachine,
                 key: ApprovedKey::Run32,
                 value: "Some App".to_string(),
                 enabled: false,
-            })
+            }
         );
 
         let task_plan = TogglePlan::Task {
@@ -1683,11 +1699,11 @@ mod tests {
         };
         let task_args = elevated_args(&task_plan, true);
         assert_eq!(
-            validate_toggle_args(&task_args),
-            Ok(ValidatedToggle::Task {
+            validate_toggle_args(&task_args).unwrap(),
+            ValidatedToggle::Task {
                 path: r"\OneDrive".to_string(),
                 enabled: true,
-            })
+            }
         );
     }
 
@@ -1701,13 +1717,13 @@ mod tests {
             "enabled": false,
         });
         assert_eq!(
-            validate_toggle_args(&ok),
-            Ok(ValidatedToggle::Approved {
+            validate_toggle_args(&ok).unwrap(),
+            ValidatedToggle::Approved {
                 hive: Hive::LocalMachine,
                 key: ApprovedKey::Run,
                 value: "Some App".to_string(),
                 enabled: false,
-            })
+            }
         );
 
         let hkcu = serde_json::json!({

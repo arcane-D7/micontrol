@@ -1073,7 +1073,7 @@ fn write_recovery_snapshot(snapshot: &OsTurboRecoverySnapshot) -> HardwareResult
     let bytes = serde_json::to_vec(snapshot).map_err(|_| {
         HardwareError::Other("OS Turbo recovery snapshot cannot be serialized".into())
     })?;
-    let write_result = (|| -> Result<(), String> {
+    let write_result = (|| -> HardwareResult<()> {
         use std::io::Write;
 
         let mut file = std::fs::OpenOptions::new()
