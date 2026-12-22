@@ -5,7 +5,7 @@ All notable changes to miPC will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.2.23] - 2026-12-22
 
 ### Fixed
 
@@ -13,6 +13,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`IoTSvc` no longer dies every 15 minutes.** Evidence, not guesswork: 43 `System` 7034 events ("terminated unexpectedly", `WIN32_EXIT_CODE 1067`, `SERVICE_EXIT_CODE 0`) in 11 h, exactly one per service lifetime, and 46 WER `Application Error 1000` records for `IoTService.exe` all at the _same_ fault offset (`0xc0000005`, offset `0x28428`). The full crash dump (`C:\ProgramData\MI\IoTService\IoTService.exe.45864.dmp`, pid 45864 = the last `starting` line) shows the faulting instruction `call qword ptr [rax+0x10]` — vtable slot 2, `IUnknown::Release` — with `rax = 0x7ffd4452f2e0` inside **no loaded module**: the WMI provider DLLs (`fastprox.dll` / `wbemsvc.dll`, whose names are still in the heap, along with `MICommonInterface` and `IWbemServices`) had been unloaded, and 279 further pointers in the dump fall in the same dead ~980 KB band. The drop glue releases exactly three interface pointers, which is the `thread_local!` WMI cache of `hw/wmi_cache.rs` (`cimv2`, `wmi`, `defender`) — the only per-thread COM cache in the crate. The pipe service answers one request per thread, so every `{"op":"charge_limit_read"}` (which reads the EC charge limit over WMI) built that cache on a thread that then exited; at thread exit COM tears the apartment down and unloads the providers _before_ Rust runs the TLS destructors, so the cached `Release()` called into unmapped memory and took the whole service with it. The 15.5-minute "restart period" was never the death: it is the healer's flat 900 s recreation cooldown plus its 30 s tick (every observed delta is a multiple of 30 s and at least 930 s), which is why the service died within 10-300 s of each start and then sat dead until the next episode. `sc qfailure` reported no recovery actions at all, which also proves the SCM was not the restarter: our healer was. Now the service releases its WMI/COM connections **at the end of each request thread, while its apartment is still alive** (`wmi_cache::release_current_thread`), and the cache's `Drop` asks `CoGetApartmentType` first: with the apartment gone it leaks the pointers instead of releasing them, because a leaked pointer is inert while a released one is an access violation. Live proof of the fix: the deployed build ran 44 minutes as one process (38.2 minutes sampled every 30 s: state `Running` and the same PID in every sample, zero new `starting` lines, zero WER records), and 25 consecutive `charge_limit_read` requests — each a fresh WMI worker thread, which is the exact killer — did not disturb it.
 - **The IoT healer verifies; it does not reinstall.** `ensure_service_running` was a destructive ladder (stop → `taskkill /F` → DriverStore copy → `delete` → `create` → start) gated only by a flat 15-minute cooldown, so a _healthy_ service was force-killed and reinstalled 43 times a day. It now observes (SCM query + a real `{"op":"ping"}` round trip + a binary and `binPath` comparison), decides through the pure `plan_repair`, and acts by severity: a healthy service is left completely untouched, a running service with a silent pipe gets a controlled stop-and-start, and only a wrong binary or a wrong `binPath` may delete the entry. Destructive episodes back off 30 → 60 → 120 → 240 → 480 → 900 s and stop after five until a verification proves the service healthy again; a plain `sc start` is throttled (900 s) but never capped, because the default service DACL grants LocalSystem `SERVICE_START` and not `SERVICE_CHANGE_CONFIG`, so on a machine without the SCM restart ladder the plain start is the only recovery there is. Every repair is read back (SCM state + pipe ping) and reported in a new `action` field, so a throttled no-op can never be mistaken for a fix, and the health supervisor re-probes the pipe before declaring the IoT component healthy.
 - **An intentional stop is logged as an intentional stop.** `IoTSvc` now logs `received SERVICE_CONTROL_STOP` and `reported SERVICE_STOPPED`, and configures its own `restart/5000,10000,30000` ladder with a readback at startup. On this machine that write is refused (`0x80070005`: `SERVICE_CHANGE_CONFIG` is Administrator-only in the service DACL, verified for `IoTSvc`, `MiControlBridge` and `MiControlFace`, none of which has any recovery actions), so the service says so in its own log instead of assuming recovery exists. The healer's force kill is now reached only after a bounded graceful stop has actually timed out, and it is logged.
+
+### Added
+
+- **NPU diagnostics** — attributed NPU utilization and Level Zero Sysman metrics are exposed for supported hardware.
+- **Read-only hardware diagnostics** — opt-in ISH sensor readings, an inventory of 14 WMI methods and WMAA modes, and EC Log access are available with explicit observation limits.
+- **Driver update evidence** — the model-scoped catalogue can prepare packages read-only, infer verified versions from INF data, inspect signed catalog members, and evaluate install proofs.
+
+### Changed
+
+- **Persistent settings use the app context.** Charge limit, brightness source and profile, eye protection, and fan state persist in the user process rather than the elevated helper context.
+- **Typed error handling** — the C4 migration extends `HardwareResult` through the remaining hardware, core, utility, and elevated-helper paths.
+- **WebView2 compatibility** — theme color tokens use `color-mix()` rather than relative `oklch()` values.
+- **Interface consistency** — hairline tokens and SVG primitives continue across the UI, with the sidebar footer and Settings/About placement aligned to the updated layout.
+
+### Fixed
+
+- **Stability and load bounds** — WMI queries, child-process waits, slow frontend polling, service threads, and watchdog recovery are bounded; service startup no longer races the pipe, and WMI cache cleanup happens before thread exit.
+- **Transient WMI writes retry** — WMAA writes retry provider stalls without delaying unrelated errors.
+- **Hardware status stays honest.** Stale ISH and battery readings, unavailable fan and power values, skipped performance samples, and unverified touchpad writes no longer appear as fresh or successful measurements.
+- **Watchdog evidence survives relaunch.** The kill reason is persisted before termination.
+- **NPU, EC Log, and runtime status fixes** — stale battery and BIOS loading, IoT console handling, and EC Log card state are corrected.
+
+### Security
+
+- **Driver signature and provenance checks** — package signatures are checked with network revocation, expected origin hashes are supported, and CAT coverage is validated against package members.
+- **Privileged and URL boundaries tightened** — EC RAM pipe writes require authentication, BIOS commands use typed allowlists and elevation, and OpenAI base URLs are validated by hostname.
+
+## [Unreleased]
+
+### Fixed
 
 ## [0.2.22] - 2026-11-14
 
