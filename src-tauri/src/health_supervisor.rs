@@ -169,10 +169,7 @@ async fn check_bridge() {
             mark_recovering(&mut snapshot.bridge, at);
         }
         match bounded_recovery(
-            async {
-                crate::elev_bridge::ensure_bridge_service()
-                    .await
-            },
+            async { crate::elev_bridge::ensure_bridge_service().await },
             "bridge",
         )
         .await
@@ -307,10 +304,7 @@ async fn check_face() {
             mark_recovering(&mut snapshot.face, at);
         }
         match bounded_recovery(
-            async {
-                crate::elev_bridge::ensure_face_service()
-                    .await
-            },
+            async { crate::elev_bridge::ensure_face_service().await },
             "Face service",
         )
         .await
