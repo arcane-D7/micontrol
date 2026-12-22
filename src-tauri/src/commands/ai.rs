@@ -112,7 +112,7 @@ pub async fn analyze_system(
     // AI-L02: Backend rate limiting is enforced here via check_daily_limit().
     // The frontend also tracks usage, but this is the authoritative check
     // that cannot be bypassed by a modified client.
-    crate::util::ai_usage::check_daily_limit(ai_daily_analyses).map_err(HardwareError::Other)?;
+    crate::util::ai_usage::check_daily_limit(ai_daily_analyses)?;
 
     // S18-13: Sanitize input , strip control chars and limit length.
     let sanitized = sanitize_input(&system_context);
@@ -221,7 +221,7 @@ pub async fn test_connection(
     validate_base_url(&base_url)?;
 
     // S26-001: Rate limit test_connection to prevent API cost abuse.
-    crate::util::ai_usage::check_daily_limit(ai_daily_analyses).map_err(HardwareError::Other)?;
+    crate::util::ai_usage::check_daily_limit(ai_daily_analyses)?;
 
     let entry = Entry::new(KEYRING_SERVICE, KEYRING_USER)
         .map_err(|e| HardwareError::Other(format!("Keyring error: {e}")))?;

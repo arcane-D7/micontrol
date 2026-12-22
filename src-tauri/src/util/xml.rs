@@ -3,6 +3,8 @@
 //! Used by the WiFi profile builder to prevent XML injection via
 //! attacker-controlled SSIDs or passwords.
 
+use crate::hw::errors::{HardwareError, HardwareResult};
+
 /// Escape XML metacharacters in a string.
 ///
 /// Escapes:
@@ -35,16 +37,20 @@ pub fn escape_xml(s: &str) -> String {
 /// - The SSID is empty
 /// - The SSID exceeds 32 bytes (UTF-8 encoded)
 /// - The SSID contains null bytes
-pub fn validate_ssid(ssid: &str) -> Result<(), String> {
+pub fn validate_ssid(ssid: &str) -> HardwareResult<()> {
     if ssid.is_empty() {
-        return Err("SSID cannot be empty".to_string());
+        return Err(HardwareError::Other("SSID cannot be empty".to_string()));
     }
     let byte_len = ssid.len();
     if byte_len > 32 {
-        return Err(format!("SSID exceeds 32 bytes (got {byte_len} bytes)"));
+        return Err(HardwareError::Other(format!(
+            "SSID exceeds 32 bytes (got {byte_len} bytes)"
+        )));
     }
     if ssid.contains('\0') {
-        return Err("SSID cannot contain null bytes".to_string());
+        return Err(HardwareError::Other(
+            "SSID cannot contain null bytes".to_string(),
+        ));
     }
     Ok(())
 }
@@ -54,17 +60,17 @@ pub fn validate_ssid(ssid: &str) -> Result<(), String> {
 /// Returns `Ok(())` if valid, or `Err(message)` if:
 /// - The password is shorter than 8 characters
 /// - The password is longer than 63 characters
-pub fn validate_wpa2_passphrase(password: &str) -> Result<(), String> {
+pub fn validate_wpa2_passphrase(password: &str) -> HardwareResult<()> {
     let len = password.len();
     if len < 8 {
-        return Err(format!(
+        return Err(HardwareError::Other(format!(
             "WPA2 passphrase must be at least 8 characters (got {len})"
-        ));
+        )));
     }
     if len > 63 {
-        return Err(format!(
+        return Err(HardwareError::Other(format!(
             "WPA2 passphrase must be at most 63 characters (got {len})"
-        ));
+        )));
     }
     Ok(())
 }

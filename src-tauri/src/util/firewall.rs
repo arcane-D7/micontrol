@@ -28,6 +28,7 @@
 use std::path::Path;
 use std::time::Duration;
 
+use crate::hw::errors::{HardwareError, HardwareResult};
 use crate::util::process_spawn;
 
 /// One netsh step is a fast local IPC call; a wedged one must not hang an
@@ -202,29 +203,29 @@ pub fn is_dev_binary(exe: &Path) -> bool {
 /// Must run elevated (the NSIS installer and the SYSTEM bridge both are).
 /// Returns the first failing step as `Err`; the caller decides whether that is
 /// fatal (it never is for the app: the rules only suppress a dialog).
-pub fn apply(install_dir: &Path) -> Result<(), String> {
+pub fn apply(install_dir: &Path) -> HardwareResult<()> {
     let exe = install_dir.join(MAIN_EXE);
     if !exe.is_file() {
-        return Err(format!(
+        return Err(HardwareError::Other(format!(
             "{} not found , firewall rules not applied",
             exe.display()
-        ));
+        )));
     }
     if is_dev_binary(&exe) {
-        return Err(format!(
+        return Err(HardwareError::Other(format!(
             "{} is a build artifact, not an installed binary , firewall rules not applied",
             exe.display()
-        ));
+        )));
     }
     let exe_str = exe.display().to_string();
     for args in netsh_steps(&exe_str) {
         let (code, out) = run_netsh(&args);
         if code != 0 {
-            return Err(format!(
+            return Err(HardwareError::Other(format!(
                 "netsh {} failed (exit {code}): {}",
                 args.join(" "),
                 out.trim()
-            ));
+            )));
         }
     }
     log::info!(
@@ -235,7 +236,7 @@ pub fn apply(install_dir: &Path) -> Result<(), String> {
 }
 
 /// Remove every rule scoped to `install_dir\micontrol.exe` (uninstall path).
-pub fn remove(install_dir: &Path) -> Result<(), String> {
+pub fn remove(install_dir: &Path) -> HardwareResult<()> {
     let exe = install_dir.join(MAIN_EXE);
     let args = vec![
         "advfirewall".to_string(),
@@ -247,11 +248,11 @@ pub fn remove(install_dir: &Path) -> Result<(), String> {
     ];
     let (code, out) = run_netsh(&args);
     if code != 0 {
-        return Err(format!(
+        return Err(HardwareError::Other(format!(
             "netsh {} failed (exit {code}): {}",
             args.join(" "),
             out.trim()
-        ));
+        )));
     }
     Ok(())
 }
@@ -391,7 +392,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let err = apply(&dir).expect_err("no micontrol.exe → must not run netsh");
-        assert!(err.contains("not found"), "got: {err}");
+        assert!(err.to_string().contains("not found"), "got: {err}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -415,7 +416,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join(MAIN_EXE), b"MZ").unwrap();
         let err = apply(&dir).expect_err("a build artifact must be skipped");
-        assert!(err.contains("build artifact"), "got: {err}");
+        assert!(err.to_string().contains("build artifact"), "got: {err}");
         let _ = std::fs::remove_dir_all(dir.parent().and_then(|p| p.parent()).unwrap());
     }
 }

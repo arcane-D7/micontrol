@@ -411,7 +411,7 @@ pub async fn ensure_bridge_service() -> Result<Value, String> {
             // is never stalled (S69: fixed pool, no thread churn).
             let start_result: Result<(), String> =
                 match crate::util::fixed_pool::run_blocking_timeout(Duration::from_secs(12), || {
-                    win_service::start_service(BRIDGE_SERVICE_NAME)
+                    win_service::start_service(BRIDGE_SERVICE_NAME).map_err(|e| e.to_string())
                 })
                 .await
                 {

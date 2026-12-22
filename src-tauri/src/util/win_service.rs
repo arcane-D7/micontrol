@@ -753,6 +753,7 @@ mod api {
         AppError, CreateSpec, ErrorCode, FailureAction, FailureActions, ScmHandle, ServiceHandle,
         ServiceInfo, ServiceStartType, ServiceState,
     };
+    use crate::hw::errors::{HardwareError, HardwareResult};
     use windows::Win32::System::Services::{
         SC_MANAGER_CONNECT, SC_MANAGER_CREATE_SERVICE, SERVICE_CHANGE_CONFIG, SERVICE_QUERY_CONFIG,
         SERVICE_QUERY_STATUS, SERVICE_START, SERVICE_STOP,
@@ -970,16 +971,19 @@ mod api {
         }
     }
 
-    /// Legacy start helper (`elev_bridge`): start, then bounded 5 s wait for
-    /// RUNNING (the old 20 x 250 ms loop). The String signature is the
-    /// pre-catalog boundary this function already had; no new String error
-    /// surface is born here.
-    pub fn start_service(name: &str) -> Result<(), String> {
-        let scm = ops::open_scm(SC_MANAGER_CONNECT).map_err(|e| format!("OpenSCManagerW: {e}"))?;
+    /// Legacy service-start helper (`elev_bridge`): starts the service and
+    /// waits up to 5 s for RUNNING.
+    pub fn start_service(name: &str) -> HardwareResult<()> {
+        let scm = ops::open_scm(SC_MANAGER_CONNECT)
+            .map_err(|e| HardwareError::Other(format!("OpenSCManagerW: {e}")))?;
         let svc = match open(&scm, name, SERVICE_START | SERVICE_QUERY_STATUS) {
             Ok(Some(s)) => s,
-            Ok(None) => return Err(format!("OpenServiceW({name}): service does not exist")),
-            Err(e) => return Err(format!("OpenServiceW({name}): {e}")),
+            Ok(None) => {
+                return Err(HardwareError::Other(format!(
+                    "OpenServiceW({name}): service does not exist"
+                )))
+            }
+            Err(e) => return Err(HardwareError::Other(format!("OpenServiceW({name}): {e}"))),
         };
         let state_before = ops::query_status(&svc, name)
             .map(|(state, _)| state)
@@ -993,7 +997,7 @@ mod api {
             | ServiceState::Paused
             | ServiceState::Absent
             | ServiceState::Unknown => {
-                ops::start(&svc, name).map_err(|e| e.to_string())?;
+                ops::start(&svc, name).map_err(|e| HardwareError::Other(e.to_string()))?;
             }
         }
         wait_for_state(
@@ -1001,7 +1005,7 @@ mod api {
             ServiceState::Running,
             std::time::Duration::from_secs(5),
         )
-        .map_err(|e| format!("service {name}: {e}"))
+        .map_err(|e| HardwareError::Other(format!("service {name}: {e}")))
     }
 }
 
@@ -1016,6 +1020,7 @@ pub use api::{
 #[cfg(not(windows))]
 mod api_other {
     use super::{AppError, CreateSpec, FailureAction, FailureActions, ServiceInfo, ServiceState};
+    use crate::hw::errors::{HardwareError, HardwareResult};
     use std::time::Duration;
 
     fn unsupported() -> AppError {
@@ -1077,8 +1082,10 @@ mod api_other {
         ServiceState::Unknown
     }
 
-    pub fn start_service(_name: &str) -> Result<(), String> {
-        Err("service control is only available on Windows".to_string())
+    pub fn start_service(_name: &str) -> HardwareResult<()> {
+        Err(HardwareError::Other(
+            "service control is only available on Windows".to_string(),
+        ))
     }
 }
 
