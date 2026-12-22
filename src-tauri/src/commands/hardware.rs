@@ -52,6 +52,11 @@ const RAW_ECRAM_WRITE_ENABLE_ENV: &str = "MICONTROL_ENABLE_RAW_ECRAM_WRITE";
 pub fn get_npu_utilization() -> crate::hw::npu_util::NpuUtilization {
     crate::hw::npu_util::read_npu_utilization()
 }
+
+#[tauri::command]
+pub fn get_npu_sysman() -> crate::hw::npu_sysman::NpuSysman {
+    crate::hw::npu_sysman::read_npu_sysman()
+}
 const RAW_ECRAM_WRITE_MAX_BYTES: usize = 32;
 
 #[tauri::command]

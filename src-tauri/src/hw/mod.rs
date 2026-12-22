@@ -41,6 +41,7 @@ pub mod localsend;
 pub mod me_health;
 pub mod mic;
 pub mod nfc_pairing;
+pub mod npu_sysman;
 pub mod npu_util;
 pub mod os_turbo;
 pub mod os_turbo_log;
