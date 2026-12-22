@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Mutex;
 
+use crate::hw::errors::{HardwareError, HardwareResult};
 use crate::util::panic::lock_or_recover;
 
 /// AI usage statistics.
@@ -107,7 +108,7 @@ pub fn load_on_startup() {
 ///
 /// Returns `Ok(())` if under the limit, or an error message if exceeded.
 /// A `daily_limit` of 0 means unlimited.
-pub fn check_daily_limit(daily_limit: u64) -> Result<(), String> {
+pub fn check_daily_limit(daily_limit: u64) -> HardwareResult<()> {
     let mut usage = lock_or_recover(&USAGE);
     let stats = usage.get_or_insert_with(|| {
         let mut s = AiUsageStats::load_from_file();
@@ -116,10 +117,10 @@ pub fn check_daily_limit(daily_limit: u64) -> Result<(), String> {
     });
     maybe_reset_daily(stats);
     if daily_limit > 0 && stats.today_count >= daily_limit {
-        return Err(format!(
+        return Err(HardwareError::Other(format!(
             "Daily AI analysis limit reached ({}/{}). Please try again tomorrow.",
             stats.today_count, daily_limit
-        ));
+        )));
     }
     Ok(())
 }
@@ -276,8 +277,8 @@ mod tests {
         reset_usage();
         record_usage("test-model", 10, 20);
         let err = check_daily_limit(1).unwrap_err();
-        assert!(err.contains("Daily AI analysis limit reached"));
-        assert!(err.contains("1/1"));
+        assert!(err.to_string().contains("Daily AI analysis limit reached"));
+        assert!(err.to_string().contains("1/1"));
     }
 
     #[test]

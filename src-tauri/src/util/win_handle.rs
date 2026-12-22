@@ -163,6 +163,7 @@ pub fn snapshot() -> Option<HandleSnapshot> {
 #[cfg(all(test, windows))]
 mod tests {
     use super::*;
+    use crate::hw::errors::{HardwareError, HardwareResult};
     use windows::Win32::Foundation::GetHandleInformation;
     use windows::Win32::System::Threading::CreateEventW;
 
@@ -187,14 +188,16 @@ mod tests {
     /// An early `?`-style return must not leak , that is the whole point.
     #[test]
     fn owned_handle_survives_early_return() {
-        fn open_and_fail() -> (Result<(), String>, HANDLE) {
+        fn open_and_fail() -> (HardwareResult<()>, HANDLE) {
             let h = unsafe { CreateEventW(None, true, false, windows::core::PCWSTR::null()) }
                 .map_err(|e| e.to_string())
                 .expect("CreateEventW");
             let raw = h;
             let _guard = OwnedHandle::new(h);
             (
-                Err("simulated failure after acquiring the handle".to_string()),
+                Err(HardwareError::Other(
+                    "simulated failure after acquiring the handle".to_string(),
+                )),
                 raw,
             )
         }
