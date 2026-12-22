@@ -1039,7 +1039,7 @@ pub async fn apply_color_profile(
                 )
                 .await
                 .map_err(|e| {
-                    if e.contains("Unknown elevated command") {
+                    if e.to_string().contains("Unknown elevated command") {
                         // The bridge is a separate SYSTEM binary installed with
                         // the app; a dev/older build will not know this command.
                         ErrorResponse::from(

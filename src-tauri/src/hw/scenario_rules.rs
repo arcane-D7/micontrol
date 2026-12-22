@@ -443,7 +443,7 @@ pub fn apply_event(ev: &str) {
                 mode,
                 ok: false,
                 method: None,
-                detail: e,
+                detail: e.to_string(),
                 at_unix_ms: now_unix_ms(),
             },
         };

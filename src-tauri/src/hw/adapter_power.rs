@@ -270,8 +270,7 @@ async fn read_impl(allow_uac: bool, cmd: &'static str) -> HardwareResult<Adapter
         crate::elev_bridge::run_elevated(cmd, serde_json::json!({})).await
     } else {
         crate::elev_bridge::run_elevated_no_prompt(cmd, serde_json::json!({})).await
-    }
-    .map_err(HardwareError::Other);
+    };
 
     match result {
         Ok(value) => {
