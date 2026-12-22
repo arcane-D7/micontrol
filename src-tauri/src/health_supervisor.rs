@@ -172,7 +172,6 @@ async fn check_bridge() {
             async {
                 crate::elev_bridge::ensure_bridge_service()
                     .await
-                    .map_err(crate::hw::errors::HardwareError::Other)
             },
             "bridge",
         )
@@ -246,7 +245,6 @@ async fn check_iot() {
                     serde_json::Value::Null,
                 )
                 .await
-                .map_err(crate::hw::errors::HardwareError::Other)
             },
             "IoT service",
         )
@@ -312,7 +310,6 @@ async fn check_face() {
             async {
                 crate::elev_bridge::ensure_face_service()
                     .await
-                    .map_err(crate::hw::errors::HardwareError::Other)
             },
             "Face service",
         )
