@@ -282,6 +282,24 @@ fn walk_driver_views(value: &Value, out: &mut Vec<CatalogEntry>) {
     }
 }
 
+fn verified_inf_version(model: &str, id: &str) -> Option<&'static str> {
+    // Values verified against the package INF DriverVer entries; see
+    // PORTAL-DRIVER-VERSIONS.md. Do not infer versions from CDN metadata.
+    match (model, id) {
+        ("TM2424", "1516") => Some("25.0.0.9"),
+        ("TM2424", "1517") => Some("10.1.56.27"),
+        _ => None,
+    }
+}
+
+fn apply_verified_inf_versions(model: &str, entries: &mut [CatalogEntry]) {
+    for entry in entries {
+        if entry.version.is_none() {
+            entry.version = verified_inf_version(model, &entry.id).map(str::to_owned);
+        }
+    }
+}
+
 fn parse_catalog_html(html: &str) -> HardwareResult<Vec<CatalogEntry>> {
     if html.len() > PAGE_LIMIT {
         return Err(catalog_err("Página excede o limite de 2 MiB"));
@@ -491,7 +509,10 @@ where
         Ok((status, body)) if (200..300).contains(&status) => String::from_utf8(body)
             .map_err(|_| "Página do portal não é UTF-8".to_owned())
             .and_then(|html| parse_catalog_html(&html).map_err(|e| e.to_string()))
-            .map(|items| (items, "portal".to_owned())),
+            .map(|mut items| {
+                apply_verified_inf_versions(model, &mut items);
+                (items, "portal".to_owned())
+            }),
         Ok((status, _)) => Err(format!("Portal HTTP {status}")),
         Err(reason) => Err(format!("Falha no portal: {reason}")),
     };
@@ -519,10 +540,9 @@ where
         .get("data")
         .and_then(Value::as_str)
         .ok_or("Fallback sem HTML em data")?;
-    Ok((
-        parse_catalog_html(html).map_err(|e| e.to_string())?,
-        "portal_fallback".to_owned(),
-    ))
+    let mut entries = parse_catalog_html(html).map_err(|e| e.to_string())?;
+    apply_verified_inf_versions(model, &mut entries);
+    Ok((entries, "portal_fallback".to_owned()))
 }
 
 async fn fetch_and_parse(
@@ -674,6 +694,45 @@ mod tests {
         .unwrap_err();
         assert!(error.contains("Portal HTTP 429"));
         assert!(error.contains("fallback HTTP 429"));
+    }
+
+    #[test]
+    fn verified_inf_versions_fill_only_missing_tm2424_versions() {
+        assert_eq!(verified_inf_version("TM2424", "1516"), Some("25.0.0.9"));
+        assert_eq!(verified_inf_version("TM2424", "1517"), Some("10.1.56.27"));
+        assert_eq!(verified_inf_version("TM2424", "1504"), None);
+        assert_eq!(verified_inf_version("P52", "1516"), None);
+
+        let mut entries = vec![
+            CatalogEntry {
+                id: "1516".into(),
+                title: "IOT".into(),
+                url: "https://cdn.cnbj1.fds.api.mi-img.com/website-storage/P52/Drive/IOT/IOT.zip".into(),
+                version: None,
+                size: None,
+                sha256: None,
+            },
+            CatalogEntry {
+                id: "1517".into(),
+                title: "Chipset".into(),
+                url: "https://cdn.cnbj1.fds.api.mi-img.com/website-storage/P52/Drive/01.Intel_Chipset/01.Intel_Chipset.zip".into(),
+                version: Some("10.1.56.27".into()),
+                size: None,
+                sha256: None,
+            },
+            CatalogEntry {
+                id: "1504".into(),
+                title: "App store".into(),
+                url: "https://cdn.cnbj1.fds.api.mi-img.com/website-storage/P52/APP/MIAppStore/MIAppStore.zip".into(),
+                version: None,
+                size: None,
+                sha256: None,
+            },
+        ];
+        apply_verified_inf_versions("TM2424", &mut entries);
+        assert_eq!(entries[0].version.as_deref(), Some("25.0.0.9"));
+        assert_eq!(entries[1].version.as_deref(), Some("10.1.56.27"));
+        assert_eq!(entries[2].version, None);
     }
 
     #[test]
