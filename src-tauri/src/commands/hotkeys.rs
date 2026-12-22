@@ -41,7 +41,7 @@ pub async fn set_hotkey_config(config: HotkeyMap) -> Result<HotkeyApplyResult, E
 /// Scancode Map only takes effect on reboot) and the UI wants to reflect the
 /// current apply state without re-running the elevated apply.
 #[tauri::command]
-pub async fn get_remap_apply_state() -> Result<HotkeyApplyResult, String> {
+pub async fn get_remap_apply_state() -> crate::hw::errors::HardwareResult<HotkeyApplyResult> {
     Ok(crate::hw::hotkeys::copilot_apply_state().into())
 }
 

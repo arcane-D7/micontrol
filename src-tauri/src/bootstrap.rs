@@ -119,7 +119,10 @@ pub fn shell_problem(path: &Path) -> String {
 /// Returns `Err` on download failure or signature verification failure.
 /// In no case does this function delete or modify the existing shell
 /// unless the download succeeds and the new file is verified.
-pub fn ensure_shell(install_dir: &Path, repo: Option<&str>) -> Result<BootstrapResult, String> {
+pub fn ensure_shell(
+    install_dir: &Path,
+    repo: Option<&str>,
+) -> crate::hw::errors::HardwareResult<BootstrapResult> {
     let shell_path = install_dir.join("setup").join("micontrol_setup.exe");
 
     // Fast path: the shell is already installed and plausible.
@@ -147,18 +150,26 @@ pub fn ensure_shell(install_dir: &Path, repo: Option<&str>) -> Result<BootstrapR
         let tmp = shell_path.with_extension("exe.part");
         let _ = std::fs::remove_file(&tmp);
         if let Some(parent) = tmp.parent() {
-            std::fs::create_dir_all(parent)
-                .map_err(|e| format!("cannot create {}: {e}", parent.display()))?;
+            std::fs::create_dir_all(parent).map_err(|e| {
+                crate::hw::errors::HardwareError::Other(format!(
+                    "cannot create {}: {e}",
+                    parent.display()
+                ))
+            })?;
         }
-        std::fs::copy(&local_src, &tmp)
-            .map_err(|e| format!("cannot copy {}: {e}", local_src.display()))?;
+        std::fs::copy(&local_src, &tmp).map_err(|e| {
+            crate::hw::errors::HardwareError::Other(format!(
+                "cannot copy {}: {e}",
+                local_src.display()
+            ))
+        })?;
         if is_valid_shell(&tmp) {
             std::fs::rename(&tmp, &shell_path).map_err(|e| {
-                format!(
+                crate::hw::errors::HardwareError::Other(format!(
                     "cannot move {} to {}: {e}",
                     tmp.display(),
                     shell_path.display()
-                )
+                ))
             })?;
             return Ok(BootstrapResult {
                 shell_path,
@@ -178,8 +189,12 @@ pub fn ensure_shell(install_dir: &Path, repo: Option<&str>) -> Result<BootstrapR
     let tmp = shell_path.with_extension("exe.part");
     let _ = std::fs::remove_file(&tmp);
     if let Some(parent) = tmp.parent() {
-        std::fs::create_dir_all(parent)
-            .map_err(|e| format!("cannot create {}: {e}", parent.display()))?;
+        std::fs::create_dir_all(parent).map_err(|e| {
+            crate::hw::errors::HardwareError::Other(format!(
+                "cannot create {}: {e}",
+                parent.display()
+            ))
+        })?;
     }
 
     let bytes = http_get(&url)
