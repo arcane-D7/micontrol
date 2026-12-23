@@ -310,8 +310,12 @@ export default function SecurityTab() {
                 <Icon name="check" size={16} /> {t('security.scanClean')}
               </>
             )}
-            {scanResult.status === 'threats_detected' &&
-              t('security.scanThreats', { count: scanResult.exit_code === 2 ? 1 : 0 })}
+            {scanResult.status === 'threats_detected' && (
+              <>
+                <Icon name="alert-triangle" size={16} />{' '}
+                {scanResult.output || t('security.scanThreats', { count: t('common.unknown') })}
+              </>
+            )}
             {scanResult.status === 'error' && (
               <>
                 <Icon name="alert-triangle" size={16} />{' '}

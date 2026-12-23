@@ -127,6 +127,7 @@ export default function FanControl({ fan, onModeChange }: Props) {
               step={5}
               value={speed}
               onChange={(e) => setSpeed(Number(e.target.value))}
+              onKeyUp={() => void handleModeChange('fixed')}
               onMouseUp={() => void handleModeChange('fixed')}
               onTouchEnd={() => void handleModeChange('fixed')}
             />

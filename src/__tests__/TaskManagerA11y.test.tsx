@@ -71,6 +71,14 @@ describe('TaskManagerTab accessibility', () => {
     expect(screen.getByRole('button', { name: 'End beta.exe' })).toBeInTheDocument();
   });
 
+  it('spans empty-state rows across all eight columns', async () => {
+    const { container } = render(<TaskManagerTab hw={makeHardware()} />);
+    const filter = await screen.findByLabelText('Filter processes by name or PID');
+    fireEvent.change(filter, { target: { value: 'no-such-process' } });
+
+    expect(container.querySelector('tbody td[colspan="8"]')).toBeInTheDocument();
+  });
+
   it('labels the filter input instead of relying on the placeholder', async () => {
     render(<TaskManagerTab hw={makeHardware()} />);
 

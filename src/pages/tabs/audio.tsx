@@ -40,6 +40,9 @@ const EFFECT_COMMANDS: Record<EffectKey, string> = {
  */
 function clarityMessage(effects: AudioEffectsStatus): string {
   if (effects.voice_focus_supported) return t('audio.voiceClarityAvailable');
+  if (effects.voice_focus_reason === 'detected' && effects.voice_clarity_available) {
+    return t('audio.voiceClarityAvailable');
+  }
   switch (effects.voice_focus_reason) {
     case 'no-npu':
       return t('audio.voiceClarityNoNpu');

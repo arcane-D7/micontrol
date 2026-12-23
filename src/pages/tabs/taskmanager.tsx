@@ -341,7 +341,7 @@ function TaskManagerTab({ hw }: Props) {
             {loading && rows.length === 0 ? (
               <tr>
                 <td
-                  colSpan={7}
+                  colSpan={8}
                   style={{ textAlign: 'center', padding: 28, color: 'var(--color-text-muted)' }}
                 >
                   {t('common.loading')}…
@@ -350,7 +350,7 @@ function TaskManagerTab({ hw }: Props) {
             ) : rows.length === 0 ? (
               <tr>
                 <td
-                  colSpan={7}
+                  colSpan={8}
                   style={{ textAlign: 'center', padding: 28, color: 'var(--color-text-muted)' }}
                 >
                   {filter ? t('taskmgr.noMatches') : t('taskmgr.noProcesses')}
