@@ -5,6 +5,12 @@ All notable changes to miPC will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.25] - 2026-12-23
+
+### Fixed
+
+- **Closing the lid no longer leaves the fan at maximum.** The EC resets its fan table to the clamshell default on a lid transition, and the unprivileged reapply failed with `0x80041003` while still logging that the EC matched. When the direct EC write is not accepted, the saved performance preference is now re-applied through the elevated bridge (the same path the AI key uses); the lid handler runs it on its own thread, and the log only claims success when the EC or the bridge confirmed it.
+
 ## [0.2.24] - 2026-12-23
 
 ### Fixed
