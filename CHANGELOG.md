@@ -5,6 +5,18 @@ All notable changes to miPC will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.24] - 2026-12-23
+
+### Fixed
+
+- **The Key Remapper remaps the AI and Xiaomi keys.** `RemapToKey` on those bindings was a no-op; the WMI press and release codes now inject the paired key down and key up edges.
+- **The Copilot remap is persisted once migrated.** A stored `vk 162` binding labelled Right Ctrl is repaired to `vk 163` with the extended flag and written back, instead of only applying in memory.
+- **The key remapper reports what was applied.** Saving a binding reflects the backend `applied` state and reads the apply state on open; script actions require an explicit consent confirmation.
+- **Fan slider keyboard changes apply.** Arrow keys on the fan slider commit the chosen mode instead of only moving the thumb.
+- **Battery Care offers the 90% step.** The firmware-supported level is selectable again.
+- **Interface truthfulness.** Voice Clarity shows the reported unavailability reason, the Security tab no longer invents a threat count, the Task Manager empty rows span all columns, and the SysOpt badge verifies the real destination (policy, service, task, Appx) before saying Applied.
+- **Diagnostics are read-only.** `get_perf_debug` no longer writes to the EC; the driver scan waits for `pnputil` and reports its duration and enumerated count.
+
 ## [0.2.23] - 2026-12-22
 
 ### Fixed
