@@ -188,6 +188,22 @@ function KeyBindingRow({
     };
   }, []);
 
+  async function handleGrantScriptConsent() {
+    if (!scriptPath.trim() || !window.confirm(t('keyboard.scriptConsentConfirm'))) return;
+    try {
+      const { invoke: invokeFn } = await import('@tauri-apps/api/core');
+      await invokeFn('grant_script_consent', {
+        interpreter: scriptInterp,
+        path: scriptPath,
+        args: [],
+      });
+      addToast({ message: t('keyboard.scriptConsentGranted'), type: 'success' });
+    } catch (e) {
+      console.error('[keyboard] grant_script_consent failed:', e);
+      addToast({ message: t('keyboard.loadError'), type: 'error' });
+    }
+  }
+
   function handleClear() {
     onChange({ ...binding, enabled: false, action: { type: 'none' } });
     setDetectedVk('');
@@ -458,24 +474,34 @@ function KeyBindingRow({
           </select>
         )}
         {actionType === 'script' && (
-          <input
-            className="text-input"
-            type="text"
-            placeholder={t('keyboard.scriptPathPlaceholder')}
-            value={scriptPath}
-            onChange={(e) =>
-              onChange({
-                ...binding,
-                action: {
-                  type: 'script',
-                  interpreter: scriptInterp,
-                  path: e.target.value,
-                  args: [],
-                },
-              })
-            }
-            style={{ flex: 1, minWidth: 200, fontSize: 12 }}
-          />
+          <>
+            <input
+              className="text-input"
+              type="text"
+              placeholder={t('keyboard.scriptPathPlaceholder')}
+              value={scriptPath}
+              onChange={(e) =>
+                onChange({
+                  ...binding,
+                  action: {
+                    type: 'script',
+                    interpreter: scriptInterp,
+                    path: e.target.value,
+                    args: [],
+                  },
+                })
+              }
+              style={{ flex: 1, minWidth: 200, fontSize: 12 }}
+            />
+            <button
+              className="btn-secondary"
+              onClick={handleGrantScriptConsent}
+              disabled={!scriptPath.trim()}
+              style={{ fontSize: 11, padding: '3px 10px' }}
+            >
+              {t('keyboard.scriptConsentButton')}
+            </button>
+          </>
         )}
       </div>
     </div>

@@ -297,12 +297,21 @@ fn config_path() -> PathBuf {
 /// Load hotkey config from disk, returning defaults if the file is absent or corrupt.
 /// Also migrates legacy `LaunchApp` entries that target our own exe → `FocusMicontrol`.
 pub fn load_config() -> HotkeyMap {
-    let path = config_path();
-    if let Ok(data) = std::fs::read_to_string(&path) {
+    load_config_from(&config_path())
+}
+
+fn load_config_from(path: &std::path::Path) -> HotkeyMap {
+    if let Ok(data) = std::fs::read_to_string(path) {
         if let Ok(cfg) = serde_json::from_str::<HotkeyMap>(&data) {
+            let migrated = migrate_config(cfg.clone());
+            if serde_json::to_value(&cfg).ok() != serde_json::to_value(&migrated).ok() {
+                if let Err(e) = write_config(path, &migrated) {
+                    log::warn!("[hotkeys] Could not persist migrated hotkey config: {e}");
+                }
+            }
             // Upgrade ACL on existing config file , silently ignore errors.
-            let _ = crate::util::auth::restrict_file_acl(&path);
-            return migrate_config(cfg);
+            let _ = crate::util::auth::restrict_file_acl(path);
+            return migrated;
         }
     }
     HotkeyMap::default()
@@ -357,16 +366,19 @@ fn migrate_config(mut cfg: HotkeyMap) -> HotkeyMap {
 
 /// Persist hotkey config to `%LOCALAPPDATA%\MiControl\hotkeys.json`.
 pub fn save_config(config: &HotkeyMap) -> HardwareResult<()> {
-    let path = config_path();
+    write_config(&config_path(), config)
+}
+
+fn write_config(path: &std::path::Path, config: &HotkeyMap) -> HardwareResult<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).context("create MiControl data dir")?;
     }
     let json = serde_json::to_string_pretty(config).context("serialize hotkey config")?;
-    std::fs::write(&path, json).context("write hotkeys.json")?;
+    std::fs::write(path, json).context("write hotkeys.json")?;
 
     // Restrict ACL on the config file , prevents other users from modifying
     // hotkey actions (Script/LaunchApp injection vector, CWE-1104).
-    if let Err(e) = crate::util::auth::restrict_file_acl(&path) {
+    if let Err(e) = crate::util::auth::restrict_file_acl(path) {
         log::warn!("[hotkeys] Failed to restrict ACL on hotkeys.json: {e}");
         // Don't fail , the file is written, just without ACL protection.
     }
@@ -2498,6 +2510,16 @@ fn wmi_hid_event_thread(class_name: &str, class_idx: u32) -> anyhow::Result<()> 
     Ok(())
 }
 
+fn wmi_remap_event(detail: u32) -> Option<(u32, bool)> {
+    match detail {
+        0x23 => Some((VK_AI_KEY, true)),
+        0x24 => Some((VK_AI_KEY, false)),
+        0x25 => Some((VK_XIAOMI_KEY, true)),
+        0x26 => Some((VK_XIAOMI_KEY, false)),
+        _ => None,
+    }
+}
+
 fn handle_hid_wmi_event(class_name: &str, class_idx: u32, active: bool, detail: &[u8]) {
     // detail[0] is always 0x01 (report ID / header). detail[1] is the unique key code.
     // Confirmed mapping from detect-mode testing on Xiaomi laptop (all via HID_EVENT20):
@@ -2526,8 +2548,48 @@ fn handle_hid_wmi_event(class_name: &str, class_idx: u32, active: bool, detail: 
         }
     }
 
+    // WMI publishes explicit press and release detail codes. Remaps must pair
+    // both injected edges, rather than relying on Raw Input key events.
+    if class_name == "HID_EVENT20" {
+        if let Some((source_vk, pressed)) = wmi_remap_event(distinguish_byte) {
+            if pressed {
+                let action = HOTKEY_CONFIG.get().and_then(|arc| {
+                    arc.read().ok().and_then(|cfg| {
+                        let binding = if source_vk == VK_AI_KEY {
+                            &cfg.ai_key
+                        } else {
+                            &cfg.xiaomi_key
+                        };
+                        if binding.enabled {
+                            Some(binding.action.clone())
+                        } else {
+                            None
+                        }
+                    })
+                });
+                if let Some(HotkeyAction::RemapToKey {
+                    vk: target,
+                    extended,
+                }) = action
+                {
+                    REMAP_SOURCE_VK.store(source_vk, Ordering::Relaxed);
+                    REMAP_TARGET_VK.store(target, Ordering::Relaxed);
+                    REMAP_TARGET_EXTENDED.store(extended, Ordering::Relaxed);
+                    do_remap_keydown(target, extended);
+                    return;
+                }
+            } else if REMAP_SOURCE_VK.load(Ordering::Relaxed) == source_vk {
+                REMAP_SOURCE_VK.store(0, Ordering::Relaxed);
+                let target = REMAP_TARGET_VK.swap(0, Ordering::Relaxed);
+                let extended = REMAP_TARGET_EXTENDED.swap(false, Ordering::Relaxed);
+                do_remap_keyup(target, extended);
+                return;
+            }
+        }
+    }
+
     if !active {
-        return; // Only act on key-down events.
+        return; // Only act on key-down events for non-remap actions.
     }
 
     // Raw event trace. DEBUG since the recheck of 2026-11-14: the IoT driver
@@ -3007,6 +3069,54 @@ unsafe fn hid_device_read_loop(path_str: String, page: u16, dev_usage: u16, rpt_
         page,
         dev_usage
     );
+}
+
+#[cfg(test)]
+mod key_remapper_regression_tests {
+    use super::*;
+
+    #[test]
+    fn wmi_ai_and_xiaomi_details_pair_press_and_release() {
+        assert_eq!(wmi_remap_event(0x23), Some((VK_AI_KEY, true)));
+        assert_eq!(wmi_remap_event(0x24), Some((VK_AI_KEY, false)));
+        assert_eq!(wmi_remap_event(0x25), Some((VK_XIAOMI_KEY, true)));
+        assert_eq!(wmi_remap_event(0x26), Some((VK_XIAOMI_KEY, false)));
+        assert_eq!(wmi_remap_event(0x21), None);
+    }
+
+    #[test]
+    fn copilot_migration_is_written_once_on_load() {
+        let path = std::env::temp_dir().join(format!(
+            "micontrol-hotkeys-migration-{}.json",
+            std::process::id()
+        ));
+        let mut cfg = HotkeyMap::default();
+        cfg.copilot_key.action = HotkeyAction::RemapToKey {
+            vk: 0xA2,
+            extended: false,
+        };
+        cfg.copilot_key.label = Some("Copilot Key → Right Ctrl".into());
+        std::fs::write(&path, serde_json::to_string(&cfg).unwrap()).unwrap();
+
+        let loaded = load_config_from(&path);
+        assert_eq!(
+            loaded.copilot_key.action,
+            HotkeyAction::RemapToKey {
+                vk: 0xA3,
+                extended: true,
+            }
+        );
+        let persisted = std::fs::read(&path).unwrap();
+        let persisted_cfg: HotkeyMap = serde_json::from_slice(&persisted).unwrap();
+        assert_eq!(persisted_cfg.copilot_key.action, loaded.copilot_key.action);
+
+        assert_eq!(
+            load_config_from(&path).copilot_key.action,
+            loaded.copilot_key.action
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), persisted);
+        let _ = std::fs::remove_file(path);
+    }
 }
 
 #[cfg(test)]
