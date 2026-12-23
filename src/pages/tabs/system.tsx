@@ -135,9 +135,13 @@ function SystemTab({ hw }: Props) {
     setScanning(true);
     setErrorMsg(null);
     try {
-      await invoke('trigger_driver_scan');
+      const report = await invoke<string>('trigger_driver_scan');
       await fetchDrivers();
-      addToast({ message: t('updates.scanComplete'), type: 'success' });
+      if (report.includes('scan completed')) {
+        addToast({ message: report, type: 'success' });
+      } else {
+        addToast({ message: report, type: 'info' });
+      }
     } catch (e) {
       const msg =
         typeof e === 'object' && e !== null && 'message' in e
