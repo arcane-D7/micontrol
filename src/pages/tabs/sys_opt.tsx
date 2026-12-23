@@ -9,6 +9,8 @@ import { Icon } from '../../components/ui/icons';
 interface SysOptStatus {
   id: string;
   applied: boolean;
+  state: 'applied' | 'default' | 'pending' | 'divergent';
+  reason?: string | null;
   /** "green" | "yellow" | "red" , debloater accordion group (S55). */
   tier: string;
 }
@@ -208,21 +210,29 @@ function SystemOptimizationTab() {
           onAction={async (id, next) => {
             try {
               await invoke('set_sys_opt_tweak', { id, enabled: next });
-              // S55 FIX 7b: re-read the REAL applied state from the backend
-              // instead of optimistically flipping the local flag , the
-              // operation may have partially succeeded (e.g. appx group with
-              // some packages missing), and a stale optimistic state made
-              // the buttons look like a toggle ("clico num e o outro some").
               try {
                 const fresh = await invoke<SysOptStatus[]>('get_sys_opt_status');
                 setStatuses(fresh);
+                if (next && !fresh.find((status) => status.id === id)?.applied) {
+                  toast.addToast(t('sysOpt.statusNotConfirmed'), 'info');
+                  return;
+                }
+                if (!next) {
+                  const restored = fresh.find((status) => status.id === id)?.state === 'default';
+                  toast.addToast(
+                    restored
+                      ? `${t(`sysOpt.items.${id}.title` as Parameters<typeof t>[0])}: ${t('sysOpt.debloatRestored')}`
+                      : t('sysOpt.restoreVerificationPending'),
+                    restored ? 'success' : 'info',
+                  );
+                  return;
+                }
               } catch {
-                setStatuses((prev) => prev.map((s) => (s.id === id ? { ...s, applied: next } : s)));
+                toast.addToast(t('sysOpt.statusRefreshFailed'), 'info');
+                return;
               }
               toast.addToast(
-                `${t(`sysOpt.items.${id}.title` as Parameters<typeof t>[0])}: ${
-                  next ? t('sysOpt.debloatDone') : t('sysOpt.debloatRestored')
-                }`,
+                `${t(`sysOpt.items.${id}.title` as Parameters<typeof t>[0])}: ${t('sysOpt.debloatDone')}`,
                 'success',
               );
             } catch (e) {
@@ -516,19 +526,36 @@ function DebloaterItem({
           {/* S55 FIX 11: explicit applied/removed badge , users misread the
               button states ("everything looks enabled again") when the only
               signal was which button was disabled. */}
-          {st.applied ? (
+          {st.state === 'applied' ? (
             <span
               className="badge warning"
               style={{ fontSize: '0.58rem', color: '#f59e0b', border: '1px solid #f59e0b55' }}
+              title={st.reason ?? undefined}
             >
               {t('sysOpt.stateApplied')}
             </span>
-          ) : (
+          ) : st.state === 'divergent' ? (
+            <span
+              className="badge warning"
+              style={{ fontSize: '0.58rem', color: '#f59e0b', border: '1px solid #f59e0b55' }}
+              title={st.reason ?? undefined}
+            >
+              {t('sysOpt.stateDivergent')}
+            </span>
+          ) : st.state === 'default' ? (
             <span
               className="badge"
               style={{ fontSize: '0.58rem', color: '#22c55e', border: '1px solid #22c55e55' }}
             >
               {t('sysOpt.stateDefault')}
+            </span>
+          ) : (
+            <span
+              className="badge"
+              style={{ fontSize: '0.58rem', color: 'var(--color-text-muted)' }}
+              title={st.reason ?? undefined}
+            >
+              {t('sysOpt.statePending')}
             </span>
           )}
         </div>
@@ -538,6 +565,11 @@ function DebloaterItem({
         <div className="text-sm" style={{ color: 'var(--color-text-muted)', fontSize: '0.72rem' }}>
           {t(`${key}.why` as Parameters<typeof t>[0])}
         </div>
+        {st.reason && (
+          <div className="text-sm" style={{ color: 'var(--color-text-muted)', fontSize: '0.68rem' }}>
+            {st.reason}
+          </div>
+        )}
       </div>
       <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
         <button

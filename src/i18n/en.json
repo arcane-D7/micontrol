@@ -1579,7 +1579,12 @@
     "tierRedAck": "I am aware that these actions may cause Windows instability and, in case of a system failure, data loss may occur. MiControl is NOT responsible for any damage or loss caused. I want to enable these actions.",
     "debloatWorking": "Working…",
     "stateApplied": "APPLIED",
-    "stateDefault": "Windows default"
+    "stateDefault": "Windows default",
+    "statePending": "PENDING",
+    "stateDivergent": "DIVERGENT",
+    "statusNotConfirmed": "The live destination is not confirmed as applied.",
+    "statusRefreshFailed": "The live destination status could not be refreshed.",
+    "restoreVerificationPending": "Restore requested; the destination still needs verification."
   },
   "privacy": {
     "title": "Privacy Policy",
