@@ -44,6 +44,7 @@ pub struct PerformanceResult {
     pub reason: Option<String>,
     pub method: String,
     pub mode: PerformanceMode,
+    pub ec_write_accepted: bool,
 }
 
 /// Keep the HQ refusal visible while distinguishing an accepted EC write from
@@ -61,6 +62,7 @@ fn hq_readback_result(
             reason: None,
             method: "hq_wmi+ec_wmaa+registry+overlay".to_string(),
             mode,
+            ec_write_accepted,
         }
     } else {
         let refusal = format!("HQ WMI refused {want}->{raw:?}");
@@ -70,6 +72,7 @@ fn hq_readback_result(
             reason: Some(refusal),
             method: format!("hq_wmi(refused {want}->{raw:?})+ec_wmaa+registry+overlay"),
             mode,
+            ec_write_accepted,
         }
     }
 }
@@ -98,13 +101,36 @@ pub fn set_performance_mode(mode: PerformanceMode) -> HardwareResult<Performance
 pub fn reapply_saved_mode() -> HardwareResult<()> {
     let pref = get_performance_mode()?;
     let res = set_performance_mode_impl(pref, false)?;
-    if !res.success {
-        return Err(crate::hw::errors::HardwareError::Other(format!(
-            "EC refused the saved profile ({})",
-            res.method
-        )));
+    if res.ec_write_accepted {
+        if !res.success {
+            return Err(crate::hw::errors::HardwareError::Other(format!(
+                "EC did not accept the saved profile ({})",
+                res.method
+            )));
+        }
+        log::info!("[perf] saved mode {:?} accepted by the EC", pref);
+        return Ok(());
     }
-    Ok(())
+
+    let mode = serde_json::to_value(pref)
+        .map_err(|e| crate::hw::errors::HardwareError::Other(e.to_string()))?;
+    let mode = mode.as_str().ok_or_else(|| {
+        crate::hw::errors::HardwareError::Other("saved performance mode was not a string".into())
+    })?;
+    let elevated = tauri::async_runtime::block_on(crate::elev_bridge::run_elevated(
+        "set_performance_mode",
+        serde_json::json!({ "mode": mode }),
+    ));
+    match elevated {
+        Ok(_) => {
+            log::info!("[perf] saved mode {:?} accepted by elevated bridge", pref);
+            Ok(())
+        }
+        Err(e) => Err(crate::hw::errors::HardwareError::Other(format!(
+            "EC write failed ({}); elevated reapply failed: {e}",
+            res.method
+        ))),
+    }
 }
 
 fn set_performance_mode_impl(
@@ -173,6 +199,7 @@ fn set_performance_mode_impl(
                             reason: None,
                             method: "hq_wmi+smart_fallback+ec_wmaa+registry+overlay".to_string(),
                             mode,
+                            ec_write_accepted,
                         });
                     }
                 }
@@ -191,6 +218,7 @@ fn set_performance_mode_impl(
             reason: None,
             method: "vhf+ec_wmaa+registry+overlay".to_string(),
             mode,
+            ec_write_accepted,
         }),
         Err(e) => {
             log::warn!("VHF send failed (using registry+overlay fallback): {e}");
@@ -200,6 +228,7 @@ fn set_performance_mode_impl(
                 reason: None,
                 method: "registry+overlay".to_string(),
                 mode,
+                ec_write_accepted,
             })
         }
     }

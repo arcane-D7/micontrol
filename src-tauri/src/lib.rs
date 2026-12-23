@@ -909,7 +909,7 @@ pub fn run() {
             // and verifies the latch.
             tauri::async_runtime::spawn_blocking(|| {
                 match crate::hw::performance::reapply_saved_mode() {
-                    Ok(()) => log::info!("[perf] startup reapply: EC now matches the saved preference"),
+                    Ok(()) => log::info!("[perf] startup reapply completed"),
                     Err(e) => log::warn!("[perf] startup reapply failed: {e}"),
                 }
             });

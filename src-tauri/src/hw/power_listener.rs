@@ -372,7 +372,7 @@ extern "system" fn window_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPA
                     // transition. Re-assert the user's saved performance
                     // preference so the fan follows the chosen profile rather
                     // than the firmware default.
-                    reapply_saved_performance();
+                    std::thread::spawn(reapply_saved_performance);
                 }
             }
             return LRESULT(1);
@@ -425,7 +425,7 @@ fn reapply_saved_performance() {
     match crate::hw::performance::reapply_saved_mode() {
         Ok(()) => log::info!(
             target: "hw::power_listener",
-            "[perf] lid transition reapply: EC now matches the saved preference"
+            "[perf] lid transition reapply completed"
         ),
         Err(e) => log::warn!(
             target: "hw::power_listener",
