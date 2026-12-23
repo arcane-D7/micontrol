@@ -1579,7 +1579,12 @@
     "tierRedAck": "Je suis conscient que ces actions peuvent causer des instabilités dans Windows et, en cas de défaillance du système, des pertes de données peuvent se produire. miControl n'est PAS responsable de tout dommage ou perte causée. Je souhaite activer ces actions.",
     "debloatWorking": "Application…",
     "stateApplied": "APPLIQUÉ",
-    "stateDefault": "Défaut Windows"
+    "stateDefault": "Défaut Windows",
+    "statePending": "EN ATTENTE",
+    "stateDivergent": "DIVERGENT",
+    "statusNotConfirmed": "La destination réelle n’est pas confirmée comme appliquée.",
+    "statusRefreshFailed": "Impossible d’actualiser l’état de la destination réelle.",
+    "restoreVerificationPending": "Restauration demandée ; la destination doit encore être vérifiée."
   },
   "privacy": {
     "title": "Politique de Confidentialité",

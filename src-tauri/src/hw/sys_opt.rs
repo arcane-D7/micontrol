@@ -539,7 +539,7 @@ pub fn set_tweak(id: &str, enabled: bool) -> HardwareResult<()> {
             off_value: off_v,
             hive_user,
         };
-        match id {
+        let result = match id {
             "telemetry_level" => {
                 if enabled {
                     apply_telemetry_level(true)
@@ -724,7 +724,14 @@ pub fn set_tweak(id: &str, enabled: bool) -> HardwareResult<()> {
             other => Err(HardwareError::Other(format!(
                 "Unknown SysOpt tweak: {other}"
             ))),
+        };
+        result?;
+        if enabled && destination_check(id) != DestinationCheck::Match {
+            return Err(HardwareError::Other(format!(
+                "SysOpt tweak {id} destination verification did not confirm the requested state"
+            )));
         }
+        Ok(())
     }
     #[cfg(not(windows))]
     {
@@ -1174,9 +1181,238 @@ fn apply_unused_services(disable: bool) -> HardwareResult<()> {
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct SysOptStatus {
     pub id: String,
+    /// True only when the marker and the live destination both agree.
     pub applied: bool,
+    pub state: String,
+    /// Explanation when the marker and live destination disagree.
+    pub reason: Option<String>,
     /// S55: "green" | "yellow" | "red" , debloater modal accordion group.
     pub tier: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DestinationCheck {
+    Match,
+    Mismatch,
+    Unknown,
+}
+
+fn combine_checks(checks: &[DestinationCheck]) -> DestinationCheck {
+    if checks.iter().all(|check| *check == DestinationCheck::Match) {
+        DestinationCheck::Match
+    } else if checks
+        .iter()
+        .all(|check| *check == DestinationCheck::Mismatch)
+    {
+        DestinationCheck::Mismatch
+    } else {
+        DestinationCheck::Unknown
+    }
+}
+
+fn confirmed_applied(
+    marker: bool,
+    observed: DestinationCheck,
+) -> (bool, &'static str, Option<String>) {
+    match (marker, observed) {
+        (true, DestinationCheck::Match) => (true, "applied", None),
+        (true, DestinationCheck::Mismatch) => (
+            false,
+            "divergent",
+            Some("The live destination differs from the requested state".into()),
+        ),
+        (true, DestinationCheck::Unknown) => (
+            false,
+            "divergent",
+            Some("The live destination could not be verified".into()),
+        ),
+        (false, DestinationCheck::Match) => (
+            false,
+            "divergent",
+            Some(
+                "Some destinations are in the applied state, but no applied marker is recorded"
+                    .into(),
+            ),
+        ),
+        (false, DestinationCheck::Mismatch) => (false, "default", None),
+        (false, DestinationCheck::Unknown) => (
+            false,
+            "pending",
+            Some("The live destination could not be verified".into()),
+        ),
+    }
+}
+
+#[cfg(windows)]
+fn destination_check(id: &str) -> DestinationCheck {
+    use DestinationCheck::{Match, Mismatch, Unknown};
+
+    let dword_matches = |path: &str, name: &str, expected: u32| match read_hklm_dword(path, name) {
+        Some(value) if value == expected => Match,
+        Some(_) => Mismatch,
+        None => Unknown,
+    };
+    let and_checks = combine_checks;
+    match id {
+        "telemetry_level" => and_checks(&[
+            dword_matches(DC_POLICIES, "AllowTelemetry", 1),
+            dword_matches(DC_POLICIES_MIRROR, "AllowTelemetry", 1),
+        ]),
+        "diagtrack_service" => check_non_registry_destination(id),
+        "advertising_id" => {
+            match read_hkcu_dword(
+                r"Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo",
+                "Enabled",
+            ) {
+                Some(0) => Match,
+                Some(_) => Mismatch,
+                None => Unknown,
+            }
+        }
+        "tailored_experiences" => {
+            match read_hkcu_dword(
+                r"Software\Microsoft\Windows\CurrentVersion\Privacy",
+                "TailoredExperiencesWithDiagnosticDataEnabled",
+            ) {
+                Some(0) => Match,
+                Some(_) => Mismatch,
+                None => Unknown,
+            }
+        }
+        "activity_history" => and_checks(&[
+            dword_matches(
+                r"SOFTWARE\Policies\Microsoft\Windows\System",
+                "EnableActivityFeed",
+                0,
+            ),
+            dword_matches(
+                r"SOFTWARE\Policies\Microsoft\Windows\System",
+                "PublishUserActivities",
+                0,
+            ),
+            dword_matches(
+                r"SOFTWARE\Policies\Microsoft\Windows\System",
+                "UploadUserActivities",
+                0,
+            ),
+        ]),
+        "web_search_start" => and_checks(&[
+            match read_hkcu_dword(
+                r"Software\Policies\Microsoft\Windows\Explorer",
+                "DisableSearchBoxSuggestions",
+            ) {
+                Some(1) => Match,
+                Some(_) => Mismatch,
+                None => Unknown,
+            },
+            match read_hkcu_dword(
+                r"Software\Microsoft\Windows\CurrentVersion\Search",
+                "BingSearchEnabled",
+            ) {
+                Some(0) => Match,
+                Some(_) => Mismatch,
+                None => Unknown,
+            },
+        ]),
+        "background_apps" => match read_hkcu_dword(
+            r"Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications",
+            "GlobalUserDisabled",
+        ) {
+            Some(1) => Match,
+            Some(_) => Mismatch,
+            None => Unknown,
+        },
+        "feedback_requests" => {
+            match read_hkcu_dword(r"Software\Microsoft\Siuf\Rules", "NumberOfSIUFInPeriod") {
+                Some(0) => Match,
+                Some(_) => Mismatch,
+                None => Unknown,
+            }
+        }
+        "consumer_features" => and_checks(&[
+            dword_matches(
+                r"SOFTWARE\Policies\Microsoft\Windows\CloudContent",
+                "DisableWindowsConsumerFeatures",
+                1,
+            ),
+            dword_matches(
+                r"SOFTWARE\Policies\Microsoft\Windows\CloudContent",
+                "DisableThirdPartySuggestions",
+                1,
+            ),
+        ]),
+        "delivery_opt_upload" => dword_matches(
+            r"SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization",
+            "DODownloadMode",
+            0,
+        ),
+        "red_edge_preinstall" => and_checks(&[
+            dword_matches(
+                r"SOFTWARE\Policies\Microsoft\Edge",
+                "StartupBoostEnabled",
+                0,
+            ),
+            dword_matches(
+                r"SOFTWARE\Policies\Microsoft\Edge",
+                "BackgroundModeEnabled",
+                0,
+            ),
+            dword_matches(
+                r"SOFTWARE\Policies\Microsoft\Windows\EdgeUpdate",
+                "AllowEdgePrelaunch",
+                1,
+            ),
+        ]),
+        _ => check_non_registry_destination(id),
+    }
+}
+
+#[cfg(windows)]
+fn check_non_registry_destination(id: &str) -> DestinationCheck {
+    use DestinationCheck::{Match, Mismatch, Unknown};
+    let script = match id {
+        "ceip_tasks" | "compat_appraiser" => {
+            let tasks = if id == "compat_appraiser" {
+                vec![r"\Microsoft\Windows\Application Experience\Microsoft Compatibility Appraiser"]
+            } else {
+                CEIP_TASKS.to_vec()
+            };
+            let paths = tasks
+                .iter()
+                .map(|task| format!("'{}'", task.replace('\'', "''")))
+                .collect::<Vec<_>>()
+                .join(",");
+            format!("$names=@({paths}); $present=@(Get-ScheduledTask | Where-Object {{ $names -contains ($_.TaskPath + $_.TaskName) }}); if ($present.Count -eq $names.Count -and @($present | Where-Object State -ne 'Disabled').Count -eq 0) {{ 'match' }} else {{ 'mismatch' }}")
+        }
+        id if id.starts_with("appx_") => {
+            let packages = APPX_GROUPS
+                .iter()
+                .find(|(group, _)| *group == id)
+                .map(|(_, names)| *names);
+            let Some(packages) = packages else {
+                return Unknown;
+            };
+            let names = packages
+                .iter()
+                .map(|name| format!("'{}'", name.replace('\'', "''")))
+                .collect::<Vec<_>>()
+                .join(",");
+            format!("$names=@({names}); $installed=@(); $provisioned=@(); foreach ($name in $names) {{ if (Get-AppxPackage -AllUsers -Name $name -ErrorAction SilentlyContinue) {{ $installed += $name }}; if (Get-AppxProvisionedPackage -Online | Where-Object {{ $_.DisplayName -eq $name }}) {{ $provisioned += $name }} }}; if ($installed.Count -eq 0 -and $provisioned.Count -eq 0) {{ 'match' }} else {{ 'mismatch' }}")
+        }
+        "services_unused" => format!("$names=@({}); $services=@($names | ForEach-Object {{ Get-CimInstance Win32_Service -Filter \"Name='$_'\" -ErrorAction SilentlyContinue }}); if ($services.Count -eq $names.Count -and @($services | Where-Object {{ $_.StartMode -ne 'Disabled' -or $_.State -eq 'Running' }}).Count -eq 0) {{ 'match' }} else {{ 'mismatch' }}", UNUSED_SERVICES.iter().map(|name| format!("'{name}'")).collect::<Vec<_>>().join(",")),
+        "diagtrack_service" => "$svc=Get-CimInstance Win32_Service -Filter \"Name='DiagTrack'\"; if ($svc -and $svc.StartMode -eq 'Disabled' -and $svc.State -ne 'Running') { 'match' } else { 'mismatch' }".into(),
+        "onedrive_uninstall" => "$paths=@('C:\\Program Files\\Microsoft OneDrive\\OneDrive.exe','C:\\Program Files (x86)\\Microsoft OneDrive\\OneDrive.exe','C:\\Users\\*\\AppData\\Local\\Microsoft\\OneDrive\\OneDrive.exe'); if ((Get-ItemProperty 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\OneDrive' -Name DisableFileSyncNGSC -ErrorAction SilentlyContinue).DisableFileSyncNGSC -eq 1 -and -not ($paths | Where-Object { Test-Path -Path $_ })) { 'match' } else { 'mismatch' }".into(),
+        "red_copilot" => "if ((Get-ItemProperty 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsCopilot' -Name TurnOffWindowsCopilot -ErrorAction SilentlyContinue).TurnOffWindowsCopilot -eq 1 -and -not (Get-AppxPackage -AllUsers -Name 'Microsoft.Copilot' -ErrorAction SilentlyContinue)) { 'match' } else { 'mismatch' }".into(),
+        "red_widgets" => "if (-not (Get-AppxPackage -AllUsers -Name 'MicrosoftWindows.Client.WebExperience' -ErrorAction SilentlyContinue) -and (Get-ItemProperty 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Dsh' -Name AllowNewsAndInterests -ErrorAction SilentlyContinue).AllowNewsAndInterests -eq 0) { 'match' } else { 'mismatch' }".into(),
+        "red_cortana_relics" => "if ((Get-ItemProperty 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Search' -Name AllowCortana -ErrorAction SilentlyContinue).AllowCortana -eq 0 -and -not (Get-AppxPackage -AllUsers -Name 'Microsoft.549981C3F5F10' -ErrorAction SilentlyContinue)) { 'match' } else { 'mismatch' }".into(),
+        _ => return Unknown,
+    };
+    let script = format!("$ErrorActionPreference='Stop'; {script}");
+    match run_ps(&script) {
+        Ok(output) if output.trim().eq_ignore_ascii_case("match") => Match,
+        Ok(output) if output.trim().eq_ignore_ascii_case("mismatch") => Mismatch,
+        Ok(_) | Err(_) => Unknown,
+    }
 }
 
 pub fn get_status() -> HardwareResult<Vec<SysOptStatus>> {
@@ -1184,10 +1420,16 @@ pub fn get_status() -> HardwareResult<Vec<SysOptStatus>> {
     {
         Ok(TWEAKS
             .iter()
-            .map(|t| SysOptStatus {
-                id: t.id.to_string(),
-                applied: is_applied(t.id),
-                tier: risk_tier(t.id).to_string(),
+            .map(|t| {
+                let (applied, state, reason) =
+                    confirmed_applied(is_applied(t.id), destination_check(t.id));
+                SysOptStatus {
+                    id: t.id.to_string(),
+                    applied,
+                    state: state.into(),
+                    reason,
+                    tier: risk_tier(t.id).to_string(),
+                }
             })
             .collect())
     }
@@ -1198,8 +1440,83 @@ pub fn get_status() -> HardwareResult<Vec<SysOptStatus>> {
             .map(|t| SysOptStatus {
                 id: t.id.to_string(),
                 applied: false,
+                state: "pending".into(),
+                reason: Some("System optimization only available on Windows".into()),
                 tier: risk_tier(t.id).to_string(),
             })
             .collect())
+    }
+}
+
+#[cfg(test)]
+mod status_tests {
+    use super::{combine_checks, confirmed_applied, DestinationCheck};
+
+    #[test]
+    fn matching_observations_confirm_only_when_all_targets_match() {
+        assert_eq!(
+            combine_checks(&[DestinationCheck::Match, DestinationCheck::Match]),
+            DestinationCheck::Match
+        );
+    }
+
+    #[test]
+    fn partially_matching_observations_are_unknown() {
+        assert_eq!(
+            combine_checks(&[DestinationCheck::Match, DestinationCheck::Mismatch]),
+            DestinationCheck::Unknown
+        );
+        assert_eq!(
+            combine_checks(&[DestinationCheck::Match, DestinationCheck::Unknown]),
+            DestinationCheck::Unknown
+        );
+    }
+
+    #[test]
+    fn uniformly_inactive_observations_are_mismatch() {
+        assert_eq!(
+            combine_checks(&[DestinationCheck::Mismatch, DestinationCheck::Mismatch]),
+            DestinationCheck::Mismatch
+        );
+    }
+
+    #[test]
+    fn marker_and_matching_destination_confirm_applied() {
+        assert_eq!(
+            confirmed_applied(true, DestinationCheck::Match),
+            (true, "applied", None)
+        );
+    }
+
+    #[test]
+    fn mismatched_destination_is_divergent_even_with_marker() {
+        let (applied, state, reason) = confirmed_applied(true, DestinationCheck::Mismatch);
+        assert!(!applied);
+        assert_eq!(state, "divergent");
+        assert!(reason.unwrap().contains("differs"));
+    }
+
+    #[test]
+    fn unknown_destination_is_never_reported_as_applied() {
+        let (applied, state, reason) = confirmed_applied(true, DestinationCheck::Unknown);
+        assert!(!applied);
+        assert_eq!(state, "divergent");
+        assert!(reason.unwrap().contains("could not be verified"));
+    }
+
+    #[test]
+    fn absent_marker_and_inactive_destination_are_default() {
+        assert_eq!(
+            confirmed_applied(false, DestinationCheck::Mismatch),
+            (false, "default", None)
+        );
+    }
+
+    #[test]
+    fn absent_marker_with_active_destination_is_divergent() {
+        let (applied, state, reason) = confirmed_applied(false, DestinationCheck::Match);
+        assert!(!applied);
+        assert_eq!(state, "divergent");
+        assert!(reason.unwrap().contains("no applied marker"));
     }
 }
