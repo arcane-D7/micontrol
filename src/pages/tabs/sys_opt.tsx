@@ -566,7 +566,10 @@ function DebloaterItem({
           {t(`${key}.why` as Parameters<typeof t>[0])}
         </div>
         {st.reason && (
-          <div className="text-sm" style={{ color: 'var(--color-text-muted)', fontSize: '0.68rem' }}>
+          <div
+            className="text-sm"
+            style={{ color: 'var(--color-text-muted)', fontSize: '0.68rem' }}
+          >
             {st.reason}
           </div>
         )}
