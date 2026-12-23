@@ -89,7 +89,12 @@ describe('ChargingProtection: limite com feedback imediato', () => {
     expect(props.onThresholdChange).not.toHaveBeenCalled();
   });
 
-  it('oferece 100% explícito para "sem limite"', () => {
+  it('offers the firmware-supported 90% limit', () => {
+    setup();
+    expect(seg(90)).toBeInTheDocument();
+  });
+
+  it('offers 100% explícito para "sem limite"', () => {
     setup();
     expect(seg(100)).toBeInTheDocument();
   });

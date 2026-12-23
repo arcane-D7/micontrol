@@ -34,7 +34,7 @@ import { Switch } from './ui/switch';
 // any string , wrap it (matches the pattern used across the codebase).
 const translate: TranslateFn = (key) => t(key as never);
 
-const LEVELS = [40, 50, 60, 70, 80, 100] as const;
+const LEVELS = [40, 50, 60, 70, 80, 90, 100] as const;
 const RECOMMENDED = 80;
 
 /** Local wall-clock HH:MM , a confirmação diz *quando*, não só *o quê*. */

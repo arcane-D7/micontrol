@@ -515,6 +515,13 @@ export default function KeyboardTab() {
         invokeFn<boolean>('is_hook_active')
           .then(setHookActive)
           .catch(() => setHookActive(false));
+        invokeFn<{ applied: boolean; reboot_required: boolean; note: string }>(
+          'get_remap_apply_state',
+        )
+          .then((state) => {
+            setApplyNote(state.reboot_required ? t('keyboard.remapRebootRequired') : state.note);
+          })
+          .catch((e) => console.error('get_remap_apply_state', e));
         invokeFn<{ mode: 'multimedia' | 'function_key'; fn_lock_enabled: boolean }>(
           'get_function_key',
         )
@@ -539,13 +546,23 @@ export default function KeyboardTab() {
         reboot_required: boolean;
         note: string;
       } = await invokeFn('set_hotkey_config', { config });
-      setSaved(true);
-      if (result.reboot_required) {
-        setApplyNote(t('keyboard.remapRebootRequired'));
-      } else {
-        setApplyNote(result.note ? result.note : '');
-      }
-      addToast({ message: t('keyboard.saved'), type: 'success' });
+      const applyState = await invokeFn<{
+        applied: boolean;
+        reboot_required: boolean;
+        note: string;
+      }>('get_remap_apply_state');
+      const applied = result.applied && applyState.applied;
+      setSaved(applied);
+      const note = applyState.note || result.note;
+      setApplyNote(
+        applyState.reboot_required || result.reboot_required
+          ? t('keyboard.remapRebootRequired')
+          : note || (applied ? '' : t('keyboard.saveError')),
+      );
+      addToast({
+        message: applied ? t('keyboard.saved') : note || t('keyboard.saveError'),
+        type: applied ? 'success' : 'error',
+      });
       const savedTimeout = window.setTimeout(() => {
         setSaved(false);
         setApplyNote('');

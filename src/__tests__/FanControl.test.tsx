@@ -131,6 +131,27 @@ describe('FanControl: set_fan_mode result', () => {
     await waitFor(() => expect(onModeChange).toHaveBeenCalledWith('fixed', 85));
   });
 
+  it('applies keyboard slider changes when the key is released', async () => {
+    const onModeChange = vi.fn().mockResolvedValue({
+      applied: true,
+      method: 'registry+ec_profile',
+      rpm_control: false,
+      warning: null,
+    });
+    render(
+      <FanControl
+        fan={makeFan({ mode: 'fixed', requested_speed_percent: 75 })}
+        onModeChange={onModeChange}
+      />,
+    );
+    const slider = screen.getByRole('slider');
+
+    fireEvent.change(slider, { target: { value: '85' } });
+    fireEvent.keyUp(slider, { key: 'ArrowRight' });
+
+    await waitFor(() => expect(onModeChange).toHaveBeenCalledWith('fixed', 85));
+  });
+
   it('surfaces a failure as an error instead of a success, and reverts the button', async () => {
     const onModeChange = vi.fn().mockRejectedValue(new Error('elevation denied'));
     render(<FanControl fan={makeFan()} onModeChange={onModeChange} />);
