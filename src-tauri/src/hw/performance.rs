@@ -840,9 +840,9 @@ fn find_vhf_device_path() -> Result<String> {
 pub struct PerfDebugInfo {
     /// Name discovered from HQWmiCommonInterface (null = class not found)
     pub hq_wmi_instance: Option<String>,
-    /// Whether SetPerformanceMode("1") returned "Success" in a live test
+    /// Whether the active HQWmiCommonInterface instance was found by a read-only query.
     pub hq_wmi_works: bool,
-    /// Return string from the test call (empty on failure)
+    /// Read-only diagnostic detail. This never calls SetPerformanceMode.
     pub hq_wmi_test_ret: String,
     /// VHF device path from discovery cache (null = not found)
     pub vhf_device_path: Option<String>,
@@ -855,8 +855,6 @@ pub struct PerfDebugInfo {
 pub fn get_perf_debug() -> PerfDebugInfo {
     #[cfg(windows)]
     {
-        use windows::core::{BSTR, VARIANT};
-        use windows::Win32::System::Wmi::WBEM_GENERIC_FLAG_TYPE;
         use wmi::{COMLibrary, WMIConnection};
 
         let mut info = PerfDebugInfo {
@@ -880,86 +878,29 @@ pub fn get_perf_debug() -> PerfDebugInfo {
         info.vhf_device_path =
             crate::hw::discovery::global_profile().and_then(|p| p.vhf_device_path.clone());
 
-        // WMI check
-        let Ok(com) = COMLibrary::without_security() else {
-            return info;
-        };
-        let Ok(wmi) = WMIConnection::with_namespace_path("ROOT\\WMI", com) else {
-            return info;
-        };
-
-        if let Ok(name) = find_hq_wmi_instance_name(&wmi) {
-            info.hq_wmi_instance = Some(name.clone());
-
-            // Live test: call SetPerformanceMode("1") and capture return
-            let escaped = name.replace('\\', "\\\\");
-            let instance_path =
-                BSTR::from(format!("HQWmiCommonInterface.InstanceName=\"{escaped}\""));
-            let method_name = BSTR::from("SetPerformanceMode");
-
-            // Wrap in a closure so `?` propagates into anyhow::Result correctly.
-            let test_ok: anyhow::Result<String> = (|| -> anyhow::Result<String> {
-                unsafe {
-                    // SAFETY: Same WMI COM pattern as send_via_hq_wmi , the class objects and
-                    // in/out params are ref-counted COM pointers. All BSTR/VARIANT temporaries
-                    // live on the stack for the duration of each call.
-                    let mut class_obj = None;
-                    wmi.svc
-                        .GetObject(
-                            &BSTR::from("HQWmiCommonInterface"),
-                            windows::Win32::System::Wmi::WBEM_FLAG_RETURN_WBEM_COMPLETE,
-                            None,
-                            Some(&mut class_obj),
-                            None,
-                        )
-                        .context("GetObject")?;
-                    let class_obj = class_obj.context("class obj none")?;
-
-                    let mut in_sig: Option<windows::Win32::System::Wmi::IWbemClassObject> = None;
-                    class_obj
-                        .GetMethod(&method_name, 0, &mut in_sig as *mut _, std::ptr::null_mut())
-                        .context("GetMethod")?;
-                    let in_sig = in_sig.context("in_sig none")?;
-                    let in_params = in_sig.SpawnInstance(0).context("SpawnInstance")?;
-
-                    let req_v = VARIANT::from(BSTR::from("1"));
-                    in_params
-                        .Put(&BSTR::from("req"), 0, &req_v, 0)
-                        .context("Put req")?;
-
-                    let mut out_params = None;
-                    wmi.svc
-                        .ExecMethod(
-                            &instance_path,
-                            &method_name,
-                            WBEM_GENERIC_FLAG_TYPE(0),
-                            None,
-                            Some(&in_params),
-                            Some(&mut out_params),
-                            None,
-                        )
-                        .context("ExecMethod")?;
-
-                    let ret = out_params
-                        .and_then(|out| {
-                            let mut v = VARIANT::default();
-                            out.Get(&BSTR::from("ret"), 0, &mut v, None, None).ok()?;
-                            BSTR::try_from(&v).ok().map(|b| b.to_string())
-                        })
-                        .unwrap_or_default();
-                    Ok(ret)
+        // Read-only WMI discovery: do not call SetPerformanceMode here.
+        if let Ok(com) = COMLibrary::without_security() {
+            if let Ok(wmi) = WMIConnection::with_namespace_path("ROOT\\WMI", com) {
+                if let Ok(name) = find_hq_wmi_instance_name(&wmi) {
+                    info.hq_wmi_instance = Some(name);
+                    match crate::hw::wmi_ec::read_active_mode() {
+                        Ok((raw, _)) => {
+                            info.hq_wmi_works = true;
+                            info.hq_wmi_test_ret = format!("read-only QFAN={raw}");
+                        }
+                        Err(e) => {
+                            info.hq_wmi_test_ret =
+                                format!("instance found; QFAN read unavailable: {e}");
+                        }
+                    }
+                } else {
+                    info.hq_wmi_test_ret = "No active HQWmiCommonInterface instance".to_string();
                 }
-            })();
-
-            match test_ok {
-                Ok(ret) => {
-                    info.hq_wmi_works = ret.to_lowercase().contains("success");
-                    info.hq_wmi_test_ret = ret;
-                }
-                Err(e) => {
-                    info.hq_wmi_test_ret = format!("ERROR: {e}");
-                }
+            } else {
+                info.hq_wmi_test_ret = "ROOT\\WMI connection unavailable".to_string();
             }
+        } else {
+            info.hq_wmi_test_ret = "COM initialization unavailable".to_string();
         }
 
         info

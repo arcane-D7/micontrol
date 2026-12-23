@@ -148,7 +148,7 @@ pub fn trigger_driver_scan() -> HardwareResult<String> {
                 match cmd.spawn() {
                     Ok(_) => {
                         return Ok(format!(
-                            "XPM nucleus triggered via {exe}. Check back in a moment."
+                            "XPM scan request queued via {exe}; completion was not confirmed."
                         ));
                     }
                     Err(e) => {
@@ -164,11 +164,19 @@ pub fn trigger_driver_scan() -> HardwareResult<String> {
     // registry-flag fallback below still runs, same as the old Err path.
     let mut scan = no_window_command("pnputil");
     scan.args(["/scan-devices"]);
+    let scan_started = std::time::Instant::now();
     match process_spawn::run_capture(&mut scan, PNPUTIL_SCAN_TIMEOUT) {
         Ok(out) if out.success() => {
-            return Ok("PnP device scan triggered (pnputil /scan-devices). \
-                 Windows will check for updated official drivers."
-                .to_string());
+            let elapsed_ms = scan_started.elapsed().as_millis();
+            let driver_count = get_drivers_detail().map(|drivers| drivers.len());
+            return Ok(match driver_count {
+                Ok(count) => format!(
+                    "PnP scan completed in {elapsed_ms} ms; {count} signed drivers enumerated."
+                ),
+                Err(_) => format!(
+                    "PnP scan completed in {elapsed_ms} ms; post-scan driver enumeration unavailable."
+                ),
+            });
         }
         Ok(out) => {
             log::warn!("pnputil /scan-devices exit: {}", out.status);
@@ -188,9 +196,9 @@ pub fn trigger_driver_scan() -> HardwareResult<String> {
         let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
         if let Ok(key) = hklm.open_subkey_with_flags(DRIVER_REG_KEY, KEY_WRITE) {
             let _ = key.set_value("RequestScan", &1u32);
-            return Ok("Scan request flag written to registry. \
-                 XiaomiPCManager will perform a driver scan on next launch."
-                .to_string());
+            return Ok(
+                "Scan request queued in registry; completion was not confirmed.".to_string(),
+            );
         }
     }
 
