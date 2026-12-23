@@ -770,8 +770,11 @@ mod tests {
         let elapsed = start.elapsed();
 
         assert!(matches!(err, SpawnError::Timeout { .. }), "got {err:?}");
+        // The sleeper sleeps for 30 s. A budget of 5 s still proves the kill
+        // returns without waiting for the child, while leaving room for a
+        // loaded machine (a parallel cargo build already pushed this to 2.4 s).
         assert!(
-            elapsed < Duration::from_secs(2),
+            elapsed < Duration::from_secs(5),
             "kill took too long: {elapsed:?}"
         );
 
