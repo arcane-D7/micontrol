@@ -336,6 +336,22 @@ fn migrate_config(mut cfg: HotkeyMap) -> HotkeyMap {
         };
         cfg.copilot_key.label = Some("Copilot Key → Right Ctrl".into());
     }
+    // Older settings state serialized 0xA2 (VK_LCONTROL) while labelling the
+    // target as Right Ctrl. Keep the saved label as the user's intent and
+    // repair the virtual key plus E0 flag so injected input and Scancode Map
+    // both address VK_RCONTROL (0xA3).
+    if cfg.copilot_key.label.as_deref() == Some("Copilot Key → Right Ctrl")
+        && cfg.copilot_key.action
+            == (HotkeyAction::RemapToKey {
+                vk: 0xA2,
+                extended: false,
+            })
+    {
+        cfg.copilot_key.action = HotkeyAction::RemapToKey {
+            vk: 0xA3,
+            extended: true,
+        };
+    }
     cfg
 }
 
@@ -3220,6 +3236,29 @@ mod remap_state_tests {
             get_detected_vk(),
             0,
             "no key should be detected after cancel"
+        );
+    }
+
+    /// A persisted Copilot binding labelled Right Ctrl must not remain mapped to
+    /// VK_LCONTROL (0xA2), which injects the opposite side and writes scan code
+    /// 0x1D without the E0 prefix.
+    #[test]
+    fn copilot_right_ctrl_label_migrates_legacy_left_ctrl_vk() {
+        let mut cfg = HotkeyMap::default();
+        cfg.copilot_key.action = HotkeyAction::RemapToKey {
+            vk: 0xA2,
+            extended: false,
+        };
+        cfg.copilot_key.label = Some("Copilot Key → Right Ctrl".into());
+
+        let migrated = migrate_config(cfg);
+
+        assert_eq!(
+            migrated.copilot_key.action,
+            HotkeyAction::RemapToKey {
+                vk: 0xA3,
+                extended: true,
+            }
         );
     }
 
