@@ -14,6 +14,7 @@
     "battery": "Batería",
     "quickActions": "Acciones Rápidas",
     "displaySettings": "Ajustes de Pantalla",
+    "turnOffScreen": "Apagar pantalla",
     "fanControl": "Control del Ventilador",
     "autoBrightness": "Brillo Adaptativo",
     "brightnessPresets": "Preajustes",
@@ -632,6 +633,9 @@
   },
   "display": {
     "title": "Pantalla",
+    "screenOffTitle": "Apagar pantalla sin suspender",
+    "screenOffExplanation": "Windows 11 usa Modern Standby (S0). Apagar la pantalla mediante las opciones normales de Windows, como SC_MONITORPOWER, el tiempo de inactividad o cerrar la tapa, puede activar Modern Standby y suspender las aplicaciones. Esta alternativa requiere Virtual Display Driver (Root\\\\MttVDD): cambia la topología a solo pantalla externa con SetDisplayConfig y apaga el panel interno mientras Windows mantiene una pantalla activa. Pulsa Esc para restaurar el panel; el hook de teclado captura y consume esa tecla.",
+    "screenOffWaiting": "Pulsa Esc para restaurar la pantalla",
     "brightness": "Brillo",
     "hdr": "HDR",
     "hdrEnabled": "HDR Activado",

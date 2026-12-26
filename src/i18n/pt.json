@@ -14,6 +14,7 @@
     "battery": "Bateria",
     "quickActions": "Ações Rápidas",
     "displaySettings": "Definições de Ecrã",
+    "turnOffScreen": "Desligar ecrã",
     "fanControl": "Controlo de Ventilação",
     "autoBrightness": "Brilho Automático",
     "brightnessPresets": "Predefinições",
@@ -632,6 +633,9 @@
   },
   "display": {
     "title": "Ecrã",
+    "screenOffTitle": "Desligar ecrã sem suspender",
+    "screenOffExplanation": "O Windows 11 usa Modern Standby (S0). Desligar o ecrã pelos métodos normais do Windows, como SC_MONITORPOWER, o tempo de inatividade ou fechar a tampa, pode colocar o computador em Modern Standby e suspender as aplicações. Esta alternativa requer o Virtual Display Driver (Root\\\\MttVDD): muda a topologia para «só segundo ecrã» com SetDisplayConfig e desliga o painel interno enquanto o Windows mantém um ecrã ativo. Prima Esc para restaurar o painel; o hook de teclado captura e consome essa tecla.",
+    "screenOffWaiting": "Prima Esc para restaurar o ecrã",
     "brightness": "Brilho",
     "hdr": "HDR",
     "hdrEnabled": "HDR Ativado",

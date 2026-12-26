@@ -18,6 +18,8 @@ pub mod color_calibration;
 pub mod crash_recovery;
 pub mod discovery;
 pub mod display;
+#[cfg(windows)]
+pub mod display_off;
 pub mod driver_catalog;
 pub mod driver_prepare;
 pub mod ec_log;

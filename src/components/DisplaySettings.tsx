@@ -1,3 +1,4 @@
+import { invoke } from '@tauri-apps/api/core';
 import { useState, useEffect, useRef } from 'react';
 import { t, getLanguage } from '../hooks/useI18n';
 import type { DisplayInfo, HardwareCapabilities, AiBrightnessConfig } from '../types/hardware';
@@ -36,6 +37,45 @@ export function parseAmbientSensorState(value: unknown): AmbientSensorStateWire 
 function formatSensorDate(ms: number): string {
   const locale = getLanguage() === 'pt' ? 'pt-PT' : getLanguage();
   return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' }).format(new Date(ms));
+}
+
+function ScreenOffCard() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const run = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      await invoke('turn_off_display');
+    } catch (reason) {
+      const raw = String(reason);
+      try {
+        const parsed = JSON.parse(raw) as { message?: unknown };
+        setError(typeof parsed.message === 'string' ? parsed.message : raw);
+      } catch {
+        setError(raw);
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="card">
+      <h2 className="card-title">{t('display.screenOffTitle')}</h2>
+      <p style={{ color: 'var(--text-muted)', lineHeight: 1.5 }}>
+        {t('display.screenOffExplanation')}
+      </p>
+      <button className="btn btn-secondary" onClick={() => void run()} disabled={busy}>
+        <Icon name="monitor" size={16} />{' '}
+        {busy ? t('display.screenOffWaiting') : t('tray.turnOffScreen')}
+      </button>
+      {error && (
+        <p role="alert" style={{ color: 'var(--color-danger)' }}>
+          {error}
+        </p>
+      )}
+    </section>
+  );
 }
 
 export default function DisplaySettings({
@@ -78,6 +118,7 @@ export default function DisplaySettings({
       <div className="card">
         <h2 className="card-title">{t('display.title')}</h2>
         <div className="skeleton" style={{ height: 80 }} />
+        <ScreenOffCard />
       </div>
     );
   }
@@ -539,6 +580,7 @@ export default function DisplaySettings({
           {t('display.psr2Note', { hz: display.refresh_rate_hz })}
         </div>
       )}{' '}
+      <ScreenOffCard />
     </div>
   );
 }

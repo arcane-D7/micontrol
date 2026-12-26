@@ -286,6 +286,13 @@ export default function TrayPopup({ hardware }: Props) {
         <div className="tray-section">
           <div className="tray-section-label">{t('tray.quickActions')}</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <button
+              className="btn btn-secondary"
+              style={{ width: '100%', justifyContent: 'flex-start' }}
+              onClick={() => void invoke('turn_off_display')}
+            >
+              <Icon name="monitor" size={16} /> {t('tray.turnOffScreen')}
+            </button>
             {/* ── Display Settings ─────────────────────────── */}
             <button
               className="btn btn-secondary"

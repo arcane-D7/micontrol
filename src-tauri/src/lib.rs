@@ -179,6 +179,22 @@ mod build_metadata_tests {
     }
 }
 
+#[tauri::command]
+async fn turn_off_display() -> crate::hw::errors::HardwareResult<()> {
+    #[cfg(windows)]
+    {
+        tauri::async_runtime::spawn_blocking(crate::hw::display_off::turn_off_display)
+            .await
+            .map_err(|e| crate::hw::errors::HardwareError::TaskJoin(e.to_string()))?
+    }
+    #[cfg(not(windows))]
+    {
+        Err(crate::hw::errors::HardwareError::NotSupported(
+            "Screen-off workaround is only available on Windows".into(),
+        ))
+    }
+}
+
 /// Open (or show) the main application window.
 #[tauri::command]
 async fn open_main_window(app: tauri::AppHandle) -> crate::hw::errors::HardwareResult<()> {
@@ -573,6 +589,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             // Window
             open_main_window,
+            turn_off_display,
             get_build_metadata,
             resize_tray_popup,
             // Hardware - performance + charging

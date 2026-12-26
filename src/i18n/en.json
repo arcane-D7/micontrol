@@ -14,6 +14,7 @@
     "battery": "Battery",
     "quickActions": "Quick Actions",
     "displaySettings": "Display Settings",
+    "turnOffScreen": "Turn off screen",
     "fanControl": "Fan Control",
     "autoBrightness": "Adaptive Brightness",
     "brightnessPresets": "Presets",
@@ -632,6 +633,9 @@
   },
   "display": {
     "title": "Display",
+    "screenOffTitle": "Turn off screen without suspending",
+    "screenOffExplanation": "Windows 11 uses Modern Standby (S0). Turning off the display through normal Windows methods, such as SC_MONITORPOWER, the idle timeout, or closing the lid, can put the computer into Modern Standby and suspend apps. This workaround requires the Virtual Display Driver (Root\\\\MttVDD): it switches topology to external-only with SetDisplayConfig and turns off the internal panel while Windows keeps an active display. Press Esc to restore the panel; the keyboard hook captures and swallows that key.",
+    "screenOffWaiting": "Press Esc to restore the screen",
     "brightness": "Brightness",
     "hdr": "HDR",
     "hdrEnabled": "HDR Enabled",

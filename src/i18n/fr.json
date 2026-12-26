@@ -14,6 +14,7 @@
     "battery": "Batterie",
     "quickActions": "Actions rapides",
     "displaySettings": "Paramètres d'affichage",
+    "turnOffScreen": "Éteindre l'écran",
     "fanControl": "Contrôle du ventilateur",
     "autoBrightness": "Luminosité adaptative",
     "brightnessPresets": "Préréglages",
@@ -632,6 +633,9 @@
   },
   "display": {
     "title": "Affichage",
+    "screenOffTitle": "Éteindre l’écran sans suspendre",
+    "screenOffExplanation": "Windows 11 utilise Modern Standby (S0). Éteindre l’écran par les méthodes Windows habituelles, comme SC_MONITORPOWER, le délai d’inactivité ou la fermeture du capot, peut déclencher Modern Standby et suspendre les applications. Cette solution nécessite Virtual Display Driver (Root\\\\MttVDD) : elle passe à une topologie écran externe uniquement avec SetDisplayConfig et éteint l’écran interne tout en laissant un écran actif pour Windows. Appuyez sur Échap pour restaurer l’écran; le hook clavier intercepte et absorbe cette touche.",
+    "screenOffWaiting": "Appuyez sur Échap pour restaurer l’écran",
     "brightness": "Luminosité",
     "hdr": "HDR",
     "hdrEnabled": "HDR activé",
