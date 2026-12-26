@@ -634,7 +634,7 @@
   "display": {
     "title": "Pantalla",
     "screenOffTitle": "Apagar pantalla sin suspender",
-    "screenOffExplanation": "Requiere Virtual Display Driver (Root\\\\MttVDD). Solo queda activa la pantalla virtual, mientras se apagan el panel interno y los demás monitores conectados. Pulsa Esc para restaurar la topología de pantalla que estaba activa antes.",
+    "screenOffExplanation": "Windows 11 usa Modern Standby (S0). Apagar la pantalla mediante las opciones normales de Windows, como SC_MONITORPOWER, el tiempo de inactividad o cerrar la tapa, puede activar Modern Standby y suspender las aplicaciones. Esta alternativa requiere Virtual Display Driver (Root\\\\MttVDD): SetDisplayConfig deja activa solo la pantalla virtual y apaga el panel interno y los demás monitores conectados, mientras Windows sigue viendo una pantalla activa. Pulsa Esc para restaurar la topología de pantalla que estaba activa antes; el hook de teclado captura y consume esa tecla.",
     "screenOffWaiting": "Pulsa Esc para restaurar la pantalla",
     "brightness": "Brillo",
     "hdr": "HDR",
