@@ -9,8 +9,21 @@ static HOOK_THREAD_ID: AtomicU32 = AtomicU32::new(0);
 static ESC_SEEN: AtomicBool = AtomicBool::new(false);
 
 const SDC_APPLY: u32 = 0x80;
+const SDC_USE_SUPPLIED_DISPLAY_CONFIG: u32 = 0x20;
+const SDC_ALLOW_CHANGES: u32 = 0x400;
 const SDC_TOPOLOGY_INTERNAL: u32 = 0x01;
 const SDC_TOPOLOGY_EXTERNAL: u32 = 0x08;
+const DISPLAYCONFIG_PATH_ACTIVE: u32 = 0x1;
+
+#[cfg(windows)]
+use windows::Win32::Devices::Display::{
+    DisplayConfigGetDeviceInfo, GetDisplayConfigBufferSizes, QueryDisplayConfig,
+    DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME, DISPLAYCONFIG_DEVICE_INFO_HEADER,
+    DISPLAYCONFIG_MODE_INFO, DISPLAYCONFIG_PATH_INFO, DISPLAYCONFIG_TARGET_DEVICE_NAME,
+    QDC_ALL_PATHS, QDC_ONLY_ACTIVE_PATHS, QUERY_DISPLAY_CONFIG_FLAGS,
+};
+#[cfg(windows)]
+use windows::Win32::Foundation::{ERROR_INSUFFICIENT_BUFFER, ERROR_SUCCESS};
 const VK_ESCAPE: u32 = 0x1b;
 const WM_KEYDOWN: u32 = 0x0100;
 const WM_SYSKEYDOWN: u32 = 0x0104;
@@ -228,6 +241,160 @@ fn wait_for_escape() {
     let _ = thread.join();
 }
 
+fn find_virtual_path_index(names: &[(String, String)]) -> Option<usize> {
+    names.iter().position(|(device_path, friendly_name)| {
+        device_path.to_ascii_lowercase().contains("mtt1337")
+            || friendly_name.to_ascii_lowercase().contains("virtual")
+    })
+}
+
+fn set_only_path_active(flags: &mut [u32], active_index: usize) -> bool {
+    if active_index >= flags.len() {
+        return false;
+    }
+    for (index, value) in flags.iter_mut().enumerate() {
+        if index == active_index {
+            *value |= DISPLAYCONFIG_PATH_ACTIVE;
+        } else {
+            *value &= !DISPLAYCONFIG_PATH_ACTIVE;
+        }
+    }
+    true
+}
+
+#[cfg(windows)]
+struct DisplayConfig {
+    paths: Vec<DISPLAYCONFIG_PATH_INFO>,
+    modes: Vec<DISPLAYCONFIG_MODE_INFO>,
+}
+
+#[cfg(windows)]
+unsafe fn query_config(flags: QUERY_DISPLAY_CONFIG_FLAGS) -> HardwareResult<DisplayConfig> {
+    for _ in 0..5 {
+        let mut path_count = 0;
+        let mut mode_count = 0;
+        let rc = unsafe { GetDisplayConfigBufferSizes(flags, &mut path_count, &mut mode_count) };
+        if rc != ERROR_SUCCESS {
+            return Err(HardwareError::Display(format!(
+                "GetDisplayConfigBufferSizes failed: {}",
+                rc.0
+            )));
+        }
+        let mut paths = vec![DISPLAYCONFIG_PATH_INFO::default(); path_count as usize];
+        let mut modes = vec![DISPLAYCONFIG_MODE_INFO::default(); mode_count as usize];
+        let rc = unsafe {
+            QueryDisplayConfig(
+                flags,
+                &mut path_count,
+                paths.as_mut_ptr(),
+                &mut mode_count,
+                modes.as_mut_ptr(),
+                None,
+            )
+        };
+        if rc == ERROR_INSUFFICIENT_BUFFER {
+            continue;
+        }
+        if rc != ERROR_SUCCESS {
+            return Err(HardwareError::Display(format!(
+                "QueryDisplayConfig failed: {}",
+                rc.0
+            )));
+        }
+        paths.truncate(path_count as usize);
+        modes.truncate(mode_count as usize);
+        return Ok(DisplayConfig { paths, modes });
+    }
+    Err(HardwareError::Display(
+        "QueryDisplayConfig: too many retries (display config keeps changing)".into(),
+    ))
+}
+
+#[cfg(windows)]
+fn target_names(paths: &[DISPLAYCONFIG_PATH_INFO]) -> Vec<(String, String)> {
+    paths
+        .iter()
+        .map(|path| {
+            let mut target = DISPLAYCONFIG_TARGET_DEVICE_NAME {
+                header: DISPLAYCONFIG_DEVICE_INFO_HEADER {
+                    r#type: DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME,
+                    size: std::mem::size_of::<DISPLAYCONFIG_TARGET_DEVICE_NAME>() as u32,
+                    adapterId: path.targetInfo.adapterId,
+                    id: path.targetInfo.id,
+                },
+                ..Default::default()
+            };
+            if unsafe { DisplayConfigGetDeviceInfo(&mut target.header as *mut _) } != 0 {
+                return (String::new(), String::new());
+            }
+            (
+                wide_name(&target.monitorDevicePath),
+                wide_name(&target.monitorFriendlyDeviceName),
+            )
+        })
+        .collect()
+}
+
+#[cfg(windows)]
+fn wide_name(value: &[u16]) -> String {
+    let end = value
+        .iter()
+        .position(|&unit| unit == 0)
+        .unwrap_or(value.len());
+    String::from_utf16_lossy(&value[..end])
+}
+
+#[cfg(windows)]
+fn apply_virtual_only() -> bool {
+    let Ok(mut config) = (unsafe { query_config(QDC_ALL_PATHS) }) else {
+        log::warn!("[display] screen off: all-path topology query failed");
+        return false;
+    };
+    let names = target_names(&config.paths);
+    let Some(virtual_index) = find_virtual_path_index(&names) else {
+        log::warn!("[display] screen off: virtual display path not found");
+        return false;
+    };
+    let mut flags: Vec<u32> = config.paths.iter().map(|path| path.flags).collect();
+    if !set_only_path_active(&mut flags, virtual_index) {
+        log::warn!("[display] screen off: virtual display path index was invalid");
+        return false;
+    }
+    for (path, new_flags) in config.paths.iter_mut().zip(flags) {
+        path.flags = new_flags;
+    }
+    let rc = unsafe {
+        SetDisplayConfig(
+            config.paths.len() as u32,
+            config.paths.as_mut_ptr().cast(),
+            config.modes.len() as u32,
+            config.modes.as_mut_ptr().cast(),
+            SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_APPLY | SDC_ALLOW_CHANGES,
+        )
+    };
+    if rc != 0 {
+        log::warn!("[display] screen off: virtual-only topology failed with code {rc}");
+        return false;
+    }
+    let verified = unsafe { query_config(QDC_ONLY_ACTIVE_PATHS) };
+    match verified {
+        Ok(active) => {
+            let names = target_names(&active.paths);
+            let only_virtual = active.paths.len() == 1
+                && find_virtual_path_index(&names) == Some(0)
+                && active.paths[0].flags & DISPLAYCONFIG_PATH_ACTIVE != 0;
+            if !only_virtual {
+                log::warn!("[display] screen off: virtual-only topology verification failed");
+            }
+            only_virtual
+        }
+        Err(error) => {
+            log::warn!("[display] screen off: topology verification query failed: {error}");
+            false
+        }
+    }
+}
+
 pub fn turn_off_display() -> HardwareResult<()> {
     if ACTIVE
         .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
@@ -238,40 +405,95 @@ pub fn turn_off_display() -> HardwareResult<()> {
         ));
     }
     let _active_guard = ActiveGuard;
+    #[cfg(windows)]
+    let saved = unsafe { query_config(QDC_ONLY_ACTIVE_PATHS) }?;
     let request = acquire_power_request()?;
-    let external = unsafe {
-        SetDisplayConfig(
-            0,
-            std::ptr::null_mut(),
-            0,
-            std::ptr::null_mut(),
-            SDC_TOPOLOGY_EXTERNAL | SDC_APPLY,
-        )
+    #[cfg(windows)]
+    let virtual_only = apply_virtual_only();
+    #[cfg(not(windows))]
+    let virtual_only = false;
+    let external = if virtual_only {
+        0
+    } else {
+        unsafe {
+            SetDisplayConfig(
+                0,
+                std::ptr::null_mut(),
+                0,
+                std::ptr::null_mut(),
+                SDC_TOPOLOGY_EXTERNAL | SDC_APPLY,
+            )
+        }
     };
-    if external != 0 {
-        log::warn!("[display] screen off: external topology failed with code {external}");
+    if !virtual_only && external != 0 {
+        log::warn!("[display] screen off: external topology fallback failed with code {external}");
         drop(request);
         return Err(HardwareError::Display("Não foi possível ativar o ecrã virtual. Instale o Virtual Display Driver (dispositivo Root\\MttVDD) e tente novamente.".into()));
     }
-    log::info!("[display] screen off: external-only topology applied, waiting for Escape");
+    log::info!("[display] screen off: virtual-only={virtual_only}, waiting for Escape");
     wait_for_escape();
-    let internal = unsafe {
+    #[cfg(windows)]
+    let restore = unsafe {
         SetDisplayConfig(
-            0,
-            std::ptr::null_mut(),
-            0,
-            std::ptr::null_mut(),
-            SDC_TOPOLOGY_INTERNAL | SDC_APPLY,
+            saved.paths.len() as u32,
+            saved.paths.as_ptr().cast_mut().cast(),
+            saved.modes.len() as u32,
+            saved.modes.as_ptr().cast_mut().cast(),
+            SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_APPLY | SDC_ALLOW_CHANGES,
         )
     };
+    #[cfg(not(windows))]
+    let restore = 1;
+    log::info!("[display] screen off: saved topology restore returned {restore}");
+    let internal = if restore == 0 {
+        0
+    } else {
+        unsafe {
+            SetDisplayConfig(
+                0,
+                std::ptr::null_mut(),
+                0,
+                std::ptr::null_mut(),
+                SDC_TOPOLOGY_INTERNAL | SDC_APPLY,
+            )
+        }
+    };
+    log::info!("[display] screen off: internal topology fallback returned {internal}");
     if internal != 0 {
-        log::warn!("[display] screen off: restoring internal topology failed with code {internal}");
         drop(request);
         return Err(HardwareError::Display(format!(
-            "Falha ao restaurar o ecrã interno (código {internal})"
+            "Falha ao restaurar a topologia (código {internal})"
         )));
     }
-    log::info!("[display] screen off: internal topology restored");
     drop(request);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{find_virtual_path_index, set_only_path_active, DISPLAYCONFIG_PATH_ACTIVE};
+
+    #[test]
+    fn finds_virtual_target_by_device_path_or_friendly_name() {
+        let names = vec![
+            (r"\\?\DISPLAY#ABC".into(), "External monitor".into()),
+            (r"\\?\display#mtt1337#123".into(), "Monitor".into()),
+            (String::new(), "Virtual Display".into()),
+        ];
+        assert_eq!(find_virtual_path_index(&names), Some(1));
+        assert_eq!(find_virtual_path_index(&names[2..]), Some(0));
+        assert_eq!(find_virtual_path_index(&names[..1]), None);
+    }
+
+    #[test]
+    fn activates_only_the_selected_path_without_changing_other_bits() {
+        let mut flags = [
+            0x10 | DISPLAYCONFIG_PATH_ACTIVE,
+            0x20,
+            0x40 | DISPLAYCONFIG_PATH_ACTIVE,
+        ];
+        assert!(set_only_path_active(&mut flags, 1));
+        assert_eq!(flags, [0x10, 0x21, 0x40]);
+        assert!(!set_only_path_active(&mut flags, 3));
+    }
 }
