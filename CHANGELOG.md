@@ -5,6 +5,12 @@ All notable changes to miPC will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.26] - 2026-12-26
+
+### Added
+
+- **Desligar ecrã sem Modern Standby.** Botão nas ações rápidas da tray e card na tab Ecrã (com a explicação do workaround). O comando `turn_off_display` segura pedidos de energia (Display/System/Execution), muda a topologia para "só segundo ecrã" com o ecrã virtual do Virtual Display Driver (`Root\MttVDD`, `SetDisplayConfig SDC_TOPOLOGY_EXTERNAL`) e volta ao painel interno com `ESC`, apanhado e engolido por um hook de teclado `WH_KEYBOARD_LL`. Sem o ecrã virtual o comando explica o que falta instalar em vez de mudar de ecrã. Chaves novas nos 4 idiomas.
+
 ## [0.2.25] - 2026-12-23
 
 ### Fixed
