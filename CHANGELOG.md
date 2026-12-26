@@ -5,6 +5,16 @@ All notable changes to miPC will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.27] - 2026-12-26
+
+### Changed
+
+- **Desligar ecrã: só o ecrã virtual fica ativo.** O comando `turn_off_display` deixa de usar `SDC_TOPOLOGY_EXTERNAL` (que mantinha acesos todos os monitores externos) e passa a aplicar uma configuração fornecida (`SDC_USE_SUPPLIED_DISPLAY_CONFIG`) com apenas o caminho do ecrã virtual (`MTT1337`) ativo, verificado por uma nova consulta à topologia; se falhar, cai no comportamento anterior.
+
+### Added
+
+- **Reposição exata da topologia.** Antes de trocar, o comando guarda a topologia ativa (`QueryDisplayConfig` com `QDC_ONLY_ACTIVE_PATHS`) e no `Esc` repõe-na tal como estava (`SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_APPLY | SDC_ALLOW_CHANGES`), com `SDC_TOPOLOGY_INTERNAL` só como fallback. Com monitores externos ligados, sair já não força "só ecrã do PC".
+
 ## [0.2.26] - 2026-12-26
 
 ### Added
