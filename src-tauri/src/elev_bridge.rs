@@ -701,29 +701,19 @@ fn timeout_for_cmd(cmd: &str) -> Duration {
     }
 }
 
-/// Dispatch a privileged command through the autonomous elevated service,
-/// the scheduled elevated task, or (last resort) a UAC prompt.
+/// Dispatch a privileged command through the authenticated bridge service or
+/// scheduled elevated task. The legacy name is retained for compatibility, but
+/// it never falls back to UAC; new code should prefer `run_elevated_no_prompt`.
 ///
 /// `cmd` must match one of the branches in `elevated::dispatch()`.
 /// `args` is the JSON arguments object (use `serde_json::json!({...})`).
 pub async fn run_elevated(cmd: &'static str, args: Value) -> HardwareResult<Value> {
-    run_elevated_impl(cmd, args, true).await
+    run_elevated_impl(cmd, args, false).await
 }
 
-/// P8: opt-in for the UAC fallback on **background** commands.
-///
-/// Default `false`. The four boot-time commands that timed out in the audit
-/// (`disable_copilot_key`, `set_scancode_map`, `ensure_bridge_service`,
-/// `ensure_face_service`) run unattended; letting them pop `runas` dialogs is
-/// the MIOT-38 UAC storm. The flag exists so a developer/field engineer can
-/// diagnose a machine with a broken scheduled task without rebuilding:
-///
-/// ```text
-/// set MICONTROL_ELEV_ALLOW_UAC=1 && micontrol.exe
-/// ```
-///
-/// When it is set, the very first background failure that reaches the UAC
-/// fallback logs a WARN so the behaviour is never silent.
+/// Retained for compatibility with the `MICONTROL_ELEV_ALLOW_UAC` diagnostic
+/// setting. This reports whether it was requested, but no dispatch helper uses
+/// the result; UAC fallback is disabled for every command.
 pub fn background_uac_fallback_enabled() -> bool {
     std::env::var("MICONTROL_ELEV_ALLOW_UAC")
         .map(|value| parse_bool_flag(&value))
@@ -738,21 +728,12 @@ pub fn parse_bool_flag(value: &str) -> bool {
     )
 }
 
-/// Dispatch a privileged command without prompting UAC **by default**.
-///
-/// Uses the same bridge-first / scheduled-task fallback chain as
-/// [`run_elevated`], but if no path succeeds it returns an error instead of
-/// popping the elevation consent dialog. Use this for non-critical reads and
-/// background work (thermal/temperature polling, boot-time policy writes) where
-/// a UAC prompt at boot would be a terrible user experience , the worst case is
-/// a missing value.
-///
-/// P8: the fallback can be enabled for a debugging session with
-/// `MICONTROL_ELEV_ALLOW_UAC=1` (see [`background_uac_fallback_enabled`]). It is
-/// off by default; call [`run_elevated_strict`] behaviour via the service
-/// `ensure_*` entry points, which never prompt.
+/// Dispatch a privileged command through the bridge-first / scheduled-task
+/// chain. UAC fallback is always disabled, including when
+/// `MICONTROL_ELEV_ALLOW_UAC=1`; the flag is retained only for compatibility
+/// with existing diagnostics and has no effect on dispatch.
 pub async fn run_elevated_no_prompt(cmd: &'static str, args: Value) -> HardwareResult<Value> {
-    run_elevated_impl(cmd, args, background_uac_fallback_enabled()).await
+    run_elevated_impl(cmd, args, false).await
 }
 
 /// Dispatch with the UAC fallback forcibly disabled, ignoring the env opt-in.
@@ -1057,8 +1038,7 @@ pub fn spawn_boot_summary() {
     if background_uac_fallback_enabled() {
         log::warn!(
             target: "elev_bridge",
-            "MICONTROL_ELEV_ALLOW_UAC is set , background elevated failures may now raise a \
-             UAC consent dialog (debug mode)"
+            "MICONTROL_ELEV_ALLOW_UAC is set but ignored; UAC fallback is disabled for all commands"
         );
     }
 

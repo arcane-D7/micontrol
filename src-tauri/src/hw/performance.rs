@@ -114,7 +114,7 @@ fn apply_ec_performance_mode(
             .ok()
             .and_then(|value| value.as_str().map(str::to_owned));
         let elevated = mode_arg.map(|mode| {
-            tauri::async_runtime::block_on(crate::elev_bridge::run_elevated(
+            tauri::async_runtime::block_on(crate::elev_bridge::run_elevated_no_prompt(
                 "set_performance_mode",
                 serde_json::json!({ "mode": mode }),
             ))
@@ -247,7 +247,7 @@ pub fn reapply_saved_mode() -> HardwareResult<()> {
     let mode = mode.as_str().ok_or_else(|| {
         crate::hw::errors::HardwareError::Other("saved performance mode was not a string".into())
     })?;
-    let elevated = tauri::async_runtime::block_on(crate::elev_bridge::run_elevated(
+    let elevated = tauri::async_runtime::block_on(crate::elev_bridge::run_elevated_no_prompt(
         "set_performance_mode",
         serde_json::json!({ "mode": mode }),
     ));

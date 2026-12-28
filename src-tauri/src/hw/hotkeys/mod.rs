@@ -1937,7 +1937,7 @@ fn spawn_elevated_performance_mode(mode: crate::state::PerformanceMode) {
     let mode_str = serde_json::to_string(&mode).unwrap_or_default();
     let mode_str = mode_str.trim_matches('"').to_string();
     tauri::async_runtime::spawn(async move {
-        match crate::elev_bridge::run_elevated(
+        match crate::elev_bridge::run_elevated_no_prompt(
             "set_performance_mode",
             serde_json::json!({ "mode": mode_str }),
         )

@@ -260,7 +260,7 @@ pub fn parse_response(value: &serde_json::Value) -> HardwareResult<AdapterPowerR
 }
 
 #[cfg(windows)]
-async fn read_impl(allow_uac: bool, cmd: &'static str) -> HardwareResult<AdapterPowerReading> {
+async fn read_impl(cmd: &'static str) -> HardwareResult<AdapterPowerReading> {
     // Gate first: no WMI, no bridge, no helper process while suspended.
     if ADAPTER_POWER_GATE.is_open() {
         return Ok(AdapterPowerReading::unsupported(
@@ -268,11 +268,7 @@ async fn read_impl(allow_uac: bool, cmd: &'static str) -> HardwareResult<Adapter
         ));
     }
 
-    let result = if allow_uac {
-        crate::elev_bridge::run_elevated(cmd, serde_json::json!({})).await
-    } else {
-        crate::elev_bridge::run_elevated_no_prompt(cmd, serde_json::json!({})).await
-    };
+    let result = crate::elev_bridge::run_elevated_no_prompt(cmd, serde_json::json!({})).await;
 
     match result {
         Ok(value) => {
@@ -313,16 +309,16 @@ async fn read_impl(allow_uac: bool, cmd: &'static str) -> HardwareResult<Adapter
     }
 }
 
-/// Read AC adapter power through the elevated path (UAC allowed, as before).
+/// Read AC adapter power through the bridge-first / scheduled-task chain. UAC is never prompted.
 #[cfg(windows)]
 pub async fn read_via_bridge() -> HardwareResult<AdapterPowerReading> {
-    read_impl(true, "wmi_ec_read_adapter_power").await
+    read_impl("wmi_ec_read_adapter_power").await
 }
 
-/// Read AC adapter power through the elevated path without ever prompting UAC.
+/// Read AC adapter power through the bridge-first / scheduled-task chain without UAC prompts.
 #[cfg(windows)]
 pub async fn read_via_bridge_no_prompt() -> HardwareResult<AdapterPowerReading> {
-    read_impl(false, "wmi_ec_read_adapter_power").await
+    read_impl("wmi_ec_read_adapter_power").await
 }
 
 #[cfg(not(windows))]

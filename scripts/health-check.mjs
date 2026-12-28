@@ -128,6 +128,12 @@ const STEPS = [
     cmd: 'node',
     args: ['scripts/check-command-gates.mjs'],
   },
+  {
+    id: 'uac-policy',
+    name: 'UAC policy gate (no background prompt paths)',
+    cmd: 'node',
+    args: ['scripts/check-uac-policy.mjs'],
+  },
   { id: 'toolchain', name: 'Toolchain consistency check', fn: checkToolchain },
 ];
 
