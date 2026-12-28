@@ -1016,6 +1016,9 @@ pub fn run() {
                         );
                     }
                 }
+                if let Err(e) = crate::commands::hardware::ensure_iot_service().await {
+                    log::warn!("[iot] falha ao garantir IoTSvc no arranque: {e:?}");
+                }
                 match crate::elev_bridge::ensure_face_service().await {
                     Ok(status) => {
                         log::info!("[face] ensure_face_service: {status}");

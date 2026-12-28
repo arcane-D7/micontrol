@@ -540,6 +540,9 @@ fn ensure_recovery_actions(name: &str) -> ActionsState {
     let wanted = failure_ladder();
     if let Ok(current) = win_service::failure_actions(name) {
         if current.actions == wanted && current.reset_period_secs == FAILURE_RESET_SECS {
+            log::info!(
+                "[ecram_service_mgmt] ações de recuperação de {name} confirmadas: {current:?}"
+            );
             return ActionsState::Matching;
         }
         log::info!(
@@ -547,10 +550,10 @@ fn ensure_recovery_actions(name: &str) -> ActionsState {
              installing the restart ladder"
         );
     }
-    if win_service::set_failure_actions(name, &wanted, FAILURE_RESET_SECS).is_err() {
+    if let Err(e) = win_service::set_failure_actions(name, &wanted, FAILURE_RESET_SECS) {
         log::warn!(
-            "[ecram_service_mgmt] could not install recovery actions for {name}; \
-             a service crash will not be restarted by the SCM"
+            "[ecram_service_mgmt] não foi possível configurar ações de recuperação para {name}: {e}; \
+             uma falha inesperada não será reiniciada pelo SCM"
         );
         return ActionsState::Missing;
     }
@@ -558,6 +561,9 @@ fn ensure_recovery_actions(name: &str) -> ActionsState {
         Ok(readback)
             if readback.actions == wanted && readback.reset_period_secs == FAILURE_RESET_SECS =>
         {
+            log::info!(
+                "[ecram_service_mgmt] ações de recuperação configuradas e verificadas para {name}: {readback:?}"
+            );
             ActionsState::Installed
         }
         Ok(readback) => {
