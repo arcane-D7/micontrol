@@ -49,6 +49,9 @@ pub const SERVICE_NAME: &str = "MiControlBridge";
 pub const SERVICE_DISPLAY: &str = "MiControl Elevated Bridge";
 /// Pipe buffer size.
 const PIPE_BUF_SIZE: u32 = 16384;
+
+/// Número fixo de trabalhadores para absorver o pico de arranque sem criar threads por pedido.
+const DISPATCH_POOL_SIZE: usize = 4;
 /// Max command payload size (JSON).
 const MAX_MSG_BYTES: usize = 16384;
 
@@ -1431,13 +1434,13 @@ mod pipe_server {
         // at startup 3x (offset 0x175668 = eager::destroy+0x18) and the
         // service never reached RUNNING.
         //
-        // Correct design: a FIXED dispatch pool (2 long-lived threads that
-        // NEVER exit) + a bounded channel receive. The pipe worker blocks on
-        // recv_timeout instead of on the WMI call; a hung dispatch occupies
-        // one dispatch thread (bounded by pool size) while the pipe worker
-        // returns the deadline error to the client. Zero thread churn.
+        // Desenho correto: um conjunto FIXO de quatro threads de longa duração,
+        // que NUNCA terminam, com espera limitada por resposta. O pico de arranque
+        // pode lançar cerca de quatro chamadas WMI lentas em simultâneo. Quatro
+        // trabalhadores permitem que uma chamada bloqueada não atrase as restantes,
+        // sem criar uma thread por pedido. O mutex do recetor é libertado antes do
+        // despacho; protege apenas o canal de consumidor único e não serializa WMI.
         const DISPATCH_DEADLINE_SECS: u64 = 30;
-        const DISPATCH_POOL: usize = 2;
         static DISPATCH_TX: std::sync::OnceLock<
             std::sync::mpsc::Sender<(
                 String,
@@ -1452,7 +1455,7 @@ mod pipe_server {
                 std::sync::mpsc::Sender<serde_json::Value>,
             )>();
             let rx = std::sync::Arc::new(std::sync::Mutex::new(rx));
-            for id in 0..DISPATCH_POOL {
+            for id in 0..super::DISPATCH_POOL_SIZE {
                 let rx = std::sync::Arc::clone(&rx);
                 // Long-lived dispatch threads , they NEVER exit, so the
                 // buggy TLS destructor path is never exercised (S55 23b).
@@ -3186,6 +3189,11 @@ mod watchdog {
 
         const T0: u64 = 1_794_044_373_192;
         const PID: u32 = 2944;
+
+        #[test]
+        fn elevated_dispatch_pool_has_four_workers() {
+            assert_eq!(super::super::DISPATCH_POOL_SIZE, 4);
+        }
 
         fn hb(age_ms: u64, ui_ok: u8) -> HeartbeatHealth {
             heartbeat_health(
