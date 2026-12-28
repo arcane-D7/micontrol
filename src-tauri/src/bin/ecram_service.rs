@@ -2629,7 +2629,21 @@ mod service {
             FailureAction::restart(10_000),
             FailureAction::restart(30_000),
         ];
+        let configured_message =
+            "ações de recuperação já configuradas (lidas): restart/5000, restart/10000, restart/30000 (reset 86400s)";
+        if let Ok(current) = win_service::failure_actions(SERVICE_NAME) {
+            if ladder_matches(&current, &ladder, RESET_PERIOD_SECS) {
+                super::service_log(configured_message);
+                return;
+            }
+        }
         if let Err(e) = win_service::set_failure_actions(SERVICE_NAME, &ladder, RESET_PERIOD_SECS) {
+            if let Ok(readback) = win_service::failure_actions(SERVICE_NAME) {
+                if ladder_matches(&readback, &ladder, RESET_PERIOD_SECS) {
+                    super::service_log(configured_message);
+                    return;
+                }
+            }
             super::service_log(&format!(
                 "recovery actions NOT configured for {SERVICE_NAME} ({e}); \
                  an unexpected exit will not be restarted by the SCM"
@@ -2637,7 +2651,7 @@ mod service {
             return;
         }
         match win_service::failure_actions(SERVICE_NAME) {
-            Ok(readback) if readback.actions == ladder => super::service_log(
+            Ok(readback) if ladder_matches(&readback, &ladder, RESET_PERIOD_SECS) => super::service_log(
                 "recovery actions verified: restart/5000, restart/10000, restart/30000 (reset 86400s)",
             ),
             Ok(readback) => super::service_log(&format!(
@@ -2647,6 +2661,14 @@ mod service {
                 "recovery actions written but unreadable ({e})"
             )),
         }
+    }
+
+    fn ladder_matches(
+        current: &micontrol_lib::util::win_service::FailureActions,
+        wanted: &[micontrol_lib::util::win_service::FailureAction],
+        reset_period_secs: u32,
+    ) -> bool {
+        current.actions == wanted && current.reset_period_secs == reset_period_secs
     }
 
     extern "system" fn service_control_handler(control: u32) {
@@ -2676,6 +2698,38 @@ mod service {
                 dwWaitHint: 3000,
             };
             SetServiceStatus(handle, &status).ok();
+        }
+    }
+
+    #[cfg(test)]
+    mod recovery_action_tests {
+        use super::ladder_matches;
+        use micontrol_lib::util::win_service::{FailureAction, FailureActions};
+
+        #[test]
+        fn ladder_match_requires_actions_and_reset_period() {
+            let wanted = [
+                FailureAction::restart(5_000),
+                FailureAction::restart(10_000),
+                FailureAction::restart(30_000),
+            ];
+            let current = FailureActions {
+                actions: wanted.to_vec(),
+                reset_period_secs: 86_400,
+            };
+            assert!(ladder_matches(&current, &wanted, 86_400));
+
+            let wrong_reset = FailureActions {
+                reset_period_secs: 0,
+                ..current.clone()
+            };
+            assert!(!ladder_matches(&wrong_reset, &wanted, 86_400));
+
+            let wrong_actions = FailureActions {
+                actions: vec![FailureAction::restart(5_000)],
+                ..current
+            };
+            assert!(!ladder_matches(&wrong_actions, &wanted, 86_400));
         }
     }
 }
