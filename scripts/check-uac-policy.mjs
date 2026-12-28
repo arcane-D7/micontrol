@@ -44,6 +44,29 @@ export function scanRustSources(srcDir, root, entries) {
   return violations;
 }
 
+/** Rejeita ShellExecuteExW e runas no código Rust; a lista de exceções fica vazia. */
+export function scanForbiddenUacApis(srcDir, root, entries = []) {
+  const allowed = new Set(entries.map((entry) => `${entry.file}#${entry.pattern}`));
+  const violations = [];
+  const forbidden = [
+    ['ShellExecuteExW', /\bShellExecuteExW\b/g],
+    ['runas', /\brunas\b/g],
+  ];
+  for (const filePath of walk(srcDir)) {
+    const text = fs.readFileSync(filePath, 'utf8');
+    const rel = path.relative(root, filePath).replace(/\\/g, '/');
+    for (const [pattern, regex] of forbidden) {
+      regex.lastIndex = 0;
+      let match;
+      while ((match = regex.exec(text)) !== null) {
+        if (allowed.has(`${rel}#${pattern}`)) continue;
+        violations.push({ file: rel, line: text.slice(0, match.index).split('\n').length, pattern });
+      }
+    }
+  }
+  return violations;
+}
+
 function main() {
   let policy;
   try {
@@ -59,12 +82,14 @@ function main() {
     process.exit(1);
   }
   const violations = scanRustSources(SRC, ROOT, entries);
-  if (violations.length) {
-    console.error(`UAC policy FAILED (${violations.length} forbidden call(s)):`);
+  const forbiddenApis = scanForbiddenUacApis(SRC, ROOT, policy.forbiddenApiAllowlist ?? []);
+  if (violations.length || forbiddenApis.length) {
+    console.error(`UAC policy FAILED (${violations.length + forbiddenApis.length} forbidden occurrence(s)):`);
     for (const item of violations) console.error(`  ${item.file}:${item.line} (${item.function ?? 'outside function'})`);
+    for (const item of forbiddenApis) console.error(`  ${item.file}:${item.line} (forbidden ${item.pattern})`);
     process.exit(1);
   }
-  console.log(`UAC policy OK: ${entries.length} explicit exception(s), no forbidden calls.`);
+  console.log(`UAC policy OK: ${entries.length} explicit exception(s), no forbidden calls or APIs.`);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

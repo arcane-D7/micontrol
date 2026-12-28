@@ -38,22 +38,15 @@
 //! The pipe is still probed , but as *data-path health*, not as an existence
 //! check, and only when the SCM could not answer.
 //!
-//! # P8 (audit 2026-11-07): why background commands never prompt for UAC
+//! # Elevação sem pedidos de consentimento
 //!
-//! `disable_copilot_key`, `set_scancode_map`, `ensure_bridge_service` and
-//! `ensure_face_service` run during the first seconds after boot, several of
-//! them from background pollers. Letting those fall back to a `runas` prompt is
-//! what produced the MIOT-38 "UAC storm": a consent dialog every few seconds
-//! when the scheduled task was missing. Keeping the fallback disabled for
-//! **background** commands is therefore intentional, not an oversight.
+//! Os comandos em segundo plano usam o MiControlBridge e a tarefa agendada
+//! registada. Se ambos falharem, a operação devolve um erro. O MiControl nunca
+//! inicia a própria aplicação com um verbo de elevação nem abre um pedido de
+//! consentimento do Windows.
 //!
-//! The trade-off used to be silent: a timeout logged a one-line WARN from the
-//! caller and nothing else. Now every failure of a no-prompt command emits a
-//! single actionable WARN (`cmd`, elapsed, reason, policy) and a one-time boot
-//! summary ([`spawn_boot_summary`]). For debugging a machine where the
-//! scheduled task is broken, `MICONTROL_ELEV_ALLOW_UAC=1` opts that session into
-//! the UAC fallback; it is off by default and never applies to the two service
-//! `ensure_*` commands, which must never prompt at boot.
+//! As falhas registam o comando, o tempo decorrido, o backend e a causa. A
+//! variável de ambiente `MICONTROL_ELEV_ALLOW_UAC` não ativa pedidos de consentimento.
 
 use crate::hw::errors::{HardwareError, HardwareResult};
 use crate::util::auth;
@@ -61,7 +54,7 @@ use crate::util::rate_limit::MessageRateLimiter;
 use crate::util::schtasks::{self, TaskDecision};
 use crate::util::win_service::{self, ServiceState};
 use serde_json::Value;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex as StdMutex, OnceLock};
 use std::time::{Duration, Instant};
 use tokio::sync::Mutex;
@@ -160,13 +153,8 @@ fn pipe_attempt_budget(command_remaining: Duration, hard_remaining: Duration) ->
     )
 }
 
-/// UAC prompts from background elevated dispatch are one-shot by default:
-/// once the user cancels a consent dialog (or the elevated helper fails to
-/// launch), every subsequent elevated call in this process skips the prompt
-/// and returns an error instead. This prevents the MIOT-38 UAC storm , the
-/// `MCElev_heal.bat` consent popup firing every few seconds , when the
-/// scheduled task is broken AND the bridge service is absent.
-static UAC_DECLINED: AtomicBool = AtomicBool::new(false);
+// UAC prompts are not used by MiControl; elevated commands use the bridge pipe
+// or the registered scheduled task, and report a failure if both are unavailable.
 
 /// SCM state of the bridge service, collapsed for the availability decision.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1106,15 +1094,9 @@ async fn run_elevated_impl(
 ) -> HardwareResult<Value> {
     let started = Instant::now();
     let budget = timeout_for_cmd(cmd);
-    // A command the user explicitly triggered may still need the UAC fallback
-    // after the task path gives up. That prompt has its own bounded allowance
-    // (matching the 35 s `launch_uac_fallback` wait); background commands get
-    // exactly the declared budget, which is the contract P1-3 is about.
-    let total_budget = if allow_uac {
-        budget + Duration::from_secs(35)
-    } else {
-        budget
-    };
+    // A user-triggered command keeps the standard command budget; no prompt
+    // is added when the bridge and scheduled-task paths fail.
+    let total_budget = budget;
     let poll_deadline = started + budget;
     let hard_deadline = started + total_budget;
     let phase = std::sync::Arc::new(std::sync::atomic::AtomicU8::new(ElevPhase::Start as u8));
@@ -1208,8 +1190,8 @@ async fn run_elevated_impl(
     result
 }
 
-/// Shared implementation; `allow_uac` controls whether the function may
-/// escalate via a `ShellExecuteExW("runas")` UAC prompt as a last resort.
+/// Shared implementation; elevation never falls back to a UAC prompt.
+/// The MiControlBridge service is primary, with the scheduled task as fallback.
 ///
 /// `phase`, `poll_deadline` and `hard_deadline` come from
 /// [`run_elevated_impl`]: every sub-wait is capped by the time left, so the
@@ -1628,40 +1610,18 @@ async fn run_elevated_inner(
                     // Task was fine: the original /run failure was transient.
                     // Retry once before falling back.
                     if !run_task_once(remaining(hard_deadline).min(Duration::from_secs(30))).await {
-                        if allow_uac {
-                            log::debug!(
-                                "Scheduled task still failing after AlreadyCorrect, falling back to UAC"
-                            );
-                            launch_uac_fallback(&request_id, &cmd_path).await?;
-                        } else {
-                            return Err(no_uac(&cmd_path).await.into());
-                        }
+                        return Err(no_uac(&cmd_path).await.into());
                     }
                 }
                 TaskHealResult::Healed => {
                     if !run_task_once(remaining(hard_deadline).min(Duration::from_secs(30))).await {
-                        if allow_uac {
-                            log::debug!(
-                                "Scheduled task still failed after self-healing, falling back to UAC"
-                            );
-                            launch_uac_fallback(&request_id, &cmd_path).await?;
-                        } else {
-                            return Err(no_uac(&cmd_path).await.into());
-                        }
-                    }
-                }
-                TaskHealResult::Failed => {
-                    if allow_uac {
-                        launch_uac_fallback(&request_id, &cmd_path).await?;
-                    } else {
                         return Err(no_uac(&cmd_path).await.into());
                     }
                 }
+                TaskHealResult::Failed => return Err(no_uac(&cmd_path).await.into()),
             }
         } else {
-            // Task path skipped by the plan: straight to UAC (user-initiated
-            // commands only: background commands already returned above).
-            launch_uac_fallback(&request_id, &cmd_path).await?;
+            return Err(no_uac(&cmd_path).await.into());
         }
         // S51: pipe + task both failed without UAC , the infrastructure is
         // degraded this session. Count it so later no-prompt calls fail fast
@@ -1725,91 +1685,23 @@ async fn run_elevated_inner(
             let elapsed_ms = timeout.saturating_sub(remaining(poll_deadline)).as_millis();
             #[cfg(windows)]
             {
-                if !allow_uac {
-                    let _ = tokio::fs::remove_file(&cmd_path).await;
-                    // P8: name the command, the real elapsed time and the
-                    // policy that suppressed the fallback , this line is what
-                    // makes the failure actionable instead of silent.
-                    log::warn!(
-                        target: "elev_bridge",
-                        "Elevated command '{}' produced no result within {} ms (total budget {} s); \
-                         UAC fallback disabled by design for background commands (MIOT-38) , \
-                         scheduled task '{}' is broken or not running the helper",
-                        cmd,
-                        elapsed_ms,
-                        timeout.as_secs(),
-                        TASK_NAME
-                    );
-                    return Err(format!(
-                        "Elevated command '{}' timed out after {} ms (total budget {} s) and UAC \
-                         fallback is disabled for this operation (background command, MIOT-38 \
-                         policy).",
-                        cmd,
-                        elapsed_ms,
-                        timeout.as_secs()
-                    )
-                    .into());
-                }
-                // Re-write the command file in case the bad task process
-                // consumed or deleted it.
-                let _ = tokio::fs::write(&cmd_path, payload.to_string()).await;
-                // S26-005: launch_elevated_via_uac() blocks for up to 30 s via
-                // WaitForSingleObject. S69: FIXED pool (no tokio blocking-pool
-                // churn).
-                let req_id_owned = request_id.clone();
-                let uac_result = crate::util::fixed_pool::run_blocking_timeout(
-                    remaining(hard_deadline).min(Duration::from_secs(35)),
-                    move || launch_elevated_via_uac(&req_id_owned),
-                )
-                .await
-                .map_err(|e| format!("UAC timeout fallback task failed: {e}"))?;
-                if let Err(e) = uac_result {
-                    let _ = tokio::fs::remove_file(&cmd_path).await;
-                    return Err(format!(
-                        "Elevated process timed out after {} s and UAC fallback \
-                         failed: {e}. Reinstall MiControl to fix the scheduled task.",
-                        timeout.as_secs()
-                    )
-                    .into());
-                }
-                // UAC helper ran synchronously; result should be present now.
-                if result_path.exists() {
-                    let content = tokio::fs::read_to_string(&result_path)
-                        .await
-                        .map_err(|e| format!("Cannot read elevated result: {e}"))?;
-                    let _ = tokio::fs::remove_file(&result_path).await;
-                    let _ = tokio::fs::remove_file(&cmd_path).await;
-                    let mut v: Value = serde_json::from_str(&content)
-                        .map_err(|e| format!("Invalid result JSON: {e}"))?;
-
-                    // Verify the response HMAC.
-                    if let Err(e) = auth::verify_payload(&mut v, &key) {
-                        log::warn!("Elevated response HMAC verification failed: {e}");
-                        return Err(format!("Elevated response authentication failed: {e}").into());
-                    }
-
-                    let result_req = v["request_id"].as_str().unwrap_or_default();
-                    if result_req != request_id {
-                        return Err(format!(
-                            "Elevated result request_id mismatch (expected {}, got {})",
-                            request_id, result_req
-                        )
-                        .into());
-                    }
-                    return if v["ok"].as_bool().unwrap_or(false) {
-                        Ok(v["data"].clone())
-                    } else {
-                        Err(v["error"]
-                            .as_str()
-                            .unwrap_or("elevated process failed")
-                            .to_string()
-                            .into())
-                    };
-                }
+                let _ = tokio::fs::remove_file(&cmd_path).await;
+                log::warn!(
+                    target: "elev_bridge",
+                    "Elevated command '{}' produced no result within {} ms (total budget {} s); \
+                     scheduled task '{}' is broken or not running the helper",
+                    cmd,
+                    elapsed_ms,
+                    timeout.as_secs(),
+                    TASK_NAME
+                );
                 return Err(format!(
-                    "Elevated process timed out after {} s. UAC fallback ran \
-                     but produced no result.",
-                    timeout.as_secs()
+                    "Elevated command '{}' timed out after {} ms (total budget {} s). \
+                     Ensure the '{}' scheduled task is registered.",
+                    cmd,
+                    elapsed_ms,
+                    timeout.as_secs(),
+                    TASK_NAME
                 )
                 .into());
             }
@@ -2225,160 +2117,6 @@ fn pipe_request(body: &str) -> HardwareResult<String> {
 // `run_schtasks_run` was the old inline `tokio::process::Command` spawn;
 // `run_task_once` above dispatches through `util::schtasks::run` now.
 
-/// UAC fallback: launch the current binary as administrator via ShellExecuteExW
-/// "runas" so that a single UAC prompt lets us run `micontrol.exe --elevated`.
-async fn launch_uac_fallback(request_id: &str, cmd_path: &std::path::Path) -> HardwareResult<()> {
-    #[cfg(windows)]
-    {
-        let req_id_owned = request_id.to_string();
-        // S69: FIXED pool (no tokio blocking-pool churn).
-        let uac_result =
-            crate::util::fixed_pool::run_blocking_timeout(Duration::from_secs(35), move || {
-                launch_elevated_via_uac(&req_id_owned)
-            })
-            .await
-            .map_err(|e| format!("UAC launch task failed: {e}"))?;
-
-        if let Err(e) = uac_result {
-            let _ = tokio::fs::remove_file(cmd_path).await;
-            return Err(format!(
-                "Scheduled task '{}' not found AND UAC fallback failed: {e}. \
-                 Reinstall MiControl to register the scheduled task.",
-                TASK_NAME
-            )
-            .into());
-        }
-        Ok(())
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = tokio::fs::remove_file(cmd_path).await;
-        Err(format!("Scheduled task '{TASK_NAME}' not found."))
-    }
-}
-
-/// Launch the current executable as administrator using `ShellExecuteExW`
-/// with verb `"runas"` and argument `"--elevated --request-id <id>"`.
-///
-/// Blocks until the spawned process exits (max 30 s).
-/// Returns `Ok(())` if the process was launched successfully; the caller
-/// must still poll for `elev_result.json`.
-///
-/// MIOT-38: this is the ONLY remaining UAC prompt in the elevated chain. It
-/// is gated by [`UAC_DECLINED`] , once the user dismisses the dialog, every
-/// later call in this process skips the prompt (no more prompt storms).
-#[cfg(windows)]
-fn launch_elevated_via_uac(request_id: &str) -> HardwareResult<()> {
-    // Session memory: the user already declined a UAC prompt , do NOT ask
-    // again (this is what turned into the MCElev_heal.bat prompt storm).
-    if UAC_DECLINED.load(Ordering::SeqCst) {
-        return Err(
-            "UAC fallback was declined earlier in this session , skipping prompt"
-                .to_string()
-                .into(),
-        );
-    }
-
-    use std::ffi::OsStr;
-    use std::os::windows::ffi::OsStrExt;
-    use windows::core::PCWSTR;
-    use windows::Win32::Foundation::{CloseHandle, HWND};
-    use windows::Win32::System::Threading::WaitForSingleObject;
-    use windows::Win32::UI::Shell::{
-        ShellExecuteExW, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
-    };
-
-    let exe = std::env::current_exe().map_err(|e| format!("current_exe: {e}"))?;
-    let exe_str = exe.to_string_lossy().into_owned();
-
-    let verb: Vec<u16> = OsStr::new("runas").encode_wide().chain(Some(0)).collect();
-    let file: Vec<u16> = OsStr::new(&exe_str).encode_wide().chain(Some(0)).collect();
-    let params_text = format!("--elevated --request-id {}", request_id);
-    let params: Vec<u16> = OsStr::new(&params_text)
-        .encode_wide()
-        .chain(Some(0))
-        .collect();
-
-    unsafe {
-        let mut info = SHELLEXECUTEINFOW {
-            cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
-            fMask: SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC,
-            hwnd: HWND(std::ptr::null_mut()),
-            lpVerb: PCWSTR(verb.as_ptr()),
-            lpFile: PCWSTR(file.as_ptr()),
-            lpParameters: PCWSTR(params.as_ptr()),
-            nShow: 0, // SW_HIDE , no visible window
-            ..std::mem::zeroed()
-        };
-
-        // SAFETY: ShellExecuteExW with SEE_MASK_NOCLOSEPROCESS launches the executable and returns a process handle. The verb ("runas"), file, and parameters are all valid null-terminated wide strings. hProcess is checked for validity before WaitForSingleObject/CloseHandle. zeroed() is safe for the remaining fields as cbSize is explicitly set and Windows ignores unspecified fields.
-        if let Err(e) = ShellExecuteExW(&mut info) {
-            // ERROR_CANCELLED (0x800704C7) , the user closed/dismissed the
-            // UAC consent dialog. Remember it and NEVER re-prompt in this
-            // session (MIOT-38 prompt storm). NOTE: HRESULT is i32, so the
-            // high bit makes this negative (−2147023673).
-            const ERROR_CANCELLED_HRESULT: i32 = 0x8007_04C7u32 as i32;
-            if e.code().0 == ERROR_CANCELLED_HRESULT {
-                UAC_DECLINED.store(true, Ordering::SeqCst);
-                log::warn!(
-                    "UAC prompt declined by the user , suppressing further UAC \
-                     prompts for this session"
-                );
-            }
-            return Err(format!("ShellExecuteExW: {e}").into());
-        }
-
-        if !info.hProcess.is_invalid() {
-            // Wait up to 30 s for the elevated helper to finish writing its result
-            WaitForSingleObject(info.hProcess, 30_000);
-            let _ = CloseHandle(info.hProcess);
-        }
-    }
-    Ok(())
-}
-
-/// Re-launch the current executable as administrator using `ShellExecuteExW` "runas".
-///
-/// Unlike [`launch_elevated_via_uac`] this function:
-/// - does NOT pass `--elevated` to the new instance (normal startup)
-/// - shows the new window (`SW_SHOWNORMAL`)
-/// - does NOT wait for the new process to finish
-///
-/// After this returns the caller should call `app.exit(0)` to shut down the
-/// current (non-elevated) instance and let the elevated instance take over.
-#[cfg(windows)]
-pub fn relaunch_self_as_admin() -> HardwareResult<()> {
-    use std::ffi::OsStr;
-    use std::os::windows::ffi::OsStrExt;
-    use windows::core::PCWSTR;
-    use windows::Win32::Foundation::HWND;
-    use windows::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW};
-
-    let exe = std::env::current_exe().map_err(|e| format!("current_exe: {e}"))?;
-    let exe_str = exe.to_string_lossy().into_owned();
-
-    let verb: Vec<u16> = OsStr::new("runas").encode_wide().chain(Some(0)).collect();
-    let file: Vec<u16> = OsStr::new(&exe_str).encode_wide().chain(Some(0)).collect();
-
-    unsafe {
-        let mut info = SHELLEXECUTEINFOW {
-            cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
-            fMask: SEE_MASK_NOASYNC,
-            hwnd: HWND(std::ptr::null_mut()),
-            lpVerb: PCWSTR(verb.as_ptr()),
-            lpFile: PCWSTR(file.as_ptr()),
-            lpParameters: PCWSTR::null(),
-            nShow: 1, // SW_SHOWNORMAL
-            ..std::mem::zeroed()
-        };
-
-        // SAFETY: ShellExecuteExW with "runas" verb launches the process with elevation request. The verb, file, and parameters are valid null-terminated wide strings. zeroed() is safe for remaining fields since cbSize is explicitly set.
-        ShellExecuteExW(&mut info).map_err(|e| format!("ShellExecuteExW: {e}"))?;
-    }
-
-    Ok(())
-}
-
 /// Returns true if the current process token has the Administrators group enabled
 /// (i.e. the process is running elevated / as administrator).
 #[cfg(windows)]
@@ -2493,8 +2231,7 @@ fn cleanup_stale_elev_files(dir: &std::path::Path) {
 /// standard user session) it does NOT elevate , the scheduled task is merely
 /// a fallback behind the MiControlBridge SYSTEM service (the primary
 /// elevated path, installed post-install, never prompts). MIOT-38: elevating
-/// here (ShellExecuteExW "runas" → MCElev_heal.bat) is what produced the
-/// UAC prompt storm every few seconds when the task was missing.
+/// The non-elevated registration attempt is the only self-heal path; no consent dialog is opened.
 ///
 /// Returns the outcome of the self-healing attempt.
 #[cfg(windows)]
@@ -2550,16 +2287,8 @@ fn ensure_task_correct_path() -> TaskHealResult {
             TaskHealResult::Healed
         }
         Err(e) => {
-            // MIOT-38: NO UAC prompt here. The non-elevated create failed
-            // (access denied on a standard user session) and elevating via
-            // ShellExecuteExW "runas" popped a consent dialog from a
-            // BACKGROUND dispatch chain (thermal/battery polls fire this loop
-            // every few seconds), the prompt storm the user reported. The
-            // scheduled task is only a fallback: the MiControlBridge service
-            // (installed post-install as SYSTEM, no UAC) is the primary
-            // elevated path. Reinstall repairs it (or the service path is
-            // used instead). INFO, not WARN: the gate's per-episode WARN
-            // (L-01 d) is the single missing-task signal.
+            // MIOT-38: no consent dialog is opened from this background path.
+            // The bridge service remains primary; reinstall repairs the task.
             log::info!(
                 "Non-elevated schtasks re-register of '{TASK_NAME}' failed ({e}); NOT \
                  prompting UAC (scheduled task is a fallback; the MiControlBridge \

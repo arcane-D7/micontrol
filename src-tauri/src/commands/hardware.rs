@@ -603,29 +603,6 @@ pub async fn iot_notify_event(event: IotEvent) -> Result<(), ErrorResponse> {
         .map_err(ErrorResponse::from)
 }
 
-/// Re-launch the application as administrator (UAC prompt) and exit the current instance.
-///
-/// This triggers the standard Windows UAC prompt.  If the user approves, a new
-/// elevated instance of the app starts and this instance exits.
-#[tauri::command]
-pub async fn relaunch_as_admin(app: tauri::AppHandle) -> Result<(), ErrorResponse> {
-    #[cfg(windows)]
-    {
-        crate::elev_bridge::relaunch_self_as_admin()?;
-        app.exit(0);
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = app;
-        return Err(ErrorResponse::new(
-            "NOT_SUPPORTED",
-            "re-launch as admin is only supported on Windows",
-        ));
-    }
-    #[allow(unreachable_code)]
-    Ok(())
-}
-
 fn raw_ecram_write_enabled() -> bool {
     std::env::var(RAW_ECRAM_WRITE_ENABLE_ENV)
         .map(|v| {

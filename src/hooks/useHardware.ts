@@ -988,17 +988,6 @@ export function useHardware() {
     }
   }, []);
 
-  const relaunchAsAdmin = useCallback(async () => {
-    try {
-      await invoke('relaunch_as_admin');
-      setError(null);
-    } catch (e) {
-      console.error('[app] relaunch_as_admin failed:', e);
-      setError(getUserFriendlyMessage(parseErrorResponse(e), translate));
-      throw e;
-    }
-  }, []);
-
   // ── Consolidated IoT commands (S28-005) ───────────────────────────────────
 
   const getIotDeviceInfo = useCallback(async () => {
@@ -1273,7 +1262,6 @@ export function useHardware() {
       writeIotHex,
       readEcramRaw,
       isElevated,
-      relaunchAsAdmin,
       getIotDeviceInfo,
       getIotWifiList,
       iotNotifyEvent,
@@ -1330,7 +1318,6 @@ export function useHardware() {
       writeIotHex,
       readEcramRaw,
       isElevated,
-      relaunchAsAdmin,
       getIotDeviceInfo,
       getIotWifiList,
       iotNotifyEvent,

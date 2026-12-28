@@ -885,9 +885,6 @@ export async function invoke<T>(command: string, args?: InvokeArgs): Promise<T> 
     case 'reveal_in_explorer':
       return undefined as T;
 
-    case 'relaunch_as_admin':
-      return undefined as T;
-
     case 'resize_tray_popup':
       return undefined as T;
 

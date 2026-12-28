@@ -44,8 +44,8 @@ use commands::hardware::{
     iot_connect_wifi, iot_delete_wifi_item, iot_empty_wifi_items, iot_notify_event,
     iot_pipe_available, iot_reset_device, iot_set_device_status, iot_write_wifi_item, is_elevated,
     open_cast_panel, prepare_driver_install, probe_cast_capabilities, read_ecram_raw,
-    refresh_driver_catalog, relaunch_as_admin, scan_cast_devices, set_audio_default_endpoint,
-    set_audio_mute, set_audio_volume, set_battery_care, set_charging_threshold, set_function_key,
+    refresh_driver_catalog, scan_cast_devices, set_audio_default_endpoint, set_audio_mute,
+    set_audio_volume, set_battery_care, set_charging_threshold, set_function_key,
     set_performance_mode, set_scenario_rules, start_casting, stop_casting, wifi_connect,
     wifi_disconnect, wifi_scan, wifi_status, wmi_ec_get_performance_mode, wmi_ec_read,
     wmi_ec_read_adapter_power, wmi_ec_read_battery_health, wmi_ec_read_sensor_data,
@@ -616,7 +616,6 @@ pub fn run() {
             write_iot_hex,
             read_ecram_raw,
             is_elevated,
-            relaunch_as_admin,
             // IoTService IPC
             iot_pipe_available,
             ensure_iot_service,
