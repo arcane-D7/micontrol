@@ -5,6 +5,12 @@ All notable changes to miPC will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.28] - 2026-12-28
+
+### Added
+
+- **Modo de desempenho reaplicado nas transições de carregador e no regressar do sono.** O EC perde a curva de ventoinha escolhida (por exemplo Silence) quando o adaptador AC é ligado ou desligado e ao acordar de suspensão, como já acontecia com a tampa. O MiControl passa a reaplicar o modo guardado nesses eventos (helper `spawn_reapply_saved_mode` em `hw/performance.rs`), 900 ms depois do evento, com debounce de 3 s entre reaplicações e logs próprios (`[perf] ac transition reapply (ac_on|ac_off) ...`, `[perf] resume transition reapply ...`). O caminho da tampa usa agora o mesmo helper e mantém o texto de log anterior.
+
 ## [0.2.27] - 2026-12-26
 
 ### Changed
