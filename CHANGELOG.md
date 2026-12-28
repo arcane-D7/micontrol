@@ -5,6 +5,17 @@ All notable changes to miPC will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.31] - 2026-12-28
+
+### Added
+
+- **Banner de energia no OSD.** Novo modo 5 do OSD com título, estado, ícone e cor: `Power` / `On Charge` (verde) e `Power` / `Off Charge` (neutro) ao ligar e desligar o carregador; `Battery` / `Charging`, `Battery` / `Not Charging`, `Battery` / `Low` e `Charger` / `Slow Charger` para os restantes eventos de energia. As notificações de energia passaram a usar este banner: antes chamavam `show_generic_notification(2, ...)`, que é o layout do microfone, e era o banner do microfone que aparecia.
+
+### Fixed
+
+- **Escritas WMAA ao EC que falhavam com `0x80041003` (Impersonation failed).** `set_performance_mode_impl` passa a validar a escrita direta com leitura de volta (`fan::get_ec_active_mode`) e, se a escrita falhar ou o valor lido não corresponder, usa o comando elevado já existente `set_performance_mode` e volta a ler. Os avisos do `elev_bridge` passam a indicar o comando e o backend que tratou o pedido.
+- **Ações de recuperação do IoTSvc.** O `ensure_ecram_service` passa a ser chamado pelo MiControlBridge (SYSTEM), que consegue aplicar a escada de reinício do SCM (5 s, 10 s, 30 s, reset 86400 s) e confirmá-la por `QueryServiceConfig2W`; o arranque da app garante o IoTSvc.
+
 ## [0.2.30] - 2026-12-28
 
 ### Fixed
