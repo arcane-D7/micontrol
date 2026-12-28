@@ -7,6 +7,14 @@ use crate::hw::errors::HardwareResult;
 use crate::state::PerformanceMode;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::OnceLock;
+use std::time::{Duration, Instant};
+
+const REAPPLY_DEBOUNCE_MS: u64 = 3_000;
+const REAPPLY_SETTLE_DELAY: Duration = Duration::from_millis(900);
+static REAPPLY_EPOCH: OnceLock<Instant> = OnceLock::new();
+static LAST_REAPPLY_MS: AtomicU64 = AtomicU64::new(0);
 
 #[cfg(windows)]
 use {
@@ -98,6 +106,62 @@ pub fn set_performance_mode(mode: PerformanceMode) -> HardwareResult<Performance
 /// already persisted, so those paths must skip the registry step and only
 /// make the EC match it; otherwise `persist_to_registry` fails before the EC
 /// is touched and the fan keeps the firmware default.
+pub fn spawn_reapply_saved_mode(reason: &'static str) {
+    let now_ms = REAPPLY_EPOCH
+        .get_or_init(Instant::now)
+        .elapsed()
+        .as_millis() as u64
+        + 1;
+    loop {
+        let previous = LAST_REAPPLY_MS.load(Ordering::Relaxed);
+        if !reapply_allowed(now_ms, previous, REAPPLY_DEBOUNCE_MS) {
+            log::debug!("[perf] {reason} transition reapply skipped by debounce");
+            return;
+        }
+        if LAST_REAPPLY_MS
+            .compare_exchange(previous, now_ms, Ordering::Relaxed, Ordering::Relaxed)
+            .is_ok()
+        {
+            break;
+        }
+    }
+
+    std::thread::spawn(move || {
+        std::thread::sleep(REAPPLY_SETTLE_DELAY);
+        match reapply_saved_mode() {
+            Ok(()) => log::info!("{}", reapply_log_message(reason, true, None)),
+            Err(e) => log::warn!(
+                "{}",
+                reapply_log_message(reason, false, Some(&e.to_string()))
+            ),
+        }
+    });
+}
+
+fn reapply_allowed(now_ms: u64, previous_ms: u64, debounce_ms: u64) -> bool {
+    previous_ms == 0 || now_ms.saturating_sub(previous_ms) >= debounce_ms
+}
+
+fn reapply_log_message(reason: &str, success: bool, error: Option<&str>) -> String {
+    if reason == "lid" {
+        return match (success, error) {
+            (true, _) => "[perf] lid transition reapply completed".to_string(),
+            (false, Some(error)) => format!("[perf] lid transition reapply failed: {error}"),
+            (false, None) => "[perf] lid transition reapply failed".to_string(),
+        };
+    }
+    let prefix = match reason {
+        "ac_on" => "[perf] ac transition reapply (ac_on)".to_string(),
+        "ac_off" => "[perf] ac transition reapply (ac_off)".to_string(),
+        _ => format!("[perf] {reason} transition reapply"),
+    };
+    match (success, error) {
+        (true, _) => format!("{prefix} completed"),
+        (false, Some(error)) => format!("{prefix} failed: {error}"),
+        (false, None) => format!("{prefix} failed"),
+    }
+}
+
 pub fn reapply_saved_mode() -> HardwareResult<()> {
     let pref = get_performance_mode()?;
     let res = set_performance_mode_impl(pref, false)?;
@@ -951,6 +1015,38 @@ pub fn get_perf_debug() -> PerfDebugInfo {
 mod tests {
     use super::*;
     use crate::state::PerformanceMode;
+
+    #[test]
+    fn reapply_debounce_allows_first_and_after_cooldown_only() {
+        assert!(reapply_allowed(10, 0, 3_000));
+        assert!(!reapply_allowed(3_009, 10, 3_000));
+        assert!(reapply_allowed(3_010, 10, 3_000));
+        assert!(!reapply_allowed(5, 10, 3_000));
+    }
+
+    #[test]
+    fn reapply_reason_messages_are_stable() {
+        assert_eq!(
+            reapply_log_message("lid", true, None),
+            "[perf] lid transition reapply completed"
+        );
+        assert_eq!(
+            reapply_log_message("lid", false, Some("offline")),
+            "[perf] lid transition reapply failed: offline"
+        );
+        assert_eq!(
+            reapply_log_message("ac_on", true, None),
+            "[perf] ac transition reapply (ac_on) completed"
+        );
+        assert_eq!(
+            reapply_log_message("ac_off", false, Some("offline")),
+            "[perf] ac transition reapply (ac_off) failed: offline"
+        );
+        assert_eq!(
+            reapply_log_message("resume", true, None),
+            "[perf] resume transition reapply completed"
+        );
+    }
 
     #[test]
     fn hw_values_are_correct() {

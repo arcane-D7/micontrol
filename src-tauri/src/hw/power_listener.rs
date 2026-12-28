@@ -372,7 +372,7 @@ extern "system" fn window_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPA
                     // transition. Re-assert the user's saved performance
                     // preference so the fan follows the chosen profile rather
                     // than the firmware default.
-                    std::thread::spawn(reapply_saved_performance);
+                    crate::hw::performance::spawn_reapply_saved_mode("lid");
                 }
             }
             return LRESULT(1);
@@ -415,25 +415,6 @@ unsafe fn lid_from_lparam(lparam: LPARAM) -> Option<bool> {
     lid_state_from_setting(&setting.PowerSetting, &setting.Data)
 }
 
-/// Re-assert the saved performance preference after a lid transition.
-///
-/// The EC owns the fan table and may switch to a clamshell profile on lid
-/// close; the user's choice lives in the registry. Writing it back is
-/// idempotent and verifies the latch, so a firmware reset cannot silently
-/// leave the machine on a louder table.
-fn reapply_saved_performance() {
-    match crate::hw::performance::reapply_saved_mode() {
-        Ok(()) => log::info!(
-            target: "hw::power_listener",
-            "[perf] lid transition reapply completed"
-        ),
-        Err(e) => log::warn!(
-            target: "hw::power_listener",
-            "[perf] lid transition reapply failed: {e}"
-        ),
-    }
-}
-
 /// Log one thermal snapshot next to a lid transition.
 ///
 /// The snapshot is the evidence the historical investigation lacked: it records
@@ -464,6 +445,8 @@ fn log_lid_snapshot(open: bool) {
 ///
 /// Resets all hardware sensors that may have become unresponsive during sleep.
 fn on_resume() {
+    crate::hw::performance::spawn_reapply_saved_mode("resume");
+
     // Reset the ambient light sensor
     crate::hw::display::request_sensor_reset("power resume");
 

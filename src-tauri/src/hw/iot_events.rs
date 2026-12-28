@@ -323,7 +323,7 @@ fn apply_battery_snapshot(cfg: &IotEventsConfig, info: &crate::hw::battery::Batt
     let charging_now = info.is_charging;
     let level_now = info.level;
 
-    // , AC/DC transition ────────────────────────────────────────────────────
+    let mut ac_transition_reason = None;
     {
         let mut last_ac = state().last_ac.write().unwrap();
         if let Some(prev) = *last_ac {
@@ -336,12 +336,12 @@ fn apply_battery_snapshot(cfg: &IotEventsConfig, info: &crate::hw::battery::Batt
                         "power_ac_off"
                     });
                 }
-                fire_hook(if ac_now { "ac_on" } else { "ac_off" });
-                // F5: the EC drops the charging limit on power-source changes
-                // (the OEM re-applies on every AC/DC transition for the same
-                // reason). Plugging in is when a missing limit costs charge,
-                // so re-assert it right away instead of waiting for the 5 min
-                // poll window. Unplugging only needs the periodic verify.
+                let reason = if ac_now { "ac_on" } else { "ac_off" };
+                fire_hook(reason);
+                ac_transition_reason = Some(reason);
+                // The EC drops the charging limit on power-source changes.
+                // Plugging in is when a missing limit costs charge, so re-assert
+                // it right away instead of waiting for the 5 min poll window.
                 if ac_now {
                     tauri::async_runtime::spawn(async {
                         crate::hw::charging::reconcile_charge_limit_with("ac_plug", true).await;
@@ -350,6 +350,9 @@ fn apply_battery_snapshot(cfg: &IotEventsConfig, info: &crate::hw::battery::Batt
             }
         }
         *last_ac = Some(ac_now);
+    }
+    if let Some(reason) = ac_transition_reason {
+        crate::hw::performance::spawn_reapply_saved_mode(reason);
     }
 
     // , Charging transition ─────────────────────────────────────────────────
