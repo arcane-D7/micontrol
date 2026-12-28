@@ -66,6 +66,12 @@ struct OsdState {
     perf_mode_name: Mutex<String>,
     /// Performance mode accent colour for mode 4 OSD (stored as u32 COLORREF).
     perf_accent: Mutex<u32>,
+    /// Título da faixa de energia para o modo 5.
+    power_title: Mutex<String>,
+    /// Estado da faixa de energia para o modo 5.
+    power_state: Mutex<String>,
+    /// Cor de destaque da faixa de energia para o modo 5 (COLORREF em u32).
+    power_accent: Mutex<u32>,
 }
 
 static OSD_STATE: OnceLock<OsdState> = OnceLock::new();
@@ -84,6 +90,9 @@ fn state() -> &'static OsdState {
         kbl_level: Mutex::new(0xFF),
         perf_mode_name: Mutex::new(String::new()),
         perf_accent: Mutex::new(0),
+        power_title: Mutex::new(String::new()),
+        power_state: Mutex::new(String::new()),
+        power_accent: Mutex::new(0),
     })
 }
 
@@ -238,6 +247,31 @@ pub fn show_performance_osd(mode: crate::state::PerformanceMode) {
     *state().perf_accent.lock().unwrap() = accent.0;
     log::info!("[osd] Performance OSD: {} (icon={:#06X})", name, icon);
     show_notification_osd(4, icon);
+}
+
+/// Mostrar a notificação OSD de energia ou carregador.
+pub fn show_power_osd(kind: &str) -> bool {
+    let Some((title, banner_state, accent, icon)) = power_banner_info(kind) else {
+        return false;
+    };
+    *state().power_title.lock().unwrap() = title.to_string();
+    *state().power_state.lock().unwrap() = banner_state.to_string();
+    *state().power_accent.lock().unwrap() = accent.0;
+    log::info!("[osd] Power OSD: {title} / {banner_state} (icon={icon:#06X})");
+    show_notification_osd(5, icon);
+    true
+}
+
+fn power_banner_info(kind: &str) -> Option<(&'static str, &'static str, COLORREF, u16)> {
+    match kind {
+        "power_ac_on" => Some(("Power", "On Charge", rgb(60, 200, 110), 0xE7E8)),
+        "power_ac_off" => Some(("Power", "Off Charge", rgb(160, 170, 185), 0xE7E8)),
+        "power_charging_on" => Some(("Battery", "Charging", rgb(60, 200, 110), 0xE8B7)),
+        "power_charging_off" => Some(("Battery", "Not Charging", rgb(160, 170, 185), 0xE8B7)),
+        "power_battery_low" => Some(("Battery", "Low", rgb(255, 80, 80), 0xECA5)),
+        "power_slow_charger" => Some(("Charger", "Slow Charger", rgb(255, 165, 0), 0xECA5)),
+        _ => None,
+    }
 }
 
 /// Internal helper , set mode+icon, post WM_OSD_NOTIF.
@@ -711,6 +745,35 @@ unsafe fn paint_notification(hwnd: HWND) {
         let _ = TextOutW(hdc, CX_R, 70, &name_u16);
         SelectObject(hdc, old_f3);
         let _ = DeleteObject(hf3);
+    } else if mode == 5 {
+        const ICN_SZ: i32 = 67;
+        const CX_R: i32 = 280;
+        let accent = COLORREF(*state().power_accent.lock().unwrap());
+        let title = state().power_title.lock().unwrap().clone();
+        let banner_state = state().power_state.lock().unwrap().clone();
+
+        SetTextColor(hdc, accent);
+        let hf = new_mdl2_font(ICN_SZ);
+        let old_f = SelectObject(hdc, hf);
+        let _ = TextOutW(hdc, 140, (NOTIF_H - ICN_SZ) / 2, &[icon_cp]);
+        SelectObject(hdc, old_f);
+        let _ = DeleteObject(hf);
+
+        SetTextColor(hdc, TEXT2_CLR);
+        let hf2 = new_segoe_font(-20, 400);
+        let old_f2 = SelectObject(hdc, hf2);
+        let title_u16: Vec<u16> = title.encode_utf16().collect();
+        let _ = TextOutW(hdc, CX_R, 42, &title_u16);
+        SelectObject(hdc, old_f2);
+        let _ = DeleteObject(hf2);
+
+        SetTextColor(hdc, accent);
+        let hf3 = new_segoe_font(-37, 700);
+        let old_f3 = SelectObject(hdc, hf3);
+        let state_u16: Vec<u16> = banner_state.encode_utf16().collect();
+        let _ = TextOutW(hdc, CX_R, 70, &state_u16);
+        SelectObject(hdc, old_f3);
+        let _ = DeleteObject(hf3);
     } else {
         // ── Keyboard backlight ────────────────────────────────────────────────
         // Icon: 70 px, white keyboard icon, vertically centred.
@@ -916,6 +979,61 @@ unsafe fn paint_brightness(hwnd: HWND) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn power_banner_mapping_covers_all_events() {
+        let cases = [
+            (
+                "power_ac_on",
+                "Power",
+                "On Charge",
+                rgb(60, 200, 110),
+                0xE7E8,
+            ),
+            (
+                "power_ac_off",
+                "Power",
+                "Off Charge",
+                rgb(160, 170, 185),
+                0xE7E8,
+            ),
+            (
+                "power_charging_on",
+                "Battery",
+                "Charging",
+                rgb(60, 200, 110),
+                0xE8B7,
+            ),
+            (
+                "power_charging_off",
+                "Battery",
+                "Not Charging",
+                rgb(160, 170, 185),
+                0xE8B7,
+            ),
+            (
+                "power_battery_low",
+                "Battery",
+                "Low",
+                rgb(255, 80, 80),
+                0xECA5,
+            ),
+            (
+                "power_slow_charger",
+                "Charger",
+                "Slow Charger",
+                rgb(255, 165, 0),
+                0xECA5,
+            ),
+        ];
+        for (kind, title, banner_state, accent, icon) in cases {
+            assert_eq!(
+                power_banner_info(kind),
+                Some((title, banner_state, accent, icon))
+            );
+        }
+        assert_eq!(power_banner_info("unknown"), None);
+    }
 
     // ── Layout constants ──────────────────────────────────────────────────────
 

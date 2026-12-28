@@ -445,20 +445,10 @@ fn fire_hook(ev: &str) {
     }
 }
 
-/// Show a native notification via the OSD subsystem (thread-safe).
-///
-/// We route through `osd::show_generic_notification`, a dedicated public
-/// wrapper added for MIOT notifications , we never reach into OSD internals.
+/// Mostrar uma notificação nativa através do OSD (seguro entre threads).
 fn show_power_notification(kind: &str) {
-    use crate::hw::osd::show_generic_notification;
-    match kind {
-        "power_ac_on" => show_generic_notification(2, 0xE7E8), // plug
-        "power_ac_off" => show_generic_notification(2, 0xE7E8), // unplug
-        "power_charging_on" => show_generic_notification(2, 0xE8B7), // battery charging
-        "power_charging_off" => show_generic_notification(2, 0xE8B7),
-        "power_battery_low" => show_generic_notification(2, 0xECA5), // warning
-        "power_slow_charger" => show_generic_notification(2, 0xECA5), // warning (⚡ low input)
-        _ => return,
+    if !crate::hw::osd::show_power_osd(kind) {
+        return;
     }
     log::info!("[iot_events] notification requested: {kind}");
 }
