@@ -5,6 +5,13 @@ All notable changes to miPC will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.29] - 2026-12-28
+
+### Fixed
+
+- **O desligar do ecrã sobrevive a um reinício da app.** O estado (snapshot da topologia, hook do Esc, pedidos de energia) vivia só em memória: se a app reiniciasse enquanto o ecrã estava desligado (instalação de uma atualização, relançamento do watchdog, crash), o Windows ficava preso na topologia de ecrã virtual e o Esc deixava de responder. Agora o snapshot é gravado em `%LOCALAPPDATA%\MiControl\screen_off_state.bin` (escrita atómica) antes de trocar a topologia e apagado depois de restaurar; no arranque, `recover_screen_off_state()` repõe a topologia guardada (ou `SDC_TOPOLOGY_INTERNAL` como recurso) e limpa o ficheiro.
+- O log do fallback `SDC_TOPOLOGY_INTERNAL` em `hw/display_off.rs` só aparece quando o fallback é de facto usado.
+
 ## [0.2.28] - 2026-12-28
 
 ### Added
