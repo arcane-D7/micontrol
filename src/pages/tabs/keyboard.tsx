@@ -3,6 +3,7 @@ import { PageHeader } from './PageHeader';
 import { t } from '../../hooks/useI18n';
 import { useToast } from '../../contexts/ToastContext';
 import { Icon } from '../../components/ui/icons';
+import { ConfirmDialog } from '../../components/ui/confirm-dialog';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -519,6 +520,7 @@ export default function KeyboardTab() {
   const [hookActive, setHookActive] = useState<boolean | null>(null);
   const [fnKeyMode, setFnKeyMode] = useState<'multimedia' | 'function_key' | null>(null);
   const [fnKeyToggling, setFnKeyToggling] = useState(false);
+  const [confirmRemap, setConfirmRemap] = useState(false);
   const { addToast } = useToast();
   const timeoutRefs = useRef<number[]>([]);
 
@@ -561,8 +563,17 @@ export default function KeyboardTab() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function save() {
+  async function save(confirmed = false) {
     if (!config) return;
+    const copilotAction = config.copilot_key.action;
+    const writesScancodeMap =
+      config.copilot_key.enabled &&
+      copilotAction.type === 'remap_to_key' &&
+      [0xa3, 0xa5, 0xa1, 0xa2, 0xa4, 0xa0, 0x14, 0x1b, 0x2e, 0x2f].includes(copilotAction.vk);
+    if (writesScancodeMap && !confirmed) {
+      setConfirmRemap(true);
+      return;
+    }
     setSaving(true);
     setApplying(true);
     try {
@@ -721,8 +732,26 @@ export default function KeyboardTab() {
         </p>
       </div>
 
+      <ConfirmDialog
+        open={confirmRemap}
+        title={t('keyboard.confirm.remapTitle')}
+        description={t('keyboard.confirm.remapDescription')}
+        confirmLabel={t('keyboard.confirm.confirm')}
+        cancelLabel={t('common.cancel')}
+        tone="danger"
+        onCancel={() => setConfirmRemap(false)}
+        onConfirm={() => {
+          setConfirmRemap(false);
+          void save(true);
+        }}
+      />
       <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
-        <button className="btn-primary" onClick={save} disabled={saving} style={{ minWidth: 140 }}>
+        <button
+          className="btn-primary"
+          onClick={() => void save()}
+          disabled={saving}
+          style={{ minWidth: 140 }}
+        >
           {applying
             ? t('keyboard.applying')
             : saving

@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { useToast } from '../contexts/ToastContext';
 import { useI18n } from '../hooks/useI18n';
 import { Icon } from './ui/icons';
+import { ConfirmDialog } from './ui/confirm-dialog';
 
 /** Regex matching one or more hex digits (no whitespace, no 0x prefix). */
 const HEX_RE = /^[0-9A-Fa-f]+$/;
@@ -37,6 +38,7 @@ export default function EcrDebugPanel() {
   const [count, setCount] = useState('32');
   const [result, setResult] = useState('');
   const [loading, setLoading] = useState(false);
+  const [confirmWriteOpen, setConfirmWriteOpen] = useState(false);
   const [ecLogOpen, setEcLogOpen] = useState(false);
   const [ecLog, setEcLog] = useState<EcLogDiagnostics | null>(null);
   const { addToast } = useToast();
@@ -107,16 +109,14 @@ export default function EcrDebugPanel() {
       return;
     }
 
-    // Confirmation dialog: writing to EC RAM can brick the device
-    const confirmed = window.confirm(t('ecrDebug.writeWarning'));
-    if (!confirmed) return;
+    setConfirmWriteOpen(true);
+  };
 
+  const handleConfirmedWrite = async () => {
+    setConfirmWriteOpen(false);
     setLoading(true);
     try {
-      await invoke('write_iot_hex', {
-        address,
-        hexData,
-      });
+      await invoke('write_iot_hex', { address, hexData });
       addToast({ message: t('ecrDebug.writeSuccess'), type: 'success' });
     } catch (e) {
       addToast({
@@ -147,6 +147,16 @@ export default function EcrDebugPanel() {
 
   return (
     <div className="card">
+      <ConfirmDialog
+        open={confirmWriteOpen}
+        title={t('ecrDebug.writeEcram')}
+        description={t('ecrDebug.writeWarning')}
+        confirmLabel={t('ecrDebug.writeButton')}
+        cancelLabel={t('common.cancel')}
+        tone="danger"
+        onConfirm={() => void handleConfirmedWrite()}
+        onCancel={() => setConfirmWriteOpen(false)}
+      />
       <h2 className="card-title">
         <Icon name="wrench" size={16} /> {t('ecrDebug.title')}
       </h2>

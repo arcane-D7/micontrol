@@ -13,6 +13,9 @@ export interface DialogProps {
   size?: 'sm' | 'md' | 'lg';
   closeLabel?: string;
   className?: string;
+  role?: 'dialog' | 'alertdialog';
+  describedBy?: string;
+  initialFocusRef?: { current: HTMLElement | null };
 }
 
 const FOCUSABLE =
@@ -35,6 +38,9 @@ export function Dialog({
   size = 'md',
   closeLabel = 'Fechar',
   className,
+  role = 'dialog',
+  describedBy,
+  initialFocusRef,
 }: DialogProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const restoreRef = useRef<HTMLElement | null>(null);
@@ -43,12 +49,14 @@ export function Dialog({
   useEffect(() => {
     if (!open) return;
     restoreRef.current = document.activeElement as HTMLElement | null;
-    const raf = requestAnimationFrame(() => panelRef.current?.focus());
+    const raf = requestAnimationFrame(() =>
+      (initialFocusRef?.current ?? panelRef.current)?.focus(),
+    );
     return () => {
       cancelAnimationFrame(raf);
       restoreRef.current?.focus?.();
     };
-  }, [open]);
+  }, [open, initialFocusRef]);
 
   const handleKeyDown = useCallback(
     (e: ReactKeyboardEvent) => {
@@ -94,9 +102,10 @@ export function Dialog({
       <div
         ref={panelRef}
         className={cx('mc-dialog', size !== 'md' && `mc-dialog--${size}`, className)}
-        role="dialog"
+        role={role}
         aria-modal="true"
         aria-labelledby={titleId}
+        aria-describedby={describedBy}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
       >

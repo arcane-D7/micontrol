@@ -18,6 +18,25 @@ beforeEach(() => {
 });
 
 describe('EC Log diagnostics', () => {
+  it('only writes EC RAM after the in-app confirmation', async () => {
+    render(<EcrDebugPanel />);
+    const addresses = screen.getAllByLabelText('Address (hex)');
+    fireEvent.change(addresses[1], { target: { value: '0xFE0B0300' } });
+    fireEvent.change(screen.getByLabelText('Hex data'), { target: { value: '01' } });
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Write' })[0]);
+    expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
+    expect(invoke).not.toHaveBeenCalledWith('write_iot_hex', expect.anything());
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Write' })[1]);
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith('write_iot_hex', {
+        address: '0xFE0B0300',
+        hexData: '01',
+      }),
+    );
+  });
+
   it('is opt-in and reports source and unavailability reason without reading on mount', async () => {
     render(<EcrDebugPanel />);
     expect(screen.getByRole('button', { name: 'Show EC Log diagnostics' })).toHaveAttribute(

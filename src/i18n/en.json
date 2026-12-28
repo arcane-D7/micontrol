@@ -72,6 +72,11 @@
     "noResults": "No destination matches “{query}”"
   },
   "keyboard": {
+    "confirm": {
+      "confirm": "Confirm",
+      "remapTitle": "Apply the permanent key change?",
+      "remapDescription": "This change writes a Windows key map and will only take effect after you restart the computer."
+    },
     "title": "Keyboard Remapper",
     "subtitle": "Remap the 3 special Xiaomi keys to custom actions",
     "loading": "Loading hotkey config…",
@@ -2079,6 +2084,17 @@
     "aboutDesc": "Safely removes temporary files, update caches, browser caches, and other unnecessary files. Locked files are skipped automatically. Browser caches require browsers to be closed for complete removal."
   },
   "face": {
+    "confirm": {
+      "confirm": "Confirm",
+      "passwordTitle": "Store the sign-in password?",
+      "passwordDescription": "The password will be stored securely to enable face unlock. Continue only if you trust this device.",
+      "installServiceTitle": "Install the face unlock service?",
+      "installServiceDescription": "The service needed to provide face unlock on Windows will be installed.",
+      "deleteTemplateTitle": "Delete face templates?",
+      "deleteTemplateDescription": "All face templates for {name} will be deleted. This cannot be undone.",
+      "removeModelsTitle": "Remove face models?",
+      "removeModelsDescription": "The downloaded face models, about 250 MB, will be removed. You can download them again later."
+    },
     "diagnostics_error": "Diagnostics error",
     "unsaved_changes": "Unsaved changes",
     "similarity_threshold": "Similarity threshold",

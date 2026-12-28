@@ -72,6 +72,11 @@
     "noResults": "Ningún destino coincide con «{query}»"
   },
   "keyboard": {
+    "confirm": {
+      "confirm": "Confirmar",
+      "remapTitle": "¿Aplicar el cambio permanente de tecla?",
+      "remapDescription": "Este cambio escribe un mapa de teclas de Windows y solo tendrá efecto tras reiniciar el equipo."
+    },
     "title": "Remapeo de Teclado",
     "subtitle": "Reasigna las 3 teclas especiales de Xiaomi a acciones personalizadas",
     "loading": "Cargando configuración de teclas…",
@@ -2079,6 +2084,17 @@
     "aboutDesc": "Elimina de forma segura archivos temporales, cachés de actualización, cachés de navegador y otros archivos innecesarios. Los archivos bloqueados se omiten automáticamente. Las cachés de navegador requieren que los navegadores estén cerrados para su eliminación completa."
   },
   "face": {
+    "confirm": {
+      "confirm": "Confirmar",
+      "passwordTitle": "¿Guardar la contraseña de inicio de sesión?",
+      "passwordDescription": "La contraseña se guardará de forma segura para permitir el desbloqueo facial. Continúa solo si confías en este dispositivo.",
+      "installServiceTitle": "¿Instalar el servicio de desbloqueo facial?",
+      "installServiceDescription": "Se instalará el servicio necesario para ofrecer el desbloqueo facial en Windows.",
+      "deleteTemplateTitle": "¿Eliminar las plantillas faciales?",
+      "deleteTemplateDescription": "Se eliminarán todas las plantillas faciales de {name}. Esta acción no se puede deshacer.",
+      "removeModelsTitle": "¿Quitar los modelos faciales?",
+      "removeModelsDescription": "Se quitarán los modelos faciales descargados, unos 250 MB. Podrás descargarlos de nuevo más adelante."
+    },
     "diagnostics_error": "Error de diagnóstico",
     "unsaved_changes": "Cambios sin guardar",
     "similarity_threshold": "Umbral de similitud",

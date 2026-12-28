@@ -6,6 +6,7 @@ import ToggleSwitch from '../../components/ToggleSwitch';
 import { PageHeader } from './PageHeader';
 import { t } from '../../hooks/useI18n';
 import { Icon } from '../../components/ui/icons';
+import { ConfirmDialog } from '../../components/ui/confirm-dialog';
 
 interface FaceStatus {
   service_installed: boolean;
@@ -102,6 +103,11 @@ function EnrollWizard({ onClose, onEnrolled }: { onClose: () => void; onEnrolled
   const [aspect, setAspect] = useState(16 / 9);
   const [camErr, setCamErr] = useState<string | null>(null);
   const [started, setStarted] = useState(false);
+  const [confirmation, setConfirmation] = useState<{
+    title: string;
+    description: string;
+    action: () => void;
+  } | null>(null);
   const timerRef = useRef<number | null>(null);
 
   // Load local Windows users for the dropdown (default: current user).
@@ -152,9 +158,17 @@ function EnrollWizard({ onClose, onEnrolled }: { onClose: () => void; onEnrolled
   };
 
   // ── Step 3: store password once (elevated) ─────────────────────────────
-  const savePassword = async (skip: boolean) => {
+  const savePassword = async (skip: boolean, confirmed = false) => {
     if (skip) {
       setStep('camera');
+      return;
+    }
+    if (!confirmed) {
+      setConfirmation({
+        title: t('face.confirm.passwordTitle'),
+        description: t('face.confirm.passwordDescription'),
+        action: () => void savePassword(false, true),
+      });
       return;
     }
     if (!password) {
@@ -699,6 +713,20 @@ function EnrollWizard({ onClose, onEnrolled }: { onClose: () => void; onEnrolled
           </>
         )}
       </div>
+      <ConfirmDialog
+        open={confirmation !== null}
+        title={confirmation?.title ?? ''}
+        description={confirmation?.description ?? ''}
+        confirmLabel={t('face.confirm.confirm')}
+        cancelLabel={t('common.cancel')}
+        tone="danger"
+        onCancel={() => setConfirmation(null)}
+        onConfirm={() => {
+          const action = confirmation?.action;
+          setConfirmation(null);
+          action?.();
+        }}
+      />
     </InfoModal>
   );
 }
@@ -717,6 +745,11 @@ export default function FaceUnlockTab() {
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [showMaintenance, setShowMaintenance] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const [confirmation, setConfirmation] = useState<{
+    title: string;
+    description: string;
+    action: () => void;
+  } | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -789,9 +822,13 @@ export default function FaceUnlockTab() {
     }
   };
 
-  const removeAllModels = async () => {
-    // Confirm before deleting downloaded models (~250 MB).
-    if (!window.confirm(t('face.maint.confirmRemove'))) {
+  const removeAllModels = async (confirmed = false) => {
+    if (!confirmed) {
+      setConfirmation({
+        title: t('face.confirm.removeModelsTitle'),
+        description: t('face.confirm.removeModelsDescription'),
+        action: () => void removeAllModels(true),
+      });
       return;
     }
     setBusy(true);
@@ -913,7 +950,15 @@ export default function FaceUnlockTab() {
 
   // Step 2 , install the service if missing, otherwise self-heal (sc failure +
   // restart) after a crash. No UAC prompt through the bridge.
-  const doServiceAction = async () => {
+  const doServiceAction = async (confirmed = false) => {
+    if (!svcInstalled && !confirmed) {
+      setConfirmation({
+        title: t('face.confirm.installServiceTitle'),
+        description: t('face.confirm.installServiceDescription'),
+        action: () => void doServiceAction(true),
+      });
+      return;
+    }
     setBusy(true);
     setMsg(null);
     try {
@@ -1787,6 +1832,22 @@ export default function FaceUnlockTab() {
         </div>
       )}
 
+      {confirmation && (
+        <ConfirmDialog
+          open
+          title={confirmation.title}
+          description={confirmation.description}
+          confirmLabel={t('face.confirm.confirm')}
+          cancelLabel={t('common.cancel')}
+          tone="danger"
+          onCancel={() => setConfirmation(null)}
+          onConfirm={() => {
+            const action = confirmation.action;
+            setConfirmation(null);
+            action();
+          }}
+        />
+      )}
       {/* Enroll wizard modal , single modal left in the flow */}
       {enrollOpen && (
         <EnrollWizard
@@ -1807,6 +1868,7 @@ function TemplateList({ compact = false }: { compact?: boolean }) {
     [],
   );
   const [busy, setBusy] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<string | null>(null);
 
   const loadTemplates = useCallback(async () => {
     try {
@@ -1850,38 +1912,56 @@ function TemplateList({ compact = false }: { compact?: boolean }) {
   }
 
   return (
-    <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
-      {profiles.map((p) => (
-        <li
-          key={p.name}
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            gap: 10,
-            padding: compact ? '6px 0' : 8,
-            borderBottom: '1px solid var(--border)',
-          }}
-        >
-          <div style={{ minWidth: 0 }}>
-            <b>{p.name}</b>{' '}
-            <span style={{ color: 'var(--text-dim)' }}>
-              {t('face.templates.count', { count: p.templates })}
-            </span>
-            {p.labels.length > 0 && (
-              <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{p.labels.join(', ')}</div>
-            )}
-          </div>
-          <button
-            className="btn btn-secondary btn-sm"
-            onClick={() => void deleteAll(p.name)}
-            disabled={busy}
-            style={{ fontSize: 12, padding: '4px 10px', flexShrink: 0 }}
+    <>
+      <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+        {profiles.map((p) => (
+          <li
+            key={p.name}
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: 10,
+              padding: compact ? '6px 0' : 8,
+              borderBottom: '1px solid var(--border)',
+            }}
           >
-            {t('face.templates.delete')}
-          </button>
-        </li>
-      ))}
-    </ul>
+            <div style={{ minWidth: 0 }}>
+              <b>{p.name}</b>{' '}
+              <span style={{ color: 'var(--text-dim)' }}>
+                {t('face.templates.count', { count: p.templates })}
+              </span>
+              {p.labels.length > 0 && (
+                <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                  {p.labels.join(', ')}
+                </div>
+              )}
+            </div>
+            <button
+              className="btn btn-secondary btn-sm"
+              onClick={() => setPendingDelete(p.name)}
+              disabled={busy}
+              style={{ fontSize: 12, padding: '4px 10px', flexShrink: 0 }}
+            >
+              {t('face.templates.delete')}
+            </button>
+          </li>
+        ))}
+      </ul>
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title={t('face.confirm.deleteTemplateTitle')}
+        description={t('face.confirm.deleteTemplateDescription', { name: pendingDelete ?? '' })}
+        confirmLabel={t('face.confirm.confirm')}
+        cancelLabel={t('common.cancel')}
+        tone="danger"
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => {
+          const name = pendingDelete;
+          setPendingDelete(null);
+          if (name) void deleteAll(name);
+        }}
+      />
+    </>
   );
 }

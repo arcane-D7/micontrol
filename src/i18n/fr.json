@@ -72,6 +72,11 @@
     "noResults": "Aucune destination ne correspond à « {query} »"
   },
   "keyboard": {
+    "confirm": {
+      "confirm": "Confirmer",
+      "remapTitle": "Appliquer la modification permanente de la touche ?",
+      "remapDescription": "Cette modification écrit une table de correspondance des touches Windows et ne prendra effet qu'après le redémarrage de l'ordinateur."
+    },
     "title": "Remappage du clavier",
     "subtitle": "Remappez les 3 touches spéciales Xiaomi à des actions personnalisées",
     "loading": "Chargement de la configuration…",
@@ -2079,6 +2084,17 @@
     "aboutDesc": "Supprime en toute sécurité les fichiers temporaires, caches de mise à jour, caches de navigateur et autres fichiers inutiles. Les fichiers verrouillés sont ignorés automatiquement. Les caches de navigateur nécessitent que les navigateurs soient fermés pour une suppression complète."
   },
   "face": {
+    "confirm": {
+      "confirm": "Confirmer",
+      "passwordTitle": "Enregistrer le mot de passe de connexion ?",
+      "passwordDescription": "Le mot de passe sera enregistré de manière sécurisée pour activer le déverrouillage facial. Continuez uniquement si vous faites confiance à cet appareil.",
+      "installServiceTitle": "Installer le service de déverrouillage facial ?",
+      "installServiceDescription": "Le service nécessaire au déverrouillage facial sous Windows sera installé.",
+      "deleteTemplateTitle": "Supprimer les modèles faciaux ?",
+      "deleteTemplateDescription": "Tous les modèles faciaux de {name} seront supprimés. Cette action est irréversible.",
+      "removeModelsTitle": "Supprimer les modèles faciaux ?",
+      "removeModelsDescription": "Les modèles faciaux téléchargés, environ 250 Mo, seront supprimés. Vous pourrez les télécharger à nouveau plus tard."
+    },
     "diagnostics_error": "Erreur de diagnostic",
     "unsaved_changes": "Modifications non enregistrées",
     "similarity_threshold": "Seuil de similarité",

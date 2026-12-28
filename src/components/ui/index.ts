@@ -6,6 +6,7 @@ export { Button, IconButton, type ButtonProps, type IconButtonProps } from './bu
 export { Switch, type SwitchProps } from './switch';
 export { Slider, type SliderProps } from './slider';
 export { Dialog, type DialogProps } from './dialog';
+export { ConfirmDialog, type ConfirmDialogProps } from './confirm-dialog';
 export { NavItem, NavGroup, type NavItemProps, type NavGroupProps } from './nav-item';
 export { Skeleton, SkeletonSwap, type SkeletonProps, type SkeletonShape } from './skeleton';
 export { Tooltip, type TooltipProps } from './tooltip';
