@@ -403,34 +403,9 @@ pub fn recover_screen_off_state() {
         remove_state();
         return;
     };
-    let restore = unsafe {
-        SetDisplayConfig(
-            paths.len() as u32,
-            paths.as_ptr().cast_mut().cast(),
-            modes.len() as u32,
-            modes.as_ptr().cast_mut().cast(),
-            SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_APPLY | SDC_ALLOW_CHANGES,
-        )
-    };
-    if restore == 0 {
-        log::info!("[display] screen off: stale state found, restored saved topology (rc=0)");
+    let outcome = restore_saved_topology(&paths, &modes);
+    if outcome.succeeded() {
         remove_state();
-        return;
-    }
-    let fallback = unsafe {
-        SetDisplayConfig(
-            0,
-            std::ptr::null_mut(),
-            0,
-            std::ptr::null_mut(),
-            SDC_TOPOLOGY_INTERNAL | SDC_APPLY,
-        )
-    };
-    if fallback == 0 {
-        log::info!("[display] screen off: stale state recovered with internal topology fallback");
-        remove_state();
-    } else {
-        log::warn!("[display] screen off: stale state recovery failed, saved={restore}, internal={fallback}");
     }
 }
 
@@ -483,6 +458,148 @@ unsafe fn query_config(flags: QUERY_DISPLAY_CONFIG_FLAGS) -> HardwareResult<Disp
     Err(HardwareError::Display(
         "QueryDisplayConfig: too many retries (display config keeps changing)".into(),
     ))
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct TopologyPath {
+    source_id: u32,
+    target_id: u32,
+    width: u32,
+    height: u32,
+}
+
+fn topologies_match(saved: &[TopologyPath], current: &[TopologyPath]) -> bool {
+    saved.len() == current.len()
+        && saved
+            .iter()
+            .zip(current)
+            .all(|(saved, current)| saved == current)
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum RestoreOutcome {
+    AlreadySaved,
+    RestoredExactly,
+    FallbackInternal,
+    Failed,
+}
+
+impl RestoreOutcome {
+    fn succeeded(self) -> bool {
+        !matches!(self, Self::Failed)
+    }
+}
+
+#[cfg(windows)]
+fn topology_paths(
+    paths: &[DISPLAYCONFIG_PATH_INFO],
+    modes: &[DISPLAYCONFIG_MODE_INFO],
+) -> Vec<TopologyPath> {
+    paths
+        .iter()
+        .map(|path| {
+            let mode_index = unsafe { path.sourceInfo.Anonymous.modeInfoIdx };
+            let dimensions = modes
+                .get(mode_index as usize)
+                .map(|mode| unsafe {
+                    let source = mode.Anonymous.sourceMode;
+                    (source.width, source.height)
+                })
+                .unwrap_or_default();
+            TopologyPath {
+                source_id: path.sourceInfo.id,
+                target_id: path.targetInfo.id,
+                width: dimensions.0,
+                height: dimensions.1,
+            }
+        })
+        .collect()
+}
+
+#[cfg(windows)]
+fn restore_saved_topology(
+    paths: &[DISPLAYCONFIG_PATH_INFO],
+    modes: &[DISPLAYCONFIG_MODE_INFO],
+) -> RestoreOutcome {
+    if let Ok(current) = unsafe { query_config(QDC_ONLY_ACTIVE_PATHS) } {
+        if topologies_match(
+            &topology_paths(paths, modes),
+            &topology_paths(&current.paths, &current.modes),
+        ) {
+            log::info!("[display] screen off: current topology already matches the saved snapshot");
+            return RestoreOutcome::AlreadySaved;
+        }
+    }
+
+    let strict = unsafe {
+        SetDisplayConfig(
+            paths.len() as u32,
+            paths.as_ptr().cast_mut().cast(),
+            modes.len() as u32,
+            modes.as_ptr().cast_mut().cast(),
+            SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_APPLY,
+        )
+    };
+    if strict == 0 {
+        return verify_saved_topology(paths, modes);
+    }
+    log::warn!("[display] screen off: strict exact restore failed with code {strict}");
+    let relaxed = unsafe {
+        SetDisplayConfig(
+            paths.len() as u32,
+            paths.as_ptr().cast_mut().cast(),
+            modes.len() as u32,
+            modes.as_ptr().cast_mut().cast(),
+            SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_APPLY | SDC_ALLOW_CHANGES,
+        )
+    };
+    if relaxed == 0 {
+        return verify_saved_topology(paths, modes);
+    }
+    log::warn!("[display] screen off: exact restore attempts failed with codes strict={strict}, allow_changes={relaxed}");
+    let fallback = unsafe {
+        SetDisplayConfig(
+            0,
+            std::ptr::null_mut(),
+            0,
+            std::ptr::null_mut(),
+            SDC_TOPOLOGY_INTERNAL | SDC_APPLY,
+        )
+    };
+    if fallback == 0 {
+        log::warn!("[display] screen off: exact restore failed, fell back to internal topology");
+        RestoreOutcome::FallbackInternal
+    } else {
+        log::warn!("[display] screen off: exact restore and internal topology fallback failed with codes strict={strict}, allow_changes={relaxed}, internal={fallback}");
+        RestoreOutcome::Failed
+    }
+}
+
+#[cfg(windows)]
+fn verify_saved_topology(
+    paths: &[DISPLAYCONFIG_PATH_INFO],
+    modes: &[DISPLAYCONFIG_MODE_INFO],
+) -> RestoreOutcome {
+    match unsafe { query_config(QDC_ONLY_ACTIVE_PATHS) } {
+        Ok(current) => {
+            let saved = topology_paths(paths, modes);
+            let actual = topology_paths(&current.paths, &current.modes);
+            if topologies_match(&saved, &actual) {
+                log::info!(
+                    "[display] screen off: saved topology restored exactly ({} path(s))",
+                    saved.len()
+                );
+                RestoreOutcome::RestoredExactly
+            } else {
+                log::warn!("[display] screen off: restore verification did not match saved topology (saved {} path(s), current {} path(s))", saved.len(), actual.len());
+                RestoreOutcome::Failed
+            }
+        }
+        Err(error) => {
+            log::warn!("[display] screen off: restore verification query failed: {error}");
+            RestoreOutcome::Failed
+        }
+    }
 }
 
 #[cfg(windows)]
@@ -612,38 +729,14 @@ pub fn turn_off_display() -> HardwareResult<()> {
     log::info!("[display] screen off: virtual-only={virtual_only}, waiting for Escape");
     wait_for_escape();
     #[cfg(windows)]
-    let restore = unsafe {
-        SetDisplayConfig(
-            saved.paths.len() as u32,
-            saved.paths.as_ptr().cast_mut().cast(),
-            saved.modes.len() as u32,
-            saved.modes.as_ptr().cast_mut().cast(),
-            SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_APPLY | SDC_ALLOW_CHANGES,
-        )
-    };
+    let restore = restore_saved_topology(&saved.paths, &saved.modes);
     #[cfg(not(windows))]
-    let restore = 1;
-    log::info!("[display] screen off: saved topology restore returned {restore}");
-    let internal = if restore == 0 {
-        0
-    } else {
-        let fallback = unsafe {
-            SetDisplayConfig(
-                0,
-                std::ptr::null_mut(),
-                0,
-                std::ptr::null_mut(),
-                SDC_TOPOLOGY_INTERNAL | SDC_APPLY,
-            )
-        };
-        log::info!("[display] screen off: internal topology fallback returned {fallback}");
-        fallback
-    };
-    if internal != 0 {
+    let restore = RestoreOutcome::Failed;
+    if !restore.succeeded() {
         drop(request);
-        return Err(HardwareError::Display(format!(
-            "Falha ao restaurar a topologia (código {internal})"
-        )));
+        return Err(HardwareError::Display(
+            "Falha ao restaurar a topologia do ecrã".into(),
+        ));
     }
     #[cfg(windows)]
     remove_state();
@@ -655,7 +748,7 @@ pub fn turn_off_display() -> HardwareResult<()> {
 mod tests {
     use super::{
         decode_state, encode_state, find_virtual_path_index, set_only_path_active,
-        DISPLAYCONFIG_PATH_ACTIVE,
+        topologies_match, RestoreOutcome, TopologyPath, DISPLAYCONFIG_PATH_ACTIVE,
     };
 
     #[repr(C)]
@@ -671,6 +764,50 @@ mod tests {
         width: u32,
         height: u32,
         refresh: u32,
+    }
+
+    #[test]
+    fn saved_topology_comparison_checks_paths_ids_and_dimensions() {
+        let saved = [
+            TopologyPath {
+                source_id: 0,
+                target_id: 2,
+                width: 1920,
+                height: 1080,
+            },
+            TopologyPath {
+                source_id: 1,
+                target_id: 4,
+                width: 2560,
+                height: 1440,
+            },
+        ];
+        assert!(topologies_match(&saved, &saved));
+        assert!(!topologies_match(&saved, &saved[..1]));
+        let changed_target = [
+            saved[0],
+            TopologyPath {
+                target_id: 5,
+                ..saved[1]
+            },
+        ];
+        assert!(!topologies_match(&saved, &changed_target));
+        let changed_dimensions = [
+            saved[0],
+            TopologyPath {
+                width: 1920,
+                height: 1080,
+                ..saved[1]
+            },
+        ];
+        assert!(!topologies_match(&saved, &changed_dimensions));
+    }
+
+    #[test]
+    fn fallback_and_already_saved_count_as_successful_restore_outcomes() {
+        assert!(RestoreOutcome::AlreadySaved.succeeded());
+        assert!(RestoreOutcome::FallbackInternal.succeeded());
+        assert!(!RestoreOutcome::Failed.succeeded());
     }
 
     #[test]
