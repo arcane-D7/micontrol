@@ -85,6 +85,72 @@ fn hq_readback_result(
     }
 }
 
+fn should_route_ec_write(ec_write_accepted: bool) -> bool {
+    !ec_write_accepted
+}
+
+fn qfan_readback_is_supported(ec_mode: u16) -> bool {
+    matches!(ec_mode, 2 | 3 | 4 | 9 | 0x0A)
+}
+
+fn ec_write_failure_message(mode: &str, error: &str, readback: Option<u16>) -> String {
+    format!("EC WMAA write for {mode} was not confirmed: {error}; readback={readback:?}")
+}
+
+fn apply_ec_performance_mode(
+    mode: PerformanceMode,
+    ec_mode: crate::hw::wmi_ec::EcPerformanceMode,
+) -> bool {
+    let direct = crate::hw::wmi_ec::set_performance_mode(ec_mode);
+    let mut error = direct.as_ref().err().map(ToString::to_string);
+    crate::hw::fan::invalidate_ec_mode_cache();
+    let mut readback =
+        tauri::async_runtime::block_on(crate::hw::fan::get_ec_active_mode()).map(|(raw, _)| raw);
+    let readback_supported = qfan_readback_is_supported(ec_mode as u16);
+    let mut accepted = direct.is_ok() && (!readback_supported || readback == Some(ec_mode as u16));
+
+    if should_route_ec_write(accepted) {
+        let mode_arg = serde_json::to_value(mode)
+            .ok()
+            .and_then(|value| value.as_str().map(str::to_owned));
+        let elevated = mode_arg.map(|mode| {
+            tauri::async_runtime::block_on(crate::elev_bridge::run_elevated(
+                "set_performance_mode",
+                serde_json::json!({ "mode": mode }),
+            ))
+        });
+        match elevated {
+            Some(Ok(_)) => {
+                crate::hw::fan::invalidate_ec_mode_cache();
+                readback = tauri::async_runtime::block_on(crate::hw::fan::get_ec_active_mode())
+                    .map(|(raw, _)| raw);
+                accepted = !readback_supported || readback == Some(ec_mode as u16);
+            }
+            Some(Err(e)) => {
+                error = Some(format!(
+                    "{}; elevated route failed: {e}",
+                    error.unwrap_or_default()
+                ))
+            }
+            None => error = Some("performance mode serialization failed".to_string()),
+        }
+    }
+
+    if !accepted {
+        log::warn!(
+            "{}",
+            ec_write_failure_message(
+                &format!("{mode:?}"),
+                error
+                    .as_deref()
+                    .unwrap_or("readback did not match requested mode"),
+                readback
+            )
+        );
+    }
+    accepted
+}
+
 /// Set the performance mode via WMI (HQWmiCommonInterface) + EC (MiInterface) + registry + overlay.
 /// Falls back to VHF, then registry-only if WMI is unavailable.
 ///
@@ -217,15 +283,7 @@ fn set_performance_mode_impl(
     #[cfg(windows)]
     let ec_write_accepted = {
         let ec_mode = mode.to_ec_mode();
-        match crate::hw::wmi_ec::set_performance_mode(ec_mode) {
-            Ok(()) => true,
-            Err(e) => {
-                log::warn!(
-                    "EC WMAA set_performance_mode({ec_mode:?}) failed , power limit unchanged: {e}"
-                );
-                false
-            }
-        }
+        apply_ec_performance_mode(mode, ec_mode)
     };
     #[cfg(not(windows))]
     let ec_write_accepted = false;
@@ -1015,6 +1073,29 @@ pub fn get_perf_debug() -> PerfDebugInfo {
 mod tests {
     use super::*;
     use crate::state::PerformanceMode;
+
+    #[test]
+    fn denied_direct_ec_write_routes_to_elevated_dispatcher() {
+        assert!(should_route_ec_write(false));
+        assert!(!should_route_ec_write(true));
+    }
+
+    #[test]
+    fn ec_write_uses_readback_only_for_qfan_values_firmware_exposes() {
+        assert!(!qfan_readback_is_supported(5));
+        assert!(!qfan_readback_is_supported(6));
+        assert!(!qfan_readback_is_supported(7));
+        assert!(!qfan_readback_is_supported(8));
+        assert!(qfan_readback_is_supported(9));
+    }
+
+    #[test]
+    fn elevated_ec_write_log_reports_unverified_readback() {
+        assert_eq!(
+            ec_write_failure_message("Turbo", "direct WMAA denied", Some(2)),
+            "EC WMAA write for Turbo was not confirmed: direct WMAA denied; readback=Some(2)"
+        );
+    }
 
     #[test]
     fn reapply_debounce_allows_first_and_after_cooldown_only() {

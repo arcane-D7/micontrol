@@ -100,6 +100,7 @@ enum ElevPhase {
     Dispatch = 5,
     Poll = 6,
     Uac = 7,
+    Direct = 8,
 }
 
 impl ElevPhase {
@@ -112,6 +113,7 @@ impl ElevPhase {
             5 => Self::Dispatch,
             6 => Self::Poll,
             7 => Self::Uac,
+            8 => Self::Direct,
             _ => Self::Start,
         }
     }
@@ -126,6 +128,7 @@ impl ElevPhase {
             Self::Dispatch => "scheduled-task dispatch",
             Self::Poll => "result poll",
             Self::Uac => "UAC fallback",
+            Self::Direct => "direct elevated dispatch",
         }
     }
 }
@@ -1081,6 +1084,30 @@ pub fn spawn_boot_summary() {
     });
 }
 
+fn failure_backend(phase: ElevPhase, allow_uac: bool) -> &'static str {
+    match phase {
+        ElevPhase::Pipe | ElevPhase::PipeRetry => "bridge pipe",
+        ElevPhase::Dispatch | ElevPhase::Poll => "scheduled task",
+        ElevPhase::Direct => "direct",
+        ElevPhase::Uac if allow_uac => "direct UAC",
+        ElevPhase::Start if cfg!(windows) => "scheduled task",
+        _ => "scheduled task",
+    }
+}
+
+fn failure_log_message(
+    cmd: &str,
+    backend: &str,
+    elapsed_ms: u128,
+    allow_uac: bool,
+    reason: impl std::fmt::Display,
+) -> String {
+    format!(
+        "Elevated command '{cmd}' failed via {backend} after {elapsed_ms} ms (uac_fallback={}): {reason}",
+        if allow_uac { "allowed" } else { "disabled by design for background commands (MIOT-38)" }
+    )
+}
+
 /// Measure, report and record an elevated call.
 ///
 /// Wrapper around [`run_elevated_inner`] so every exit path (including the
@@ -1185,14 +1212,15 @@ async fn run_elevated_impl(
         // reason and policy. Callers may log their own context too; this is the
         // canonical line for triage.
         log_rate_limited(true, cmd, |_| {
-            format!(
-                "Elevated command '{cmd}' failed after {} ms (uac_fallback={}): {reason}",
+            failure_log_message(
+                cmd,
+                failure_backend(
+                    ElevPhase::from_code(phase.load(Ordering::Relaxed)),
+                    allow_uac,
+                ),
                 elapsed.as_millis(),
-                if allow_uac {
-                    "allowed"
-                } else {
-                    "disabled by design for background commands (MIOT-38)"
-                }
+                allow_uac,
+                reason,
             )
         });
     }
@@ -1249,6 +1277,7 @@ async fn run_elevated_inner(
     if is_admin() {
         let args2 = args.clone();
         let cmd_static: &'static str = cmd;
+        set_phase(ElevPhase::Direct);
         return match crate::util::fixed_pool::run_blocking_timeout(
             remaining(poll_deadline),
             move || -> HardwareResult<Value> {
@@ -2570,6 +2599,24 @@ fn ensure_task_correct_path() -> TaskHealResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn failure_log_names_backend_and_command() {
+        assert_eq!(
+            failure_log_message("wmi_ec_read", "bridge pipe", 42, false, "WMI error"),
+            "Elevated command 'wmi_ec_read' failed via bridge pipe after 42 ms (uac_fallback=disabled by design for background commands (MIOT-38)): WMI error"
+        );
+    }
+
+    #[test]
+    fn failure_backend_tracks_dispatch_phase() {
+        assert_eq!(failure_backend(ElevPhase::Pipe, false), "bridge pipe");
+        assert_eq!(
+            failure_backend(ElevPhase::Dispatch, false),
+            "scheduled task"
+        );
+        assert_eq!(failure_backend(ElevPhase::Direct, false), "direct");
+    }
 
     #[test]
     fn bridge_command_error_returns_without_task_fallback() {
