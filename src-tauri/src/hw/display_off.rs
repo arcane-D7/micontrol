@@ -4,6 +4,79 @@ use crate::hw::errors::{HardwareError, HardwareResult};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::Duration;
 
+const STATE_MAGIC: &[u8; 8] = b"MCSDOFF1";
+const STATE_VERSION: u32 = 1;
+const STATE_HEADER_SIZE: usize = 8 + 5 * std::mem::size_of::<u32>();
+
+fn encode_state<P: Copy, M: Copy>(paths: &[P], modes: &[M]) -> Option<Vec<u8>> {
+    let path_count = u32::try_from(paths.len()).ok()?;
+    let mode_count = u32::try_from(modes.len()).ok()?;
+    let path_bytes = std::mem::size_of_val(paths);
+    let mode_bytes = std::mem::size_of_val(modes);
+    let mut bytes = Vec::with_capacity(
+        STATE_HEADER_SIZE
+            .checked_add(path_bytes)?
+            .checked_add(mode_bytes)?,
+    );
+    bytes.extend_from_slice(STATE_MAGIC);
+    for value in [
+        STATE_VERSION,
+        u32::try_from(std::mem::size_of::<P>()).ok()?,
+        u32::try_from(std::mem::size_of::<M>()).ok()?,
+        path_count,
+        mode_count,
+    ] {
+        bytes.extend_from_slice(&value.to_le_bytes());
+    }
+    let paths_raw = unsafe { std::slice::from_raw_parts(paths.as_ptr().cast::<u8>(), path_bytes) };
+    let modes_raw = unsafe { std::slice::from_raw_parts(modes.as_ptr().cast::<u8>(), mode_bytes) };
+    bytes.extend_from_slice(paths_raw);
+    bytes.extend_from_slice(modes_raw);
+    Some(bytes)
+}
+
+fn decode_state<P: Copy + Default, M: Copy + Default>(bytes: &[u8]) -> Option<(Vec<P>, Vec<M>)> {
+    if bytes.len() < STATE_HEADER_SIZE || &bytes[..8] != STATE_MAGIC {
+        return None;
+    }
+    let mut fields = [0u32; 5];
+    for (index, field) in fields.iter_mut().enumerate() {
+        let start = 8 + index * 4;
+        *field = u32::from_le_bytes(bytes[start..start + 4].try_into().ok()?);
+    }
+    if fields[0] != STATE_VERSION
+        || fields[1] as usize != std::mem::size_of::<P>()
+        || fields[2] as usize != std::mem::size_of::<M>()
+    {
+        return None;
+    }
+    let path_count = fields[3] as usize;
+    let mode_count = fields[4] as usize;
+    let path_bytes = path_count.checked_mul(std::mem::size_of::<P>())?;
+    let mode_bytes = mode_count.checked_mul(std::mem::size_of::<M>())?;
+    let expected = STATE_HEADER_SIZE
+        .checked_add(path_bytes)?
+        .checked_add(mode_bytes)?;
+    if bytes.len() != expected {
+        return None;
+    }
+    let mut paths = vec![P::default(); path_count];
+    let mut modes = vec![M::default(); mode_count];
+    unsafe {
+        std::ptr::copy_nonoverlapping(
+            bytes[STATE_HEADER_SIZE..].as_ptr(),
+            paths.as_mut_ptr().cast(),
+            path_bytes,
+        );
+        std::ptr::copy_nonoverlapping(
+            bytes[STATE_HEADER_SIZE + path_bytes..].as_ptr(),
+            modes.as_mut_ptr().cast(),
+            mode_bytes,
+        );
+    }
+    Some((paths, modes))
+}
+
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 static HOOK_THREAD_ID: AtomicU32 = AtomicU32::new(0);
 static ESC_SEEN: AtomicBool = AtomicBool::new(false);
@@ -263,6 +336,108 @@ fn set_only_path_active(flags: &mut [u32], active_index: usize) -> bool {
 }
 
 #[cfg(windows)]
+fn state_file() -> Option<std::path::PathBuf> {
+    std::env::var("LOCALAPPDATA")
+        .ok()
+        .filter(|value| !value.is_empty())
+        .map(|value| {
+            std::path::PathBuf::from(value)
+                .join("MiControl")
+                .join("screen_off_state.bin")
+        })
+}
+
+#[cfg(windows)]
+fn save_state(
+    paths: &[DISPLAYCONFIG_PATH_INFO],
+    modes: &[DISPLAYCONFIG_MODE_INFO],
+) -> HardwareResult<()> {
+    use std::io::Write;
+    let path = state_file()
+        .ok_or_else(|| HardwareError::Display("LOCALAPPDATA não está disponível".into()))?;
+    let parent = path
+        .parent()
+        .ok_or_else(|| HardwareError::Display("Caminho de estado inválido".into()))?;
+    std::fs::create_dir_all(parent)
+        .map_err(|e| HardwareError::Display(format!("Falha ao criar estado de ecrã: {e}")))?;
+    let bytes = encode_state(paths, modes)
+        .ok_or_else(|| HardwareError::Display("Snapshot de ecrã demasiado grande".into()))?;
+    let temp = parent.join(format!("screen_off_state.{}.tmp", std::process::id()));
+    let result = (|| -> std::io::Result<()> {
+        let mut file = std::fs::File::create(&temp)?;
+        file.write_all(&bytes)?;
+        file.sync_all()?;
+        std::fs::rename(&temp, &path)
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(&temp);
+    }
+    result.map_err(|e| HardwareError::Display(format!("Falha ao guardar estado de ecrã: {e}")))
+}
+
+#[cfg(windows)]
+fn remove_state() {
+    let Some(path) = state_file() else { return };
+    if let Err(error) = std::fs::remove_file(path) {
+        if error.kind() != std::io::ErrorKind::NotFound {
+            log::warn!("[display] screen off: could not remove state file: {error}");
+        }
+    }
+}
+
+#[cfg(windows)]
+pub fn recover_screen_off_state() {
+    let Some(path) = state_file() else { return };
+    let bytes = match std::fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
+        Err(error) => {
+            log::warn!("[display] screen off: could not read stale state: {error}");
+            return;
+        }
+    };
+    let Some((paths, modes)) =
+        decode_state::<DISPLAYCONFIG_PATH_INFO, DISPLAYCONFIG_MODE_INFO>(&bytes)
+    else {
+        log::warn!("[display] screen off: malformed stale state removed");
+        remove_state();
+        return;
+    };
+    let restore = unsafe {
+        SetDisplayConfig(
+            paths.len() as u32,
+            paths.as_ptr().cast_mut().cast(),
+            modes.len() as u32,
+            modes.as_ptr().cast_mut().cast(),
+            SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_APPLY | SDC_ALLOW_CHANGES,
+        )
+    };
+    if restore == 0 {
+        log::info!("[display] screen off: stale state found, restored saved topology (rc=0)");
+        remove_state();
+        return;
+    }
+    let fallback = unsafe {
+        SetDisplayConfig(
+            0,
+            std::ptr::null_mut(),
+            0,
+            std::ptr::null_mut(),
+            SDC_TOPOLOGY_INTERNAL | SDC_APPLY,
+        )
+    };
+    if fallback == 0 {
+        log::info!("[display] screen off: stale state recovered with internal topology fallback");
+        remove_state();
+    } else {
+        log::warn!("[display] screen off: stale state recovery failed, saved={restore}, internal={fallback}");
+    }
+}
+
+#[cfg(not(windows))]
+pub fn recover_screen_off_state() {}
+
+#[cfg(windows)]
 struct DisplayConfig {
     paths: Vec<DISPLAYCONFIG_PATH_INFO>,
     modes: Vec<DISPLAYCONFIG_MODE_INFO>,
@@ -409,6 +584,8 @@ pub fn turn_off_display() -> HardwareResult<()> {
     let saved = unsafe { query_config(QDC_ONLY_ACTIVE_PATHS) }?;
     let request = acquire_power_request()?;
     #[cfg(windows)]
+    save_state(&saved.paths, &saved.modes)?;
+    #[cfg(windows)]
     let virtual_only = apply_virtual_only();
     #[cfg(not(windows))]
     let virtual_only = false;
@@ -428,6 +605,8 @@ pub fn turn_off_display() -> HardwareResult<()> {
     if !virtual_only && external != 0 {
         log::warn!("[display] screen off: external topology fallback failed with code {external}");
         drop(request);
+        #[cfg(windows)]
+        remove_state();
         return Err(HardwareError::Display("Não foi possível ativar o ecrã virtual. Instale o Virtual Display Driver (dispositivo Root\\MttVDD) e tente novamente.".into()));
     }
     log::info!("[display] screen off: virtual-only={virtual_only}, waiting for Escape");
@@ -448,7 +627,7 @@ pub fn turn_off_display() -> HardwareResult<()> {
     let internal = if restore == 0 {
         0
     } else {
-        unsafe {
+        let fallback = unsafe {
             SetDisplayConfig(
                 0,
                 std::ptr::null_mut(),
@@ -456,22 +635,64 @@ pub fn turn_off_display() -> HardwareResult<()> {
                 std::ptr::null_mut(),
                 SDC_TOPOLOGY_INTERNAL | SDC_APPLY,
             )
-        }
+        };
+        log::info!("[display] screen off: internal topology fallback returned {fallback}");
+        fallback
     };
-    log::info!("[display] screen off: internal topology fallback returned {internal}");
     if internal != 0 {
         drop(request);
         return Err(HardwareError::Display(format!(
             "Falha ao restaurar a topologia (código {internal})"
         )));
     }
+    #[cfg(windows)]
+    remove_state();
     drop(request);
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{find_virtual_path_index, set_only_path_active, DISPLAYCONFIG_PATH_ACTIVE};
+    use super::{
+        decode_state, encode_state, find_virtual_path_index, set_only_path_active,
+        DISPLAYCONFIG_PATH_ACTIVE,
+    };
+
+    #[repr(C)]
+    #[derive(Clone, Copy, Debug, Default, PartialEq)]
+    struct TestPath {
+        id: u32,
+        flags: u32,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy, Debug, Default, PartialEq)]
+    struct TestMode {
+        width: u32,
+        height: u32,
+        refresh: u32,
+    }
+
+    #[test]
+    fn state_serialization_round_trip() {
+        let paths = [TestPath { id: 7, flags: 3 }, TestPath { id: 9, flags: 1 }];
+        let modes = [TestMode {
+            width: 1920,
+            height: 1080,
+            refresh: 60,
+        }];
+        let encoded = encode_state(&paths, &modes).unwrap();
+        let (decoded_paths, decoded_modes) = decode_state::<TestPath, TestMode>(&encoded).unwrap();
+        assert_eq!(decoded_paths, paths);
+        assert_eq!(decoded_modes, modes);
+    }
+
+    #[test]
+    fn state_serialization_rejects_truncated_file() {
+        let encoded =
+            encode_state(&[TestPath { id: 7, flags: 3 }], &[TestMode::default()]).unwrap();
+        assert!(decode_state::<TestPath, TestMode>(&encoded[..encoded.len() - 1]).is_none());
+    }
 
     #[test]
     fn finds_virtual_target_by_device_path_or_friendly_name() {

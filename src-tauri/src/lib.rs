@@ -898,6 +898,7 @@ pub fn run() {
             face_camera_preview_frame,
         ])
         .setup(|app| {
+            crate::hw::display_off::recover_screen_off_state();
             // S26-006: `--minimized` start (autostart / watchdog relaunch):
             // begin tray-only , hide the main window right away.
             if std::env::args().any(|a| a == "--minimized") {
