@@ -681,6 +681,36 @@
   ${EndIf}
   DetailPrint "Service verification complete."
 
+  ; Restaurar a escada de recuperação depois de todos os serviços terem sido
+  ; instalados/recriados. O instalador elevado tem a permissão SCM necessária.
+  ; Consultar SERVICE_NAME evita chamar `sc failure` para serviços opcionais ausentes.
+  nsExec::ExecToLog '"$SYSDIR\cmd.exe" /c ""$SYSDIR\sc.exe" query MiControlBridge | "$SYSDIR\findstr.exe" /c:"SERVICE_NAME" > NUL 2>&1"'
+  Pop $0
+  ${If} $0 = 0
+    nsExec::ExecToLog '"$SYSDIR\sc.exe" failure MiControlBridge reset= 86400 actions= restart/5000/restart/10000/restart/30000'
+    Pop $0
+    nsExec::ExecToLog '"$SYSDIR\sc.exe" qfailure MiControlBridge'
+    Pop $0
+  ${EndIf}
+
+  nsExec::ExecToLog '"$SYSDIR\cmd.exe" /c ""$SYSDIR\sc.exe" query IoTSvc | "$SYSDIR\findstr.exe" /c:"SERVICE_NAME" > NUL 2>&1"'
+  Pop $0
+  ${If} $0 = 0
+    nsExec::ExecToLog '"$SYSDIR\sc.exe" failure IoTSvc reset= 86400 actions= restart/5000/restart/10000/restart/30000'
+    Pop $0
+    nsExec::ExecToLog '"$SYSDIR\sc.exe" qfailure IoTSvc'
+    Pop $0
+  ${EndIf}
+
+  nsExec::ExecToLog '"$SYSDIR\cmd.exe" /c ""$SYSDIR\sc.exe" query MiControlFace | "$SYSDIR\findstr.exe" /c:"SERVICE_NAME" > NUL 2>&1"'
+  Pop $0
+  ${If} $0 = 0
+    nsExec::ExecToLog '"$SYSDIR\sc.exe" failure MiControlFace reset= 86400 actions= restart/5000/restart/10000/restart/30000'
+    Pop $0
+    nsExec::ExecToLog '"$SYSDIR\sc.exe" qfailure MiControlFace'
+    Pop $0
+  ${EndIf}
+
   DetailPrint "Hardware configuration complete."
 !macroend
 
