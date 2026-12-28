@@ -5,6 +5,20 @@ All notable changes to miPC will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.33] - 2026-12-28
+
+### Added
+
+- **Modal de confirmação do MiControl para ações perigosas** (`ConfirmDialog` sobre o `Dialog` existente: Cancelar com foco inicial, Esc e clique fora cancelam, Confirmar só por clique explícito). Ligada à escrita crua de EC/IoT (`write_iot_hex` no painel ECR), à password de sessão do Face Unlock, à instalação/reparação do serviço facial, a apagar um template facial, a remover modelos faciais e a gravar um remap da tecla Copilot que escreve o scancode map e exige reinício. Toggles reversíveis (brilho, volume, modo, bateria, HDR, toques) ficam a um clique. Chaves novas nos 4 idiomas.
+
+### Changed
+
+- **Zero UAC.** Toda a elevação passa pela ponte MiControlBridge: `run_elevated` deixou de poder levantar UAC (todos os pontos de entrada usam `allow_uac=false`, a variável de debug já não o liga), o caminho automático do modo de desempenho (startup, AC/DC, tampa, resume) e o atalho de modo deixaram de ter escada com consentimento, e o poll do adapter power perdeu a variante UAC. Removidos os helpers `runas`/`ShellExecuteExW`, o comando `relaunch_as_admin` e o hook `relaunchAsAdmin` (código morto depois disso). Novo gate `scripts/check-uac-policy.mjs` (health-check passa a 22 passos) que falha se `run_elevated(`, `ShellExecuteExW` ou o verbo `runas` reaparecerem no código, com allowlist vazia e auto-teste.
+
+### Fixed
+
+- **MiControlBridge: pool de dispatch de 2 para 4 threads fixas.** No pico do arranque um `read_thermal_readings` de 14,8 s ocupava metade do pool e os outros pedidos elevados expiravam aos 7-15 s, empurrando o reapply para a escada de elevação (o que em 28/12 acabou num pedido de UAC que deixou o desktop seguro ativo e bloqueou `SetDisplayConfig` com código 5 durante 2 minutos). Sem churn de threads: as 4 são longas e nunca saem.
+
 ## [0.2.32] - 2026-12-28
 
 ### Fixed
