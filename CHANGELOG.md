@@ -5,6 +5,13 @@ All notable changes to miPC will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.32] - 2026-12-28
+
+### Fixed
+
+- **Ações de recuperação (SCM) dos três serviços.** O instalador passa a repor, no fim do POSTINSTALL, `sc failure <serviço> reset= 86400 actions= restart/5000/restart/10000/restart/30000` para MiControlBridge, IoTSvc e MiControlFace (só se existirem), com `sc qfailure` no log. É o único contexto que consegue: o SDDL por omissão destes serviços só dá `SERVICE_CHANGE_CONFIG` aos Administradores (o ACE do SYSTEM é `CCLCSWRPWPDTLOCRRC`, sem `DC`), pelo que qualquer processo SYSTEM (bridge, tarefa elevada, o próprio ecram_service) recebia `Access is denied` ao chamar `ChangeServiceConfig2W`. Revertidos o `ensure_iot_service` via bridge-only e a chamada de arranque da app que não podiam funcionar.
+- O `ecram_service` lê as ações configuradas antes de tentar escrever e, no erro, volta a ler: deixa de registar `recovery actions NOT configured` quando a escada já lá está (novo log `ações de recuperação já configuradas (lidas): ...`).
+
 ## [0.2.31] - 2026-12-28
 
 ### Added
