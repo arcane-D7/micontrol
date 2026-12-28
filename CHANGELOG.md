@@ -5,6 +5,12 @@ All notable changes to miPC will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.30] - 2026-12-28
+
+### Fixed
+
+- **O desligar do ecrã repõe exatamente a topologia que existia antes** (só portátil, estendido com monitores externos, clone ou o que estava ativo). O restore, no Esc e na recuperação no arranque, passa por um único helper `restore_saved_topology`: se a topologia atual já for igual ao snapshot não mexe; tenta primeiro o restore estrito (`SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_APPLY`, sem `SDC_ALLOW_CHANGES`); só se falhar repete com `SDC_ALLOW_CHANGES`; só se ambos falharem recorre a `SDC_TOPOLOGY_INTERNAL` e registra-o como fallback explícito. Depois de restaurar confirma que os caminhos ativos (source id, target id, largura e altura) coincidem com o snapshot e só então apaga o estado. Logs: `saved topology restored exactly (N path(s))`, `current topology already matches the saved snapshot`, ou um warn com a diferença.
+
 ## [0.2.29] - 2026-12-28
 
 ### Fixed
