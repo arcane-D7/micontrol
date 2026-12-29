@@ -5,6 +5,12 @@ All notable changes to miPC will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.35] - 2026-12-29
+
+### Fixed
+
+- **Banner On/Off Charge instantâneo.** O listener de AC/DC era um poll de 5 s sobre a bateria por WMI (query lenta, chegou a estourar os 3 s), daí os até ~3 s de atraso. Agora a janela de notificações de energia (`hw/power_listener.rs`, a mesma do lid) registra também o `GUID_ACDC_POWER_SOURCE` e, quando o Windows avisa da troca AC/DC, a transição é aplicada na hora sem leitura WMI: banner, hook, reapply do modo e limite de carga, com log da latência em ms (notificação até banner). O tick de 5 s fica como rede de segurança e passa a decidir o AC por `GetSystemPowerStatus` (barato) em vez da query WMI. Testes do parser do payload, do fallback e do dedupe entre notificação e tick.
+
 ## [0.2.34] - 2026-12-29
 
 ### Changed
