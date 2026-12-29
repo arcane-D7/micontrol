@@ -5,6 +5,12 @@ All notable changes to miPC will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.34] - 2026-12-29
+
+### Changed
+
+- **Banners OSD (microfone, modo de desempenho, energia On/Off Charge e luz do teclado) com o conteúdo distribuído ao longo do pill.** Deixaram de usar terços fixos e texto centrado (ícone em x=140, texto em x=280 num pill de 420): agora as larguras são medidas em GDI por estado e o layout é space-between dentro de uma caixa com inset de 56 px (o fim do pill é um semicírculo de raio 75), com o ícone colado à esquerda e o bloco de texto alinhado à direita em x=364; texto demasiado longo é cortado com reticências. A luz do teclado passa a ocupar a mesma caixa (rótulo em x=56, barra de x=56 a x=364, percentagem alinhada à direita), sem coluna centrada e com os cantos vazios. Testes de simetria, clamping e geometria do teclado.
+
 ## [0.2.33] - 2026-12-28
 
 ### Added
