@@ -67,6 +67,7 @@ const PBT_APMSUSPEND: u32 = 4;
 /// reviewable. Data byte: non-zero = lid open, zero = lid closed.
 const GUID_LIDSWITCH_STATE_CHANGE: GUID =
     GUID::from_u128(0xBA3E_0F4D_B817_4094_A2D1_D563_79E6_A0F3);
+const GUID_ACDC_POWER_SOURCE: GUID = GUID::from_u128(0x5D3E_9A59_E9D5_4B00_A6BD_FF34_FF51_6548);
 
 /// Lid state as reported by the OS. `Unknown` until the first notification.
 const LID_UNKNOWN: u8 = 0;
@@ -105,6 +106,15 @@ fn lid_state_from_setting(setting: &GUID, data: &[u8]) -> Option<bool> {
     }
     let first = *data.first()?;
     Some(first != 0)
+}
+
+fn ac_source_from_payload(data: &[u8]) -> Option<Option<bool>> {
+    let source = u32::from_le_bytes(data.get(..4)?.try_into().ok()?);
+    Some(match source {
+        0 => Some(true),
+        1 => Some(false),
+        _ => None,
+    })
 }
 
 /// Persist a transition and return `(previous, current)` as option-bools.
@@ -328,6 +338,36 @@ pub fn start_power_listener() {
                 },
             );
             log_lid_registration(&outcome);
+            let ac_outcome = register_lid_notifications_with(
+                || {
+                    RegisterPowerSettingNotification(
+                        hwnd,
+                        &GUID_ACDC_POWER_SOURCE,
+                        DEVICE_NOTIFY_WINDOW_HANDLE,
+                    )
+                    .map(|handle| handle.0)
+                    .map_err(|e| e.code().0 as u32)
+                },
+                || {
+                    let mut registration: *mut core::ffi::c_void = std::ptr::null_mut();
+                    let rc = PowerSettingRegisterNotification(
+                        &GUID_ACDC_POWER_SOURCE,
+                        DEVICE_NOTIFY_WINDOW_HANDLE,
+                        hwnd,
+                        &mut registration,
+                    );
+                    if rc.0 == 0 {
+                        Ok(registration as isize)
+                    } else {
+                        Err(rc.0)
+                    }
+                },
+            );
+            log::info!(
+                target: "hw::power_listener",
+                "[ac] ACDC power-source notifications: {}",
+                ac_outcome.registration.describe()
+            );
 
             log::info!("[power_listener] Listening for power events");
 
@@ -352,6 +392,22 @@ extern "system" fn window_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPA
         let event_type = wparam.0 as u32;
 
         if event_type == PBT_POWERSETTINGCHANGE {
+            if let Some(source) = unsafe { ac_source_from_lparam(lparam) } {
+                let received = std::time::Instant::now();
+                let Some(plugged) = source.or_else(system_is_plugged) else {
+                    return LRESULT(1);
+                };
+                log::info!(
+                    target: "hw::power_listener",
+                    "[ac] {}{}",
+                    if plugged { "AC" } else { "DC" },
+                    source.map_or_else(
+                        || " (source=unknown, system status)".to_string(),
+                        |value| format!(" (source={})", if value { 0 } else { 1 })
+                    )
+                );
+                crate::hw::iot_events::apply_ac_source(plugged, received);
+            }
             // SAFETY: `lParam` is the `POWERBROADCAST_SETTING` the OS built for
             // this message; `lid_from_lparam` validates the pointer and length.
             if let Some(open) = unsafe { lid_from_lparam(lparam) } {
@@ -413,6 +469,36 @@ unsafe fn lid_from_lparam(lparam: LPARAM) -> Option<bool> {
         return None;
     }
     lid_state_from_setting(&setting.PowerSetting, &setting.Data)
+}
+
+unsafe fn ac_source_from_lparam(lparam: LPARAM) -> Option<Option<bool>> {
+    if lparam.0 == 0 {
+        return None;
+    }
+    let setting = &*(lparam.0 as *const POWERBROADCAST_SETTING);
+    if setting.PowerSetting != GUID_ACDC_POWER_SOURCE {
+        return None;
+    }
+    ac_source_from_payload(std::slice::from_raw_parts(
+        setting.Data.as_ptr(),
+        setting.DataLength as usize,
+    ))
+}
+
+fn system_is_plugged() -> Option<bool> {
+    use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+    unsafe {
+        let mut status = std::mem::zeroed::<SYSTEM_POWER_STATUS>();
+        if GetSystemPowerStatus(&mut status).is_ok() {
+            match status.ACLineStatus {
+                0 => Some(false),
+                1 => Some(true),
+                _ => None,
+            }
+        } else {
+            None
+        }
+    }
 }
 
 /// Log one thermal snapshot next to a lid transition.
@@ -499,6 +585,16 @@ mod tests {
             lid_state_from_setting(&GUID_LIDSWITCH_STATE_CHANGE, &[2]),
             Some(true)
         );
+    }
+
+    #[test]
+    fn acdc_payload_requires_dword_and_maps_power_sources() {
+        assert_eq!(ac_source_from_payload(&[]), None);
+        assert_eq!(ac_source_from_payload(&[0, 0]), None);
+        assert_eq!(ac_source_from_payload(&[0, 0, 0, 0]), Some(Some(true)));
+        assert_eq!(ac_source_from_payload(&[1, 0, 0, 0]), Some(Some(false)));
+        assert_eq!(ac_source_from_payload(&[2, 0, 0, 0]), Some(None));
+        assert_eq!(ac_source_from_payload(&[7, 0, 0, 0]), Some(None));
     }
 
     #[test]

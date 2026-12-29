@@ -295,7 +295,11 @@ async fn poll_and_apply() {
         return;
     }
 
-    let info = match crate::util::fixed_pool::run_blocking_timeout(
+    let ac_now = system_is_plugged();
+    if let Some(plugged) = ac_now {
+        apply_ac_transition(&cfg, plugged, None, None);
+    }
+    let mut info = match crate::util::fixed_pool::run_blocking_timeout(
         BATTERY_POLL_TIMEOUT,
         crate::hw::battery::get_battery_info,
     )
@@ -303,57 +307,99 @@ async fn poll_and_apply() {
     {
         Ok(Ok(info)) => info,
         Ok(Err(e)) => {
-            log::debug!("[iot_events] battery poll failed (skipping tick): {e}");
+            log::debug!("[iot_events] battery poll failed (skipping battery fields): {e}");
             return;
         }
         Err(e) => {
             log_poll_problem(&format!(
-                "[iot_events] battery poll exceeded {} ms (skipping tick): {e}",
+                "[iot_events] battery poll exceeded {} ms (skipping battery fields): {e}",
                 BATTERY_POLL_TIMEOUT.as_millis()
             ));
             return;
         }
     };
+    info.is_plugged = ac_now.unwrap_or(info.is_plugged);
 
     apply_battery_snapshot(&cfg, &info);
+}
+
+fn system_is_plugged() -> Option<bool> {
+    use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+    unsafe {
+        let mut status = std::mem::zeroed::<SYSTEM_POWER_STATUS>();
+        if GetSystemPowerStatus(&mut status).is_ok() {
+            match status.ACLineStatus {
+                0 => Some(false),
+                1 => Some(true),
+                _ => None,
+            }
+        } else {
+            None
+        }
+    }
+}
+
+fn ac_transition_needed(last: Option<bool>, current: bool) -> bool {
+    last.is_some_and(|previous| previous != current)
+}
+
+fn record_ac_state(last: &mut Option<bool>, current: bool) -> bool {
+    let changed = ac_transition_needed(*last, current);
+    *last = Some(current);
+    changed
+}
+
+fn apply_ac_transition(
+    cfg: &IotEventsConfig,
+    ac_now: bool,
+    source: Option<&str>,
+    received: Option<std::time::Instant>,
+) -> bool {
+    let mut last_ac = state().last_ac.write().unwrap();
+    let changed = record_ac_state(&mut last_ac, ac_now);
+    if changed {
+        let source_label = source.map_or(String::new(), |value| format!(" (source={value})"));
+        log::info!("[iot_events] AC transition: plugged={ac_now}{source_label}");
+        if cfg.notify_ac_dc {
+            show_power_notification(if ac_now {
+                "power_ac_on"
+            } else {
+                "power_ac_off"
+            });
+            if let Some(received) = received {
+                log::info!(
+                    target: "hw::power_listener",
+                    "[ac] banner shown in {} ms after the power notification",
+                    received.elapsed().as_millis()
+                );
+            }
+        }
+        let reason = if ac_now { "ac_on" } else { "ac_off" };
+        fire_hook(reason);
+        if ac_now {
+            tauri::async_runtime::spawn(async {
+                crate::hw::charging::reconcile_charge_limit_with("ac_plug", true).await;
+            });
+        }
+        crate::hw::performance::spawn_reapply_saved_mode(reason);
+    }
+    *last_ac = Some(ac_now);
+    changed
+}
+
+/// Apply an OS AC/DC notification without waiting for the battery WMI query.
+pub fn apply_ac_source(plugged: bool, received: std::time::Instant) {
+    let cfg = IotEventsConfig::load();
+    if cfg.enabled {
+        apply_ac_transition(&cfg, plugged, Some("notification"), Some(received));
+    }
 }
 
 fn apply_battery_snapshot(cfg: &IotEventsConfig, info: &crate::hw::battery::BatteryInfo) {
     let ac_now = info.is_plugged;
     let charging_now = info.is_charging;
     let level_now = info.level;
-
-    let mut ac_transition_reason = None;
-    {
-        let mut last_ac = state().last_ac.write().unwrap();
-        if let Some(prev) = *last_ac {
-            if prev != ac_now {
-                log::info!("[iot_events] AC transition: plugged={ac_now}");
-                if cfg.notify_ac_dc {
-                    show_power_notification(if ac_now {
-                        "power_ac_on"
-                    } else {
-                        "power_ac_off"
-                    });
-                }
-                let reason = if ac_now { "ac_on" } else { "ac_off" };
-                fire_hook(reason);
-                ac_transition_reason = Some(reason);
-                // The EC drops the charging limit on power-source changes.
-                // Plugging in is when a missing limit costs charge, so re-assert
-                // it right away instead of waiting for the 5 min poll window.
-                if ac_now {
-                    tauri::async_runtime::spawn(async {
-                        crate::hw::charging::reconcile_charge_limit_with("ac_plug", true).await;
-                    });
-                }
-            }
-        }
-        *last_ac = Some(ac_now);
-    }
-    if let Some(reason) = ac_transition_reason {
-        crate::hw::performance::spawn_reapply_saved_mode(reason);
-    }
+    apply_ac_transition(cfg, ac_now, None, None);
 
     // , Charging transition ─────────────────────────────────────────────────
     {
@@ -474,6 +520,14 @@ mod tests {
         ));
         assert!(parse_mode("nonsense").is_none());
         assert!(parse_mode("").is_none());
+    }
+
+    #[test]
+    fn notification_and_wmi_tick_dedupe_but_opposite_transition_fires() {
+        let mut last = Some(false);
+        assert!(record_ac_state(&mut last, true));
+        assert!(!record_ac_state(&mut last, true));
+        assert!(record_ac_state(&mut last, false));
     }
 
     #[test]
