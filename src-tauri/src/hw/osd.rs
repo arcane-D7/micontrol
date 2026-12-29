@@ -19,11 +19,11 @@ use windows::core::w;
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     BeginPaint, CreateFontW, CreateSolidBrush, DeleteObject, EndPaint, FillRect, GetMonitorInfoW,
-    GetStockObject, InvalidateRect, MonitorFromPoint, RoundRect, SelectObject, SetBkMode,
-    SetGraphicsMode, SetTextAlign, SetTextColor, SetWorldTransform, TextOutW, CLIP_DEFAULT_PRECIS,
-    DEFAULT_CHARSET, GM_ADVANCED, GM_COMPATIBLE, HBRUSH, HDC, HGDIOBJ, MONITORINFO,
-    MONITOR_DEFAULTTOPRIMARY, NULL_BRUSH, NULL_PEN, OUT_DEFAULT_PRECIS, PAINTSTRUCT, TA_CENTER,
-    TA_LEFT, TRANSPARENT, XFORM,
+    GetStockObject, GetTextExtentPoint32W, InvalidateRect, MonitorFromPoint, RoundRect,
+    SelectObject, SetBkMode, SetGraphicsMode, SetTextAlign, SetTextColor, SetWorldTransform,
+    TextOutW, CLIP_DEFAULT_PRECIS, DEFAULT_CHARSET, GM_ADVANCED, GM_COMPATIBLE, HBRUSH, HDC,
+    HGDIOBJ, MONITORINFO, MONITOR_DEFAULTTOPRIMARY, NULL_BRUSH, NULL_PEN, OUT_DEFAULT_PRECIS,
+    PAINTSTRUCT, TA_CENTER, TA_LEFT, TA_RIGHT, TRANSPARENT, XFORM,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -104,6 +104,73 @@ const CORNER_R: i32 = 46; // = OSD_H/2 → perfect pill
 const NOTIF_W: i32 = 420; // notification pill width  (2.5× fonts)
 const NOTIF_H: i32 = 150; // notification pill height (2.5× fonts)
 const NOTIF_R: i32 = NOTIF_H / 2; // = 75 → perfect pill corners
+const H_PAD: i32 = 56; // clears the pill's curved end by 44 px
+const NOTIF_GAP: i32 = 24;
+const KBD_BAR_H: i32 = 10;
+const KBD_BAR_Y: i32 = 94;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct NotificationLayout {
+    icon_center_x: i32,
+    text_anchor_x: i32,
+    text_width: i32,
+    min_gap: i32,
+    used_fallback: bool,
+}
+
+/// Place two measured blocks at the ends of the padded content box.
+/// Overlong text is assigned the remaining width and must be ellipsized by the renderer.
+fn notification_layout(
+    width: i32,
+    icon_width: i32,
+    measured_text_width: i32,
+    inset: i32,
+    min_gap: i32,
+) -> NotificationLayout {
+    let content_left = inset;
+    let content_right = width - inset;
+    let available_text = (content_right - content_left - icon_width.max(0) - min_gap.max(0)).max(0);
+    let text_width = measured_text_width.max(0).min(available_text);
+    NotificationLayout {
+        icon_center_x: content_left + icon_width / 2,
+        text_anchor_x: content_right,
+        text_width,
+        min_gap,
+        used_fallback: measured_text_width > available_text,
+    }
+}
+
+fn text_width(hdc: HDC, text: &[u16]) -> i32 {
+    let mut size = windows::Win32::Foundation::SIZE::default();
+    let _ = unsafe { GetTextExtentPoint32W(hdc, text, &mut size) };
+    size.cx
+}
+
+fn fit_text(hdc: HDC, text: &[u16], max_width: i32) -> Vec<u16> {
+    if max_width <= 0 {
+        return Vec::new();
+    }
+    if text_width(hdc, text) <= max_width {
+        return text.to_vec();
+    }
+    let ellipsis = [0x2026u16];
+    let mut low = 0usize;
+    let mut high = text.len();
+    while low < high {
+        let mid = (low + high).div_ceil(2);
+        let mut candidate = text[..mid].to_vec();
+        candidate.extend_from_slice(&ellipsis);
+        if text_width(hdc, &candidate) <= max_width {
+            low = mid;
+        } else {
+            high = mid - 1;
+        }
+    }
+    let mut fitted = text[..low].to_vec();
+    fitted.extend_from_slice(&ellipsis);
+    fitted
+}
+
 const BAR_X: i32 = 64;
 const BAR_END: i32 = 354; // OSD_W - 14
 const BAR_H: i32 = 8; // original 6 × 1.15 × 1.20
@@ -622,21 +689,76 @@ fn keyboard_level_info(raw: u8) -> (i32, &'static str) {
 ///                             [████████░░░░░░]  50% (bar + percentage)
 ///                             Medium               (small, muted-gray)
 ///
+/// Draw a measured icon and two-line notification block with balanced spacing.
+unsafe fn draw_side_notification(
+    hdc: HDC,
+    icon_cp: u16,
+    title: &str,
+    state: &str,
+    accent: COLORREF,
+) {
+    const ICN_SZ: i32 = 67;
+    let title_u16: Vec<u16> = title.encode_utf16().collect();
+    let state_u16: Vec<u16> = state.encode_utf16().collect();
+
+    let icon_font = new_mdl2_font(ICN_SZ);
+    let old_icon_font = SelectObject(hdc, icon_font);
+    let icon_w = text_width(hdc, &[icon_cp]);
+    SelectObject(hdc, old_icon_font);
+
+    let title_font = new_segoe_font(-20, 400);
+    let state_font = new_segoe_font(-37, 700);
+    let old_title_font = SelectObject(hdc, title_font);
+    let title_w = text_width(hdc, &title_u16);
+    SelectObject(hdc, old_title_font);
+    let old_state_font = SelectObject(hdc, state_font);
+    let state_w = text_width(hdc, &state_u16);
+    SelectObject(hdc, old_state_font);
+    let layout = notification_layout(NOTIF_W, icon_w, title_w.max(state_w), H_PAD, NOTIF_GAP);
+
+    let _ = SetTextAlign(hdc, TA_CENTER);
+    SetTextColor(hdc, accent);
+    let old_icon_font = SelectObject(hdc, icon_font);
+    let _ = TextOutW(
+        hdc,
+        layout.icon_center_x,
+        (NOTIF_H - ICN_SZ) / 2,
+        &[icon_cp],
+    );
+    SelectObject(hdc, old_icon_font);
+
+    let _ = SetTextAlign(hdc, TA_RIGHT);
+    SetTextColor(hdc, TEXT2_CLR);
+    let old_title_font = SelectObject(hdc, title_font);
+    let title_draw = if layout.used_fallback {
+        fit_text(hdc, &title_u16, layout.text_width)
+    } else {
+        title_u16
+    };
+    let _ = TextOutW(hdc, layout.text_anchor_x, 42, &title_draw);
+    SelectObject(hdc, old_title_font);
+
+    SetTextColor(hdc, accent);
+    let old_state_font = SelectObject(hdc, state_font);
+    let state_draw = if layout.used_fallback {
+        fit_text(hdc, &state_u16, layout.text_width)
+    } else {
+        state_u16
+    };
+    let _ = TextOutW(hdc, layout.text_anchor_x, 70, &state_draw);
+    SelectObject(hdc, old_state_font);
+    let _ = SetTextAlign(hdc, TA_CENTER);
+    let _ = DeleteObject(icon_font);
+    let _ = DeleteObject(title_font);
+    let _ = DeleteObject(state_font);
+}
+
 /// # Safety
 ///
 /// hwnd must be a valid window handle created by CreateWindowExW. Calls Win32
 /// GDI functions (BeginPaint, CreateSolidBrush, SelectObject, RoundRect, etc.)
 /// which require a valid HDC obtained from BeginPaint. All GDI resources are
 /// cleaned up before the function returns.
-///
-/// Mic layout  (368 × 92 pill):
-///   [mic icon 40 px, coloured]   Microphone  (small, muted-gray)
-///                                Muted / Active  (large, bold, coloured)
-///
-/// Keyboard layout:
-///   [kbd icon 28 px, white]   Keyboard Light       (small, muted-gray)
-///                             [████████░░░░░░]  50% (bar + percentage)
-///                             Medium               (small, muted-gray)
 unsafe fn paint_notification(hwnd: HWND) {
     let mode = *state().mode.lock().unwrap();
     let icon_cp = *state().notif_icon.lock().unwrap() as u16;
@@ -669,111 +791,30 @@ unsafe fn paint_notification(hwnd: HWND) {
     let _ = DeleteObject(HGDIOBJ(br_bg.0));
 
     SetBkMode(hdc, TRANSPARENT);
-    let _ = SetTextAlign(hdc, TA_CENTER); // centre all text horizontally at CX
-    const CX: i32 = NOTIF_W / 2; // = 210
+    const CX: i32 = NOTIF_W / 2;
 
     if mode == 1 || mode == 2 {
-        // ── Mic mute / active ─────────────────────────────────────────────────
-        // Side-by-side, space-evenly: 420 / 3 = 140 → icon at X=140, text at X=280.
-        // Both vertically centred , icon centre ≈ Y 74, text block centre ≈ Y 75.
-        const ICN_SZ: i32 = 67;
-        const CX_R: i32 = 280; // centre of right text zone
         let accent = if mode == 1 {
             rgb(210, 80, 80)
         } else {
             rgb(60, 200, 110)
         };
-
-        // Icon , coloured, left third, vertically centred.
-        SetTextColor(hdc, accent);
-        let hf = new_mdl2_font(ICN_SZ);
-        let old_f = SelectObject(hdc, hf);
-        let _ = TextOutW(hdc, 140, (NOTIF_H - ICN_SZ) / 2, &[icon_cp]);
-        SelectObject(hdc, old_f);
-        let _ = DeleteObject(hf);
-
-        // "Microphone" , font -20, muted-gray, right column.
-        SetTextColor(hdc, TEXT2_CLR);
-        let hf2 = new_segoe_font(-20, 400);
-        let old_f2 = SelectObject(hdc, hf2);
-        let lbl: Vec<u16> = "Microphone".encode_utf16().collect();
-        let _ = TextOutW(hdc, CX_R, 42, &lbl);
-        SelectObject(hdc, old_f2);
-        let _ = DeleteObject(hf2);
-
-        // "Muted" / "Active" , font -37, bold, accent colour, right column.
-        SetTextColor(hdc, accent);
-        let hf3 = new_segoe_font(-37, 700);
-        let old_f3 = SelectObject(hdc, hf3);
-        let state: Vec<u16> = (if mode == 1 { "Muted" } else { "Active" })
-            .encode_utf16()
-            .collect();
-        let _ = TextOutW(hdc, CX_R, 70, &state);
-        SelectObject(hdc, old_f3);
-        let _ = DeleteObject(hf3);
+        draw_side_notification(
+            hdc,
+            icon_cp,
+            "Microphone",
+            if mode == 1 { "Muted" } else { "Active" },
+            accent,
+        );
     } else if mode == 4 {
-        // ── Performance mode ───────────────────────────────────────────────────
-        // Layout: icon on left third, mode name on right two-thirds.
-        // Same pill size as mic OSD (420 × 150).
-        const ICN_SZ: i32 = 67;
-        const CX_R: i32 = 280; // centre of right text zone
         let accent = COLORREF(*state().perf_accent.lock().unwrap());
         let mode_name = state().perf_mode_name.lock().unwrap().clone();
-
-        // Icon , coloured, left third, vertically centred.
-        SetTextColor(hdc, accent);
-        let hf = new_mdl2_font(ICN_SZ);
-        let old_f = SelectObject(hdc, hf);
-        let _ = TextOutW(hdc, 140, (NOTIF_H - ICN_SZ) / 2, &[icon_cp]);
-        SelectObject(hdc, old_f);
-        let _ = DeleteObject(hf);
-
-        // "Performance Mode" , font -20, muted-gray, right column.
-        SetTextColor(hdc, TEXT2_CLR);
-        let hf2 = new_segoe_font(-20, 400);
-        let old_f2 = SelectObject(hdc, hf2);
-        let lbl: Vec<u16> = "Performance Mode".encode_utf16().collect();
-        let _ = TextOutW(hdc, CX_R, 42, &lbl);
-        SelectObject(hdc, old_f2);
-        let _ = DeleteObject(hf2);
-
-        // Mode name , font -37, bold, accent colour, right column.
-        SetTextColor(hdc, accent);
-        let hf3 = new_segoe_font(-37, 700);
-        let old_f3 = SelectObject(hdc, hf3);
-        let name_u16: Vec<u16> = mode_name.encode_utf16().collect();
-        let _ = TextOutW(hdc, CX_R, 70, &name_u16);
-        SelectObject(hdc, old_f3);
-        let _ = DeleteObject(hf3);
+        draw_side_notification(hdc, icon_cp, "Performance Mode", &mode_name, accent);
     } else if mode == 5 {
-        const ICN_SZ: i32 = 67;
-        const CX_R: i32 = 280;
         let accent = COLORREF(*state().power_accent.lock().unwrap());
         let title = state().power_title.lock().unwrap().clone();
         let banner_state = state().power_state.lock().unwrap().clone();
-
-        SetTextColor(hdc, accent);
-        let hf = new_mdl2_font(ICN_SZ);
-        let old_f = SelectObject(hdc, hf);
-        let _ = TextOutW(hdc, 140, (NOTIF_H - ICN_SZ) / 2, &[icon_cp]);
-        SelectObject(hdc, old_f);
-        let _ = DeleteObject(hf);
-
-        SetTextColor(hdc, TEXT2_CLR);
-        let hf2 = new_segoe_font(-20, 400);
-        let old_f2 = SelectObject(hdc, hf2);
-        let title_u16: Vec<u16> = title.encode_utf16().collect();
-        let _ = TextOutW(hdc, CX_R, 42, &title_u16);
-        SelectObject(hdc, old_f2);
-        let _ = DeleteObject(hf2);
-
-        SetTextColor(hdc, accent);
-        let hf3 = new_segoe_font(-37, 700);
-        let old_f3 = SelectObject(hdc, hf3);
-        let state_u16: Vec<u16> = banner_state.encode_utf16().collect();
-        let _ = TextOutW(hdc, CX_R, 70, &state_u16);
-        SelectObject(hdc, old_f3);
-        let _ = DeleteObject(hf3);
+        draw_side_notification(hdc, icon_cp, &title, &banner_state, accent);
     } else {
         // ── Keyboard backlight ────────────────────────────────────────────────
         // Icon: 70 px, white keyboard icon, vertically centred.
@@ -789,32 +830,32 @@ unsafe fn paint_notification(hwnd: HWND) {
         // Map raw byte to (bar_fill_pct, label).
         let (pct, level_lbl) = keyboard_level_info(*state().kbl_level.lock().unwrap());
 
-        // "Keyboard Light" label , font -19, muted-gray, centred.
+        // "Keyboard Light" label, aligned to the content-box left edge.
+        let _ = SetTextAlign(hdc, TA_LEFT);
         SetTextColor(hdc, TEXT2_CLR);
         let hf2 = new_segoe_font(-19, 400);
         let old_f2 = SelectObject(hdc, hf2);
         let lbl: Vec<u16> = "Keyboard Light".encode_utf16().collect();
-        let _ = TextOutW(hdc, CX, 69, &lbl);
+        let _ = TextOutW(hdc, H_PAD, 69, &lbl);
         SelectObject(hdc, old_f2);
         let _ = DeleteObject(hf2);
 
-        // Bar (centred, 256 px wide, 10 px tall).
-        const BAR_W: i32 = 256;
-        const BAR_L: i32 = CX - BAR_W / 2; // = 82
-        const BAR_R: i32 = CX + BAR_W / 2; // = 338
-        const BAR_T: i32 = 94;
-        const BAR_HT: i32 = 10;
+        let bar_l = H_PAD;
+        let bar_r = NOTIF_W - H_PAD;
+        let bar_w = bar_r - bar_l;
+        let bar_t = KBD_BAR_Y;
+        let bar_ht = KBD_BAR_H;
 
         // Bar track (unfilled, always drawn).
         let br_track = CreateSolidBrush(BAR_TRACK);
         let old_br2 = SelectObject(hdc, HGDIOBJ(br_track.0));
-        let _ = RoundRect(hdc, BAR_L, BAR_T, BAR_R, BAR_T + BAR_HT, BAR_HT, BAR_HT);
+        let _ = RoundRect(hdc, bar_l, bar_t, bar_r, bar_t + bar_ht, bar_ht, bar_ht);
         SelectObject(hdc, old_br2);
         let _ = DeleteObject(HGDIOBJ(br_track.0));
 
         // Fill , proportional to pct (0, 33, 66, 100).
-        let fill_w = pct * BAR_W / 100;
-        if fill_w >= BAR_HT {
+        let fill_w = pct * bar_w / 100;
+        if fill_w >= bar_ht {
             let fill_clr = match pct {
                 1..=33 => rgb(80, 140, 220), // 33%  , dim blue
                 34..=66 => BAR_FILL,         // 66%  , accent blue
@@ -824,30 +865,78 @@ unsafe fn paint_notification(hwnd: HWND) {
             let old_br3 = SelectObject(hdc, HGDIOBJ(br_fill.0));
             let _ = RoundRect(
                 hdc,
-                BAR_L,
-                BAR_T,
-                BAR_L + fill_w,
-                BAR_T + BAR_HT,
-                BAR_HT,
-                BAR_HT,
+                bar_l,
+                bar_t,
+                bar_l + fill_w,
+                bar_t + bar_ht,
+                bar_ht,
+                bar_ht,
             );
             SelectObject(hdc, old_br3);
             let _ = DeleteObject(HGDIOBJ(br_fill.0));
         }
 
-        // Level label , font -23, semi-bold, white, centred below bar.
+        let _ = SetTextAlign(hdc, TA_RIGHT);
         SetTextColor(hdc, TEXT_CLR);
         let hf3 = new_segoe_font(-23, 600);
         let old_f3 = SelectObject(hdc, hf3);
         let lvl_u16: Vec<u16> = level_lbl.encode_utf16().collect();
-        let _ = TextOutW(hdc, CX, 110, &lvl_u16);
+        let _ = TextOutW(hdc, NOTIF_W - H_PAD, 110, &lvl_u16);
         SelectObject(hdc, old_f3);
         let _ = DeleteObject(hf3);
     }
 
-    let _ = SetTextAlign(hdc, TA_LEFT); // restore default alignment
+    let _ = SetTextAlign(hdc, TA_LEFT);
     SelectObject(hdc, orig_pen);
     let _ = EndPaint(hwnd, &ps);
+}
+
+#[cfg(test)]
+mod notification_layout_tests {
+    use super::*;
+
+    #[test]
+    fn padded_layout_is_symmetric() {
+        let icon_width = 67;
+        let layout = notification_layout(NOTIF_W, icon_width, 180, H_PAD, NOTIF_GAP);
+        assert_eq!(layout.icon_center_x - icon_width / 2, H_PAD);
+        assert_eq!(layout.text_anchor_x + H_PAD, NOTIF_W);
+        assert!(
+            layout.text_anchor_x - layout.text_width - (layout.icon_center_x + icon_width / 2)
+                >= NOTIF_GAP
+        );
+        assert!(!layout.used_fallback);
+    }
+
+    #[test]
+    fn overlong_text_is_clamped_and_marked_as_fallback() {
+        let layout = notification_layout(220, 100, 90, 20, 15);
+        assert_eq!(layout.text_width, 65);
+        assert!(layout.used_fallback);
+    }
+
+    #[test]
+    fn zero_width_text_does_not_trigger_fallback() {
+        let layout = notification_layout(NOTIF_W, 67, 0, H_PAD, NOTIF_GAP);
+        assert_eq!(layout.text_width, 0);
+        assert!(!layout.used_fallback);
+    }
+
+    #[test]
+    fn tiny_width_clamps_text_to_zero() {
+        let layout = notification_layout(20, 67, 12, 10, NOTIF_GAP);
+        assert_eq!(layout.text_width, 0);
+        assert!(layout.used_fallback);
+    }
+
+    #[test]
+    fn keyboard_content_stays_inside_padded_box() {
+        assert_eq!(H_PAD, 56);
+        assert_eq!(NOTIF_W - H_PAD, 364);
+        assert_eq!(NOTIF_W - H_PAD - H_PAD, 308);
+        assert_eq!(KBD_BAR_H, 10);
+        assert_eq!(KBD_BAR_Y + KBD_BAR_H, 104);
+    }
 }
 
 /// # Safety
