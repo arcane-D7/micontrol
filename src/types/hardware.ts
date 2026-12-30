@@ -90,6 +90,8 @@ export interface BatteryInfo {
   age_ms?: number;
   /** Whether the backend snapshot exceeded its freshness window. */
   stale?: boolean;
+  /** Latest backend WMI refresh failure while this cached snapshot is served. */
+  last_error?: string | null;
 }
 
 export interface AiBrightnessConfig {

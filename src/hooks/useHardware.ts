@@ -182,7 +182,7 @@ export function useHardware() {
   // Poll-once: system info , fetched on mount only
 
   const FAST_POLL_INTERVAL = 2000;
-  const SLOW_POLL_INTERVAL = 15000;
+  const SLOW_POLL_INTERVAL = 10000;
   // STAB-ROUND-1 (P1-c): five invokes used to hit the backend on the same
   // tick every 15 s. Two in flight plus a staggered start is enough for the
   // slow tier, and stops the batch from flooding the blocking pool exactly

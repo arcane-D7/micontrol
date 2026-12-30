@@ -53,6 +53,28 @@ pub async fn get_ish_sensor_diagnostics(
     crate::hw::ish_sensors::read_diagnostics().map_err(ErrorResponse::from)
 }
 
+static LAST_BATTERY_ERROR_WARN_MS: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(0);
+
+fn battery_error_warn_due(now_ms: u64, previous_ms: u64) -> bool {
+    previous_ms == 0 || now_ms.saturating_sub(previous_ms) >= 60_000
+}
+
+fn should_log_battery_error(now_ms: u64) -> bool {
+    let previous = LAST_BATTERY_ERROR_WARN_MS.load(std::sync::atomic::Ordering::Relaxed);
+    if !battery_error_warn_due(now_ms, previous) {
+        return false;
+    }
+    LAST_BATTERY_ERROR_WARN_MS
+        .compare_exchange(
+            previous,
+            now_ms,
+            std::sync::atomic::Ordering::Relaxed,
+            std::sync::atomic::Ordering::Relaxed,
+        )
+        .is_ok()
+}
+
 #[tauri::command]
 pub async fn get_battery_info() -> Result<BatteryInfo, ErrorResponse> {
     let started = std::time::Instant::now();
@@ -118,12 +140,22 @@ pub async fn get_battery_info() -> Result<BatteryInfo, ErrorResponse> {
             info.ac_input_power_mw,
             started.elapsed().as_millis()
         ),
-        Err(error) => log::warn!(
-            target: "cmd::system",
-            "get_battery_info: failed after {} ms: {}",
-            started.elapsed().as_millis(),
-            error.message
-        ),
+        Err(error) => {
+            let now_ms = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|duration| duration.as_millis() as u64)
+                .unwrap_or(0);
+            let message = format!(
+                "get_battery_info: failed after {} ms: {}",
+                started.elapsed().as_millis(),
+                error.message
+            );
+            if should_log_battery_error(now_ms) {
+                log::warn!(target: "cmd::system", "{message}");
+            } else {
+                log::debug!(target: "cmd::system", "{message}");
+            }
+        }
     }
     result
 }

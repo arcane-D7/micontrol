@@ -85,6 +85,13 @@ describe('BatteryTab', () => {
     expect(screen.getByTestId('battery-info')).toHaveAttribute('data-stale-since', '');
   });
 
+  it('mantém o snapshot e marca a leitura antiga como desatualizada', async () => {
+    await renderTab({ level: 76, stale: true, age_ms: 20_000, last_error: 'WMI indisponível' });
+    expect(screen.getByTestId('battery-info')).toHaveTextContent('Has Battery');
+    expect(screen.getByTestId('battery-info')).toHaveAttribute('data-stale-since');
+    expect(screen.queryByText('No Battery')).not.toBeInTheDocument();
+  });
+
   it('lê o estado da proteção no arranque', async () => {
     const { invoke } = await import('@tauri-apps/api/core');
     await renderTab({ level: 50 });
