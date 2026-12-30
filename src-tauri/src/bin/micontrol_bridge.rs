@@ -1987,10 +1987,9 @@ mod watchdog {
     use windows::Win32::System::RemoteDesktop::{WTSGetActiveConsoleSessionId, WTSQueryUserToken};
     use windows::Win32::System::Threading::{CreateProcessAsUserW, STARTUPINFOW};
 
-    /// Poll interval (ms) , 30 s. Crashes recurred in clusters every few
-    /// minutes; 30 s keeps worst-case downtime well under a minute while
-    /// being cheap for a SYSTEM service.
-    const POLL_MS: u64 = 30_000;
+    /// Poll interval (ms) , 10 s. Two confirmed missing-process samples relaunch
+    /// in 10-20 s; heartbeat/UI grace still protects slow boots and live exits.
+    const POLL_MS: u64 = 10_000;
     /// ProgramData base for markers.
     const MARKER_DIR: &str = r"MiControl";
     const ENABLED_MARKER: &str = "watchdog_enabled";
@@ -2020,8 +2019,8 @@ mod watchdog {
     const MAX_RESTARTS: u32 = 3;
     /// Continuous healthy time that resets the restart budget.
     const HEALTHY_RESET_MS: u64 = 600_000;
-    /// Consecutive "app not running" polls before relaunching (~2 min).
-    const DEAD_MISSES_BEFORE_LAUNCH: u32 = 4;
+    /// Consecutive "app not running" polls before relaunching (~10-20 s).
+    const DEAD_MISSES_BEFORE_LAUNCH: u32 = 2;
     /// Read attempts for the heartbeat file. Writer uses write-then-rename,
     /// but a fallback direct write can be observed mid-truncation; retrying
     /// for ~50 ms avoids misreading a torn file as a dead UI.
@@ -3354,7 +3353,7 @@ mod watchdog {
         }
 
         #[test]
-        fn missing_app_relaunches_after_four_misses() {
+        fn missing_app_relaunches_after_two_misses() {
             let mut state = WatchdogState::default();
             let mut gone = input(T0, HeartbeatHealth::Unreadable { why: "missing" });
             gone.app_pid = None;

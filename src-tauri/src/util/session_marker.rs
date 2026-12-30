@@ -411,18 +411,15 @@ pub fn mark_clean(log_dir: &Path) -> io::Result<MarkerState> {
     Ok(marker)
 }
 
-/// Called on the Tauri `RunEvent::Exit` path (every clean shutdown: tray
-/// Quit, `app.exit(0)`, dev window close).
-///
-/// Logs `app shutdown initiated (clean)` exactly once per process and records
-/// `state=clean` in the marker. Returns `false` when it was already recorded.
+/// Called on the Tauri `RunEvent::Exit` path, after application callbacks
+/// have completed. A later panic hook replaces this marker with `state=panic`.
 pub fn mark_clean_shutdown() -> bool {
     static RECORDED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     if RECORDED.swap(true, std::sync::atomic::Ordering::SeqCst) {
         return false;
     }
 
-    log::info!(target: "applog", "app shutdown initiated (clean)");
+    log::info!(target: "applog", "application exit event received");
 
     match crate::debug_log::resolve_log_dir() {
         Ok(dir) => {

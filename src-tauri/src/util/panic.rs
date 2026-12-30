@@ -68,6 +68,19 @@ pub fn install_panic_hook() {
             .map(|l| format!("{}:{}:{}", l.file(), l.line(), l.column()))
             .unwrap_or_else(|| "<unknown>".to_string());
 
+        let backtrace = std::backtrace::Backtrace::force_capture().to_string();
+        #[cfg(not(test))]
+        {
+            let _ = write_panic_record(
+                &panic_record_dir(),
+                &payload_str,
+                &loc_str,
+                &backtrace,
+                std::process::id(),
+                std::time::SystemTime::now(),
+            );
+        }
+
         // P4: persist a panic marker so the next start can say "previous
         // session ended in a panic" instead of guessing between crash and kill.
         // `cfg(not(test))` keeps the crate's own unit tests (which install the
@@ -102,7 +115,7 @@ pub fn install_panic_hook() {
         crate::util::crash_report::report_panic(
             Some(&scrubbed_loc),
             &payload_str,
-            None, // backtrace left to the default hook / WER
+            Some(&backtrace),
         );
 
         // Delegate to the default hook for standard behavior (unwind/abort)
@@ -110,11 +123,77 @@ pub fn install_panic_hook() {
     }));
 }
 
+fn panic_record_dir() -> std::path::PathBuf {
+    std::env::var_os("LOCALAPPDATA")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from("."))
+        .join("MiControl")
+        .join("crashdumps")
+}
+
+fn write_panic_record(
+    dir: &std::path::Path,
+    message: &str,
+    location: &str,
+    backtrace: &str,
+    pid: u32,
+    at: std::time::SystemTime,
+) -> std::io::Result<std::path::PathBuf> {
+    let timestamp = humantime::format_rfc3339_millis(at).to_string();
+    let filename_timestamp = timestamp.replace([':', '.'], "-");
+    let path = dir.join(format!("panic-{filename_timestamp}-{pid}.txt"));
+    let tmp = path.with_extension("txt.tmp");
+    let body = format!(
+        "MiControl panic record\nutc={timestamp}\npid={pid}\nmessage={message}\nlocation={location}\n\nbacktrace:\n{backtrace}\n"
+    );
+    std::fs::create_dir_all(dir)?;
+    let mut file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(true)
+        .write(true)
+        .open(&tmp)?;
+    use std::io::Write;
+    file.write_all(body.as_bytes())?;
+    file.flush()?;
+    drop(file);
+    std::fs::rename(&tmp, &path)?;
+    Ok(path)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::sync::Arc;
     use std::thread;
+
+    #[test]
+    fn panic_record_is_atomic_and_contains_diagnostics() {
+        let dir =
+            std::env::temp_dir().join(format!("micontrol-panic-record-{}", std::process::id()));
+        assert!(panic_record_dir().ends_with("MiControl/crashdumps"));
+        let _ = std::fs::remove_dir_all(&dir);
+        let at = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_798_632_000);
+        let path = write_panic_record(
+            &dir,
+            "shutdown failed",
+            "lib.rs:42:7",
+            "trace line",
+            1234,
+            at,
+        )
+        .expect("panic record writes");
+        assert!(path
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .starts_with("panic-"));
+        let content = std::fs::read_to_string(&path).expect("record readable");
+        assert!(content.contains("message=shutdown failed"));
+        assert!(content.contains("location=lib.rs:42:7"));
+        assert!(content.contains("trace line"));
+        assert!(!path.with_extension("txt.tmp").exists());
+        let _ = std::fs::remove_dir_all(dir);
+    }
 
     #[test]
     fn test_lock_or_recover_normal() {

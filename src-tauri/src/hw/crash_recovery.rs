@@ -10,12 +10,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::hw::errors::HardwareResult;
-use crate::util::process_spawn;
 use tauri::Manager;
-
-/// Best-effort ACL/whoami helpers answer in milliseconds; 10 s covers a cold
-/// disk without stalling crash recovery (D2/D12: no unbounded child).
-const ACL_SPAWN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// Registry key for tracking clean vs abnormal shutdowns.
 #[cfg(windows)]
@@ -192,6 +187,24 @@ pub fn init_crash_recovery() -> HardwareResult<CrashRecoveryStatus> {
             target: "hw::crash_recovery",
             "Abnormal restart detected , previous session did not exit cleanly"
         );
+        if let Some(local_app_data) = std::env::var_os("LOCALAPPDATA") {
+            let diagnostics = std::path::PathBuf::from(local_app_data).join("MiControl");
+            let _ = std::fs::create_dir_all(&diagnostics);
+            let note = format!(
+                "MiControl recovered after an abnormal exit.\nDetected at: {}\nReview tauri-app.log and crashdumps for details.\n",
+                humantime::format_rfc3339_millis(std::time::SystemTime::now())
+            );
+            if let Ok(mut file) = std::fs::OpenOptions::new()
+                .create(true)
+                .truncate(true)
+                .write(true)
+                .open(diagnostics.join("recovery-note.txt"))
+            {
+                use std::io::Write;
+                let _ = file.write_all(note.as_bytes());
+                let _ = file.flush();
+            }
+        }
     }
 
     // Register with Windows Restart Manager
@@ -396,15 +409,17 @@ fn register_restart_manager() -> bool {
 fn register_wer() -> bool {
     #[cfg(windows)]
     {
-        use windows::Win32::System::ErrorReporting::{
-            WerSetFlags, WER_FAULT_REPORTING_FLAG_QUEUE, WER_FAULT_REPORTING_FLAG_QUEUE_UPLOAD,
-        };
+        use windows::Win32::System::ErrorReporting::WerSetFlags;
 
-        // Set WER flags to queue crash reports
-        let flags = WER_FAULT_REPORTING_FLAG_QUEUE | WER_FAULT_REPORTING_FLAG_QUEUE_UPLOAD;
-        let _ = unsafe { WerSetFlags(flags) };
+        let flags = windows::Win32::System::ErrorReporting::WER_FAULT_REPORTING_FLAG_QUEUE
+            | windows::Win32::System::ErrorReporting::WER_FAULT_REPORTING_FLAG_QUEUE_UPLOAD;
+        let wer_flags_ok = unsafe { WerSetFlags(flags) }.is_ok();
+        if !wer_flags_ok {
+            log::warn!(target: "hw::crash_recovery", "WER fault-reporting flags could not be enabled");
+        }
 
-        // Configure WER LocalDumps via registry
+        // Configure per-user WER LocalDumps. HKLM writes require elevation and
+        // silently failed when the app ran as the interactive user.
         let dump_dir = std::env::var("LOCALAPPDATA")
             .map(|base| {
                 std::path::PathBuf::from(base)
@@ -412,56 +427,39 @@ fn register_wer() -> bool {
                     .join("crashdumps")
             })
             .unwrap_or_else(|_| std::path::PathBuf::from("crashdumps"));
-
-        let _ = std::fs::create_dir_all(&dump_dir);
-        // S66-006: ensure the user can READ the dumps even when the folder
-        // was first created by the SYSTEM helper (its default ACL denied
-        // user listing). icacls grants the current user modify rights; best
-        // effort , failure is logged, not fatal.
-        {
-            let mut cmd = std::process::Command::new("whoami.exe");
-            let whoami = process_spawn::run_capture(&mut cmd, ACL_SPAWN_TIMEOUT)
-                .ok()
-                .map(|o| o.stdout_str().trim().to_string())
-                .unwrap_or_default();
-            if !whoami.is_empty() {
-                let dir = dump_dir.display().to_string();
-                let mut cmd = std::process::Command::new("icacls.exe");
-                cmd.args([&dir, "/grant", &format!("{whoami}:(OI)(CI)M"), "/Q"]);
-                let outcome = process_spawn::run_capture(&mut cmd, ACL_SPAWN_TIMEOUT).ok();
-                if let Some(o) = outcome.filter(|o| !o.status.success()) {
-                    log::warn!(
-                        target: "hw::crash_recovery",
-                        "icacls grant on dump dir failed: {}",
-                        o.stderr_str().trim()
-                    );
-                }
-            }
+        if std::fs::create_dir_all(&dump_dir).is_err() {
+            log::warn!(target: "hw::crash_recovery", "WER dump directory could not be created: {}", dump_dir.display());
+            return false;
         }
-
-        // Write WER LocalDumps registry settings , BOTH process-name
-        // spellings (S66-006: exact-match requirement).
         let dump_dir_str = dump_dir.to_string_lossy().to_string();
-        for key_name in ["micontrol.exe", "MiControl.exe"] {
-            let wer_key_path = format!(
-                r"SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\{key_name}"
-            );
-            if let Ok(hklm) = winreg::RegKey::predef(winreg::enums::HKEY_LOCAL_MACHINE)
-                .create_subkey(&wer_key_path)
-            {
-                let (key, _) = hklm;
-                let _ = key.set_value("DumpFolder", &dump_dir_str);
-                let _ = key.set_value("DumpType", &2u32); // 2 = full dump
-                let _ = key.set_value("DumpCount", &10u32); // keep last 10 dumps
+        let wer_key_path =
+            r"SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\micontrol.exe";
+        let registered = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER)
+            .create_subkey(wer_key_path)
+            .and_then(|(key, _)| {
+                key.set_value("DumpFolder", &dump_dir_str)?;
+                key.set_value("DumpType", &2u32)?;
+                key.set_value("DumpCount", &10u32)?;
+                let folder: String = key.get_value("DumpFolder")?;
+                let dump_type: u32 = key.get_value("DumpType")?;
+                let count: u32 = key.get_value("DumpCount")?;
+                if folder != dump_dir_str || dump_type != 2 || count != 10 {
+                    return Err(std::io::Error::other(
+                        "WER LocalDumps verification mismatch",
+                    ));
+                }
+                Ok(())
+            });
+        match registered {
+            Ok(()) => {
+                log::info!(target: "hw::crash_recovery", "WER per-user LocalDumps registered and verified (dumps -> {})", dump_dir.display());
+                true
+            }
+            Err(error) => {
+                log::warn!(target: "hw::crash_recovery", "WER per-user LocalDumps registration failed: {error}");
+                false
             }
         }
-
-        log::info!(
-            target: "hw::crash_recovery",
-            "WER crash dump collection registered (dumps → {})",
-            dump_dir.display()
-        );
-        true
     }
     #[cfg(not(windows))]
     {
