@@ -125,8 +125,8 @@ fn logging_pipeline_produces_clean_readable_files() {
 
     // 4. Lifecycle marker present in the log and persisted.
     assert!(
-        text.contains("app shutdown initiated (clean)"),
-        "clean shutdown marker missing: {text}"
+        text.contains("application exit event received"),
+        "application exit event log missing: {text}"
     );
     let marker = micontrol_lib::util::session_marker::read(&expected_dir)
         .expect("session.marker must exist");
