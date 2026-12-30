@@ -5,6 +5,16 @@ All notable changes to miPC will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.36] - 2026-12-30
+
+### Fixed
+
+- **`get_battery_info` devolvia `Timeout: battery WMI query is still in flight; no snapshot yet` no arranque.** A primeira query WMI à bateria demora mais de 3 s e qualquer chamador nesse intervalo recebia erro imediato. Agora os chamadores concorrentes na primeira leitura esperam pela query partilhada (até ao timeout), e quando já existe snapshot a leitura em curso devolve esse snapshot com a idade e um `last_error` se a actualização falhou; só há erro duro quando não existe snapshot nenhum. Os WARN do comando passam a um por minuto (o resto DEBUG), o poll lento da UI passa de 15 s para 10 s e o cartão da bateria mostra o valor em cache com a idade em vez de um erro transitório.
+
+### Changed
+
+- **Crash durante o arranque a caminho da saída (30/12 10:51:27) e recuperação mais rápida.** O log truncado não nomeia a linha que panicou; o caminho de saída foi blindado e a linha de ciclo de vida deixou de chamar "clean" ao evento de saída (o marcador de sessão só fica `clean` quando o teardown termina; um panic posterior sobrescreve-o). O hook de panic passa a gravar primeiro um registo de crash atómico em `%LOCALAPPDATA%\MiControl\crashdumps\panic-<utc>-<pid>.txt` (mensagem, localização, backtrace), antes de qualquer escrita no logger. A recolha de dumps WER passou a registar-se por utilizador (HKCU `LocalDumps`) com leitura de verificação. O watchdog do bridge passa a sondar a cada 10 s e a relançar ao segundo poll consecutivo sem processo (10 a 20 s em vez de até 2 min), mantendo a graça de arranque/UI e a confirmação dupla. Um arranque anómalo deixa a nota em `%LOCALAPPDATA%\MiControl\recovery-note.txt`.
+
 ## [0.2.35] - 2026-12-29
 
 ### Fixed
