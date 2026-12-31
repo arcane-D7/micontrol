@@ -1,13 +1,4 @@
-name: Release verify
-
-# ARCHITECTURE (2026-11): releases are BUILT AND PUBLISHED LOCALLY with
-# `scripts/publish-release.ps1` - signed NSIS installer + minisign `.sig` +
-# `latest.json`. CI cannot link this crate within any sane budget on a 2-vCPU
-# runner (every tag run since v0.2.16 hit that wall and had to be cancelled),
-# so this workflow no longer builds: it VERIFIES that the release a tag points
-# at contains the contract artefacts, that `latest.json` matches the tag, and
-# that the minisign signature is present and well-formed. A broken manual
-# release fails here within a minute.
+name: Release build and publish
 
 on:
   push:
@@ -16,72 +7,147 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Tag to verify (e.g. v0.2.22)'
+        description: 'Tag to build and publish (for example v0.2.36)'
         required: true
+        type: string
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  verify:
-    name: Verify published release
+  release:
+    name: Build, publish, and verify release
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 300
     env:
+      CARGO_TERM_COLOR: always
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
     steps:
-      - name: Resolve tag
-        id: ref
+      - name: Resolve release tag
+        id: release
         shell: pwsh
+        env:
+          DISPATCH_TAG: ${{ inputs.tag }}
+          EVENT_REF: ${{ github.ref }}
         run: |
-          $tag = if ("${{ inputs.tag }}" -ne "") { "${{ inputs.tag }}" } else { "${{ github.ref_name }}" }
+          $tag = if ($env:DISPATCH_TAG) { $env:DISPATCH_TAG } else { $env:EVENT_REF -replace '^refs/tags/', '' }
+          if ($tag -notmatch '^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$') { throw "Invalid release tag: $tag" }
           "tag=$tag" >> $env:GITHUB_OUTPUT
-          "version=$($tag -replace '^v','')" >> $env:GITHUB_OUTPUT
+          "version=$($tag.Substring(1))" >> $env:GITHUB_OUTPUT
 
-      - name: Verify release contract
+      - name: Checkout release tag
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.release.outputs.tag }}
+          fetch-depth: 0
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.95.0'
+          components: clippy, rustfmt
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 11.5.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: '.nvmrc'
+          cache: pnpm
+
+      - name: Install dependencies
         shell: pwsh
         run: |
-          $tag = "${{ steps.ref.outputs.tag }}"
-          $version = "${{ steps.ref.outputs.version }}"
-          $repo = "${{ github.repository }}"
-          Write-Host "verifying $repo release $tag (version $version)"
+          $ErrorActionPreference = 'Stop'
+          pnpm install --frozen-lockfile
+          if ($LASTEXITCODE -ne 0) { throw "pnpm install failed (exit $LASTEXITCODE)" }
 
+      - name: Cache Rust release build artifacts
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src-tauri/target
+          key: ${{ runner.os }}-rust-release-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-rust-release-
+
+      - name: Import and verify Authenticode certificate
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+          DISPATCH_TAG: ${{ inputs.tag }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE) -or [string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE_PASSWORD)) {
+            throw 'Windows signing certificate secrets are missing'
+          }
+          $config = Get-Content 'src-tauri/tauri.conf.json' -Raw | ConvertFrom-Json
+          $expected = ([string]$config.bundle.windows.certificateThumbprint).ToUpperInvariant()
+          $requestedVersion = if ($env:DISPATCH_TAG) { $env:DISPATCH_TAG -replace '^v', '' } else { $env:GITHUB_REF_NAME -replace '^v', '' }
+          if ([string]$config.version -ne $requestedVersion) { throw "Release tag version $requestedVersion does not match tauri.conf.json version $($config.version)" }
+          if ([string]::IsNullOrWhiteSpace($expected)) { throw 'certificateThumbprint missing from tauri.conf.json' }
+          $pfxPath = Join-Path $env:RUNNER_TEMP 'micontrol-signing.pfx'
+          [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
+          $password = ConvertTo-SecureString $env:WINDOWS_CERTIFICATE_PASSWORD -AsPlainText -Force
+          $imported = Import-PfxCertificate -FilePath $pfxPath -CertStoreLocation 'Cert:\CurrentUser\My' -Password $password
+          Remove-Item $pfxPath -Force
+          $cert = Get-ChildItem 'Cert:\CurrentUser\My' | Where-Object Thumbprint -eq $expected | Select-Object -First 1
+          if ($null -eq $cert) { throw "Imported certificate thumbprint does not match tauri.conf.json: expected $expected; imported $($imported.Thumbprint -join ', ')" }
+          if (-not $cert.HasPrivateKey) { throw "Imported certificate $expected has no private key" }
+          Write-Host "Verified signing certificate $expected"
+
+      - name: Build and publish release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          pwsh -NoProfile -File scripts/publish-release.ps1 -Version '${{ steps.release.outputs.version }}' -Repo '${{ github.repository }}' -CiMode
+          if ($LASTEXITCODE -ne 0) { throw "Release publisher failed (exit $LASTEXITCODE)" }
+
+      - name: Verify published release contract
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $repo = '${{ github.repository }}'
+          $tag = $env:RELEASE_TAG
+          $version = $env:RELEASE_VERSION
           $release = gh api "repos/$repo/releases/tags/$tag" | ConvertFrom-Json
-          if ($null -eq $release) { throw "release $tag not found" }
-          if ($release.draft) { throw "release $tag is still a DRAFT" }
+          if ($LASTEXITCODE -ne 0 -or $null -eq $release) { throw "release $tag not found" }
+          if ($release.draft) { throw "release $tag is still a draft" }
           $names = @($release.assets | ForEach-Object { $_.name })
-          Write-Host ("assets: " + ($names -join ', '))
-
-          $installer = "MiControl_${version}_x64-setup.exe"
-          foreach ($needle in @($installer, "$installer.sig", 'latest.json')) {
-            if ($names -notcontains $needle) { throw "asset missing: $needle" }
+          $contract = node scripts/release-contract.mjs names $version | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { throw 'release-contract names failed' }
+          foreach ($asset in @($contract.assets.payload, $contract.assets.payloadSig, $contract.assets.shell, $contract.assets.latestJson, $contract.assets.nsis, "$($contract.assets.nsis).sig")) {
+            if ($names -notcontains $asset) { throw "release asset missing: $asset" }
           }
-
-          # latest.json must target the same version and an asset that exists.
-          $manifestUrl = ($release.assets | Where-Object { $_.name -eq 'latest.json' }).browser_download_url
-          $manifest = Invoke-RestMethod -Uri $manifestUrl -Headers @{ 'User-Agent' = 'micontrol-ci' }
-          if ($manifest.version -ne $version) {
-            throw "latest.json version '$($manifest.version)' != tag version '$version'"
-          }
+          $manifestAsset = $release.assets | Where-Object name -eq 'latest.json' | Select-Object -First 1
+          $manifest = Invoke-RestMethod -Uri $manifestAsset.browser_download_url -Headers @{ 'User-Agent' = 'micontrol-ci' }
+          if ($manifest.version -ne $version) { throw "latest.json version '$($manifest.version)' != tag version '$version'" }
           $platform = $manifest.platforms.'windows-x86_64'
-          if ($null -eq $platform) { throw "latest.json has no windows-x86_64 platform entry" }
-          $sig = [string]$platform.signature
-          if ([string]::IsNullOrWhiteSpace($sig)) { throw "latest.json signature is empty" }
-          $decoded = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($sig))
-          if (-not $decoded.StartsWith('untrusted comment: signature')) {
-            throw "latest.json signature is not a minisign signature"
-          }
+          if ($null -eq $platform) { throw 'latest.json has no windows-x86_64 platform entry' }
+          $decoded = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([string]$platform.signature))
+          if (-not $decoded.StartsWith('untrusted comment: signature')) { throw 'latest.json signature is not a minisign signature' }
           $targetName = [IO.Path]::GetFileName(([Uri]$platform.url).AbsolutePath)
-          if ($names -notcontains $targetName) {
-            throw "latest.json points at '$targetName' which is not a release asset"
-          }
-
-          # The published .sig file must be a well-formed minisign signature too.
-          $sigUrl = ($release.assets | Where-Object { $_.name -eq "$installer.sig" }).browser_download_url
-          $sigText = (Invoke-WebRequest -Uri $sigUrl -UseBasicParsing).Content
-          $sigDecoded = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(([string]$sigText).Trim()))
-          if (-not $sigDecoded.StartsWith('untrusted comment: signature')) {
-            throw "$installer.sig is not a minisign signature"
-          }
-
-          Write-Host "OK: $tag - installer + .sig + latest.json consistent"
+          if ($names -notcontains $targetName) { throw "latest.json points to missing asset: $targetName" }
+          $nsisSigAsset = $release.assets | Where-Object name -eq "$($contract.assets.nsis).sig" | Select-Object -First 1
+          $sigText = (Invoke-WebRequest -Uri $nsisSigAsset.browser_download_url -UseBasicParsing).Content.Trim()
+          $sigDecoded = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($sigText))
+          if (-not $sigDecoded.StartsWith('untrusted comment: signature')) { throw 'NSIS signature asset is malformed' }
+          Write-Host "OK: $tag assets, latest.json version, and minisign signatures verified"

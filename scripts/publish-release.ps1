@@ -27,7 +27,8 @@
 param(
   [string]$Version = '0.2.20',
   [string]$Repo = 'arcane-D7/micontrol',
-  [switch]$RebuildShell
+  [switch]$RebuildShell,
+  [switch]$CiMode
 )
 
 $ErrorActionPreference = 'Stop'
@@ -42,12 +43,16 @@ $shellCache = Join-Path $root 'setup-shell'
 
 Write-Host "==> MiControl release publisher (DECOUPLED) v$Version (tag $tag)" -ForegroundColor Cyan
 
-# 1. Private key (required). Password: leave unset so tauri prompts
-#    interactively -- NEVER capture it in a variable/argument.
+# 1. Private key (required). CI mode never prompts and requires both signing secrets.
 $keyPath = Join-Path $env:USERPROFILE '.tauri\micontrol-new.key'
-if (-not (Test-Path $keyPath)) { throw "Signing key not found at $keyPath" }
-$env:TAURI_SIGNING_PRIVATE_KEY = (Get-Content $keyPath -Raw).Trim()
-Write-Host "==> key loaded from $keyPath"
+if ($CiMode) {
+  if ([string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PRIVATE_KEY)) { throw 'TAURI_SIGNING_PRIVATE_KEY is required in CI mode' }
+  if ([string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD)) { throw 'TAURI_SIGNING_PRIVATE_KEY_PASSWORD is required in CI mode' }
+} elseif ([string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PRIVATE_KEY)) {
+  if (-not (Test-Path $keyPath)) { throw "Signing key not found at $keyPath" }
+  $env:TAURI_SIGNING_PRIVATE_KEY = (Get-Content $keyPath -Raw).Trim()
+  Write-Host "==> key loaded from $keyPath"
+}
 
 # 2. Build/publish the STATIC setup shell (stable hash!).
 #    - If a signed shell is cached in setup-shell\ and -RebuildShell is not
@@ -74,7 +79,9 @@ if ((Test-Path $shellCached) -and -not $RebuildShell) {
   Copy-Item $shellRaw $shellCached -Force
   # Authenticode-sign the shell (same cert the Tauri bundler uses).
   Write-Host '    signing shell (signtool)...'
-  $certThumb = '7838982959B86B5E7795A4025208A7E68F34F755'  # self-signed code-signing (2026-11-14)
+  $tauriConfig = Get-Content (Join-Path $root 'src-tauri\tauri.conf.json') -Raw | ConvertFrom-Json
+  $certThumb = [string]$tauriConfig.bundle.windows.certificateThumbprint
+  if ([string]::IsNullOrWhiteSpace($certThumb)) { throw 'certificateThumbprint missing from src-tauri/tauri.conf.json' }
   # SDK layout: bin\<version>\<arch>\signtool.exe (NOT bin\*-x64\).
   $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter 'signtool.exe' -ErrorAction SilentlyContinue |
     Where-Object { $_.FullName -match '\\x64\\' } |
@@ -214,20 +221,15 @@ gh release create $tag --repo $Repo --title "$product v$Version" --notes-file $b
 if ($LASTEXITCODE -ne 0) { throw 'gh release create failed' }
 Write-Host "==> release created: https://github.com/$Repo/releases/tag/$tag" -ForegroundColor Green
 
-# 9. Push the tag so the git history/remote matches the release.
-#    NOTE: dispatching release.yml on tag push will re-attempt a cold build on
-#    the 2-vCPU runner (historically infeasible) -- cancel that run if it
-#    starts (gh run list --workflow=release.yml; gh run cancel <id>).
+# 9. Ensure the tag exists on the remote. On the tag-triggered CI run this is
+#    normally an up-to-date push, but any actual failure aborts publication.
 Write-Host '==> pushing tag...' -ForegroundColor Cyan
 git -C $root push origin $tag
-if ($LASTEXITCODE -ne 0) { Write-Warning 'git push origin <tag> failed (tag may already exist remotely — fine).' }
-else { Write-Host "==> tag pushed: origin/$tag" -ForegroundColor Green }
+if ($LASTEXITCODE -ne 0) { throw "git push origin $tag failed (exit $LASTEXITCODE)" }
+Write-Host "==> tag pushed or already up to date: origin/$tag" -ForegroundColor Green
 
 Write-Host ''
 Write-Host "DONE. Release $tag published (decoupled installer)." -ForegroundColor Green
 Write-Host "  payload zip : $payloadName (updater artifact)"
-Write-Host "  setup shell : $setupName (STATIC — SHA256 $shellHash)"
+Write-Host "  setup shell : $setupName (STATIC - SHA256 $shellHash)"
 Write-Host '  latest.json : points at the payload zip'
-Write-Host 'If release.yml started on CI, cancel it:'
-Write-Host "  gh run list --repo $Repo --workflow=release.yml --limit 3"
-Write-Host '  gh run cancel <run-id>'
