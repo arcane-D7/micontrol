@@ -317,6 +317,31 @@ mod endpoint_fx {
         };
 }
 
+#[cfg(all(windows, test))]
+fn default_audio_endpoint_exists(
+    flow: windows::Win32::Media::Audio::EDataFlow,
+) -> HardwareResult<bool> {
+    use windows::Win32::Media::Audio::{eConsole, IMMDeviceEnumerator, MMDeviceEnumerator};
+    use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_ALL};
+
+    unsafe {
+        CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED)
+            .ok()
+            .map_err(hardware_from_com)?;
+    }
+    let _com_scope = com_scope_guard();
+
+    unsafe {
+        let enumerator: IMMDeviceEnumerator =
+            CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).map_err(hardware_from_com)?;
+        match enumerator.GetDefaultAudioEndpoint(flow, eConsole) {
+            Ok(_) => Ok(true),
+            Err(error) if error.code().0 as u32 == 0x80070490 => Ok(false),
+            Err(error) => Err(hardware_from_com(error)),
+        }
+    }
+}
+
 /// Apply `PKEY_AudioEndpoint_Disable_SysFx = 1/0` to the default endpoint of
 /// `flow` and prove the write with an `IPropertyStore` readback.
 ///
@@ -848,6 +873,12 @@ mod tests {
         // always ends with the OS default (0) on both endpoints, the same
         // value this machine starts with.
         for flow in [mic_effect_flow(), speaker_effect_flow()] {
+            if !default_audio_endpoint_exists(flow).expect("probe default audio endpoint") {
+                println!(
+                    "Skipping live Disable_SysFx roundtrip: default audio endpoint is unavailable"
+                );
+                return;
+            }
             let applied = apply_disable_sysfx(flow, true).expect("write Disable_SysFx=1");
             assert_eq!(applied, 1, "readback after SetValue(1) must be 1");
             let after_on = read_disable_sysfx(flow).expect("read back after write");

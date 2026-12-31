@@ -1,6 +1,6 @@
 name: CI
 
-# Merge-minimum gate (owner policy): only what validates a merge —
+# Merge-minimum gate (owner policy): only what validates a merge:
 # setup, install, lint/typecheck/tests via the repo's single source of
 # truth (scripts/health-check.mjs). No matrix, no packaging, no signing,
 # no artifact upload. Release packaging lives in release.yml (tags v*).
@@ -22,11 +22,10 @@ permissions: read-all
 
 jobs:
   checks:
-    name: Lint, typecheck & tests
+    name: Merge checks
     runs-on: windows-latest
-    # Clippy + test-rust compile the workspace sequentially in one job
-    # (merged from the old quality/test split to avoid paying the
-    # toolchain + pnpm setup twice).
+    # Keep Rust lint/build checks separate from the test job so they run in
+    # parallel without duplicating test work.
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
@@ -77,16 +76,16 @@ jobs:
             ${{ runner.os }}-rust-
 
       # Exactly the same checks as the local health check (single source of
-      # truth: scripts/health-check.mjs — no drift allowed between local & CI).
+      # truth: scripts/health-check.mjs (no drift allowed between local & CI).
       # `build` + `handle-leaks` were missing here: the vite build and the S67
       # static handle-leak gate only ran locally, so a PR could pass CI with a
       # broken bundle or a new unguarded kernel handle.
       - name: Health check (static)
         shell: pwsh
-        run: node scripts/health-check.mjs --step=version,fmt,clippy,tsc,lint,format,build,i18n,handle-leaks,windowless-spawn,spawn-timeout,error-catalog,state-writes,service-calls,schtasks-calls,toolchain
+        run: node scripts/health-check.mjs --step=version,fmt,clippy,tsc,lint,format,build,i18n,handle-leaks,windowless-spawn,spawn-timeout,error-catalog,state-writes,service-calls,schtasks-calls,command-gates,uac-policy,toolchain,test-network,no-em-dash
 
   test:
-    name: Tests + coverage
+    name: Tests
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -130,9 +129,8 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             src-tauri/target
-          key: ${{ runner.os }}-rust-${{ hashFiles('src-tauri/Cargo.lock') }}-${{ hashFiles('src-tauri/**/*.rs', 'src-tauri/**/Cargo.toml') }}
+          key: ${{ runner.os }}-rust-${{ hashFiles('src-tauri/Cargo.lock') }}
           restore-keys: |
-            ${{ runner.os }}-rust-${{ hashFiles('src-tauri/Cargo.lock') }}-
             ${{ runner.os }}-rust-
 
       # Same script as the local health check; split across jobs for
@@ -140,21 +138,3 @@ jobs:
       - name: Health check (tests)
         shell: pwsh
         run: node scripts/health-check.mjs --step=test-rust,test-front
-
-      - name: Upload coverage artifact
-        uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: coverage-report
-          path: |
-            coverage/
-          retention-days: 7
-# S70: the 'Build smoke test' job was REMOVED. It cold-compiled the full
-# release profile (~500 crates) on a 2-vCPU runner — 2-4 h per run, and the
-# release cache never survived (separate runner per job, cache save raced the
-# timeout). It was also redundant: the quality job's clippy step already
-# compiles the ENTIRE workspace (same code, debug profile) — if it compiles,
-# release compiles. Real release builds are ALWAYS produced locally (see
-# release-process.md: CI cannot link this crate within any sane budget since
-# v0.1.18) and validated by the 12-gate health-check before publishing.
-# warm-cache.yml (which existed only to feed this job's cache) is disabled.
