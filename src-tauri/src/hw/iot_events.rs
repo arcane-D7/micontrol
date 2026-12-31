@@ -491,7 +491,7 @@ fn fire_hook(ev: &str) {
     }
 }
 
-/// Mostrar uma notificação nativa através do OSD (seguro entre threads).
+/// Shows a native OSD notification (thread-safe).
 fn show_power_notification(kind: &str) {
     if !crate::hw::osd::show_power_osd(kind) {
         return;

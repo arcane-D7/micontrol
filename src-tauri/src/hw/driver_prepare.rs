@@ -59,7 +59,7 @@ pub struct PrepareDriverInstall {
     pub signature: Vec<SignatureInfo>,
     /// Package trust status. `unverified` until SetupAPI validates CAT-to-INF/SYS.
     pub signature_status: String,
-    /// Resultado das provas, sem executar qualquer instalação.
+    /// Probe results without performing an installation.
     pub proofs: Vec<ProofResult>,
     pub can_install: bool,
     pub blockers: Vec<String>,
@@ -921,7 +921,7 @@ fn verify_authenticode(path: &Path, _expected: &str) -> HardwareResult<Signature
         },
     };
 
-    // Decisão do dono: exigir a revogação completa da cadeia, mesmo com consultas CRL/OCSP pela rede.
+    // Owner decision: require full-chain revocation checks, including network CRL/OCSP queries.
     const WINTRUST_REVOCATION_POLICY: (u32, u32) =
         (WTD_REVOKE_WHOLECHAIN.0, WTD_REVOCATION_CHECK_CHAIN.0);
     let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();

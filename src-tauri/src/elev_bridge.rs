@@ -38,15 +38,14 @@
 //! The pipe is still probed , but as *data-path health*, not as an existence
 //! check, and only when the SCM could not answer.
 //!
-//! # Elevação sem pedidos de consentimento
+//! # Elevation without consent prompts
 //!
-//! Os comandos em segundo plano usam o MiControlBridge e a tarefa agendada
-//! registada. Se ambos falharem, a operação devolve um erro. O MiControl nunca
-//! inicia a própria aplicação com um verbo de elevação nem abre um pedido de
-//! consentimento do Windows.
+//! Background commands use MiControlBridge and the registered scheduled task.
+//! If both fail, the operation returns an error. MiControl never relaunches
+//! itself with an elevation verb or opens a Windows consent prompt.
 //!
-//! As falhas registam o comando, o tempo decorrido, o backend e a causa. A
-//! variável de ambiente `MICONTROL_ELEV_ALLOW_UAC` não ativa pedidos de consentimento.
+//! Failures log the command, elapsed time, backend, and cause. The
+//! `MICONTROL_ELEV_ALLOW_UAC` environment variable does not enable consent prompts.
 
 use crate::hw::errors::{HardwareError, HardwareResult};
 use crate::util::auth;

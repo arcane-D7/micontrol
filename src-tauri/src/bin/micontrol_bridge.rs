@@ -50,7 +50,7 @@ pub const SERVICE_DISPLAY: &str = "MiControl Elevated Bridge";
 /// Pipe buffer size.
 const PIPE_BUF_SIZE: u32 = 16384;
 
-/// Número fixo de trabalhadores para absorver o pico de arranque sem criar threads por pedido.
+/// Fixed worker count absorbs startup bursts without spawning a thread per request.
 const DISPATCH_POOL_SIZE: usize = 4;
 /// Max command payload size (JSON).
 const MAX_MSG_BYTES: usize = 16384;
@@ -1434,12 +1434,10 @@ mod pipe_server {
         // at startup 3x (offset 0x175668 = eager::destroy+0x18) and the
         // service never reached RUNNING.
         //
-        // Desenho correto: um conjunto FIXO de quatro threads de longa duração,
-        // que NUNCA terminam, com espera limitada por resposta. O pico de arranque
-        // pode lançar cerca de quatro chamadas WMI lentas em simultâneo. Quatro
-        // trabalhadores permitem que uma chamada bloqueada não atrase as restantes,
-        // sem criar uma thread por pedido. O mutex do recetor é libertado antes do
-        // despacho; protege apenas o canal de consumidor único e não serializa WMI.
+        // Use four fixed, long-lived workers with bounded response waits. Startup can
+        // issue four slow WMI calls at once; this lets other calls proceed without
+        // spawning a thread per request. Release the receiver mutex before dispatch so
+        // it protects only the single-consumer channel and does not serialize WMI.
         const DISPATCH_DEADLINE_SECS: u64 = 30;
         static DISPATCH_TX: std::sync::OnceLock<
             std::sync::mpsc::Sender<(
