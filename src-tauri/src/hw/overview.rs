@@ -1,4 +1,4 @@
-//! Overview snapshot , the single data source for the "Visão Geral" tab.
+//! Overview snapshot, the single data source for the "Overview" tab.
 //!
 //! The Overview is meant to be a *summary of the whole application*, so it
 //! needs more than CPU% + GPU%: identity (model/SKU/BIOS), silicon specs

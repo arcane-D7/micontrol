@@ -166,7 +166,7 @@ pub struct NfcGuidance {
     pub link_available: bool,
     /// The Phone Link deep-link URI (`ms-phone:` , the ONLY registered
     /// scheme; `ms-phone-link:` is NOT registered by the package and made
-    /// Windows show "app não existe"). Empty when unavailable.
+    /// Windows show "app does not exist"). Empty when unavailable.
     pub link_uri: String,
     /// The official Microsoft website URL the phone's Link-to-Windows app
     /// reads natively (aka.ms/LinkPCPhone). Writing this as a URI/QR tag is
@@ -288,7 +288,7 @@ pub fn build_custom_tag(req: &NfcCustomRequest) -> HardwareResult<NfcCustomResul
 /// `pair_uri` is optional , when provided the guidance includes a
 /// Phone Link deep link. The deep link scheme used is `ms-phone:` (the ONLY
 /// scheme the Phone Link package registers , `ms-phone-link:` is not and
-/// produces Windows' "app não existe" dialog).
+/// produces Windows' "app does not exist" dialog).
 pub fn guidance(
     display_name: &str,
     fingerprint: Option<&str>,

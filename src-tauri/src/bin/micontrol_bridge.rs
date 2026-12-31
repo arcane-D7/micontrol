@@ -166,7 +166,7 @@ fn main() {
             };
             // F9.2: the "Auto-update" switch finally gates the unattended
             // updater. An explicit URL on the command line is an intentional
-            // override (dev/MCP: "aponta para esta build beta"), so it is
+            // override (dev/MCP: "points to this beta build"), so it is
             // honoured even when the switch is off; the persisted-feed path is
             // the unattended one and must respect it.
             if !explicit_url && !micontrol_lib::util::auto_update::is_enabled() {
@@ -549,8 +549,8 @@ fn now_unix_ms() -> u64 {
 /// (or the persisted beta feed) into `%TEMP%\MiControl\updates\`, then relay
 /// `install_update` to the SYSTEM bridge exactly like `auto-update`.
 ///
-/// This is the CLI/MCP hook for "instalar a versão beta que queremos e o
-/// instalador faz isso sozinho": point this at a fresh setup.exe URL and the
+/// This is the CLI/MCP hook for "install the beta version we want and let the
+/// installer run unattended": point this at a fresh setup.exe URL and the
 /// whole update runs silently via the bridge.
 fn relay_auto_update(url: Option<String>) -> HardwareResult<String> {
     let url = url.ok_or_else(|| {

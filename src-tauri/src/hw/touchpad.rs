@@ -301,7 +301,7 @@ fn edge_zone_pcts() -> (i32, i32) {
     (start, cont)
 }
 
-// ─── Cursor confinement ("o rato não anda") ─────────────────────────────────
+// ─── Cursor confinement ("the mouse won't move") ────────────────────────────
 
 /// Pin the pointer for the duration of an edge gesture with `ClipCursor`.
 ///
@@ -2506,7 +2506,7 @@ fn handle_five_finger_gesture(state: &mut GestureState, contact_count: u32) -> b
 /// and leaves two side-effect requests on `state` for the caller to drain after
 /// the RefCell borrow is released:
 ///   * `edge_want_pin` / `edge_want_release` → `ClipCursor` confinement of the
-///     pointer ("o rato não anda"),
+///     pointer ("the mouse won't move"),
 ///   * `edge_ticks` → number of haptic tick frames to write.
 ///
 /// The caller must invoke simulate_*/ClipCursor/HidD_* AFTER this function

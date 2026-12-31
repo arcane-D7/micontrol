@@ -70,7 +70,7 @@ struct OsdState {
     power_title: Mutex<String>,
     /// Power banner state for mode 5.
     power_state: Mutex<String>,
-    /// Cor de destaque da faixa de energia para o modo 5 (COLORREF em u32).
+    /// Highlight color for the power band in mode 5 (COLORREF as u32).
     power_accent: Mutex<u32>,
 }
 

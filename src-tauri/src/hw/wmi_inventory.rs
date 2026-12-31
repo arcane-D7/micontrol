@@ -1,6 +1,6 @@
-//! Inventário estático e read-only dos métodos WMI Xiaomi medidos.
+//! Static, read-only inventory of measured Xiaomi WMI methods.
 //!
-//! As referências RE são caminhos absolutos da árvore `C:\Projects\xiaomi-re`.
+//! RE references are absolute paths in the `C:\Projects\xiaomi-re` tree.
 use serde::Serialize;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -36,7 +36,7 @@ pub struct WmiMethodEntry {
     pub method_id: u8,
     pub access: WmiAccess,
     pub risk: WmiRisk,
-    /// Regra de exposição. Métodos sem prova suficiente são explicitamente bloqueados.
+    /// Exposure rule. Methods without sufficient evidence are explicitly blocked.
     pub allowlist_gate: &'static str,
     pub re_evidence: &'static str,
 }

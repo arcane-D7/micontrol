@@ -134,7 +134,7 @@ pub fn launch_phone_link() -> HardwareResult<()> {
 ///
 /// S53 fix: same single-instance guard as `launch_phone_link` , a feature
 /// deep link while the app runs re-initializes the host and resets the sync
-/// channel (user-reported: "o app do windows para de sincronizar").
+/// channel (user-reported: "the Windows app stops syncing").
 ///
 /// When the app is already running the feature deep link is therefore
 /// skipped, but the command is NOT a no-op any more: the running window is
@@ -200,7 +200,7 @@ pub fn open_phone_link_settings() -> HardwareResult<()> {
 /// Windows only registers `ms-phone:` as the Phone Link protocol handler
 /// (verified in the package manifest + registry: `HKCU\Software\Classes\ms-phone`
 /// is `URL:ms-phone`; there is NO `ms-phone-link:` handler). Launching the
-/// unregistered scheme made Windows show "app não existe" even though Phone
+/// unregistered scheme made Windows show "app does not exist" even though Phone
 /// Link was running , exactly the bug the user hit. We therefore accept both
 /// schemes from callers but REWRITE `ms-phone-link:` → `ms-phone:` so the
 /// deep link always opens in Phone Link. Deep link paths are allow-listed
@@ -867,7 +867,7 @@ mod tests {
 
     /// The unregistered `ms-phone-link:` scheme MUST be rewritten to
     /// `ms-phone:` (the only protocol the package registers) , this is the
-    /// fix for the "app não existe" error.
+    /// fix for the "app does not exist" error.
     #[test]
     fn pairing_uri_normalizes_ms_phone_link_to_ms_phone() {
         // Instead of switching on Windows-only command execution, we assert
