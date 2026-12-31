@@ -100,9 +100,11 @@ cargo build -p micontrol-setup --profile shell-release   # static setup shell, f
 ## Installer and release
 
 - Installer: decoupled static shell (`MiControl_Setup.exe`) + versioned payload (`MiControl_<ver>_payload.zip`, minisign signed) + `latest.json`; the NSIS `MiControl_<ver>_x64-setup.exe` stays as a manual fallback. See `docs/installer-decoupling.md` and `docs/release.md`.
-- CI: `.github/workflows/ci.yml` is the merge gate (two jobs calling `health-check.mjs`); `.github/workflows/release.yml` builds and publishes on a `v*` tag push using `scripts/publish-release.ps1 -CiMode` on `windows-latest`.
+- CI: `.github/workflows/ci.yml` is the merge gate (two jobs calling `health-check.mjs`); `.github/workflows/release.yml` builds and publishes on a `v*` tag push using `scripts/publish-release.ps1 -CiMode` on `windows-latest` (4 vCPU, 16 GB, `CARGO_INCREMENTAL=0`).
+- `src-tauri/build.rs` builds the `cp` crate in its own target directory (`<target>/facecp`): a nested `cargo` sharing the outer target directory deadlocks on its build lock whenever `micontrol_facecp.dll` is not built yet, which is the normal case on a cold CI runner.
+- `gh workflow run release.yml --ref main -f tag=vX.Y.Z -f dry_run=true` builds the dispatched ref without publishing. Publishing is idempotent: an existing release is edited and its assets re-uploaded with `--clobber`.
 - Signing: self-signed Authenticode certificate (thumbprint in `src-tauri/tauri.conf.json`, PFX and password in repo secrets `WINDOWS_CERTIFICATE` and `WINDOWS_CERTIFICATE_PASSWORD`) plus the minisign updater key (`TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`).
-- Local fallback: `pwsh scripts/publish-release.ps1 -Version <v>` from the repo root.
+- Local fallback: `powershell -ExecutionPolicy Bypass -File scripts/publish-release.ps1 -Version <v>` from the repo root (Windows PowerShell 5.1 is enough: the script is ASCII-only).
 - Release notes: the GitHub release body is the CHANGELOG section of the released version (`scripts/extract-changelog.mjs`). Keep `### Highlights` at the top of that section.
 
 ## Validation

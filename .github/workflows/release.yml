@@ -29,7 +29,6 @@ jobs:
     timeout-minutes: 300
     env:
       CARGO_TERM_COLOR: always
-      CARGO_BUILD_JOBS: '2'
       CARGO_INCREMENTAL: '0'
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
