@@ -44,7 +44,7 @@ export function scanRustSources(srcDir, root, entries) {
   return violations;
 }
 
-/** Rejeita ShellExecuteExW e runas no código Rust; a lista de exceções fica vazia. */
+/** Rejects ShellExecuteExW and runas in Rust code; the exception list stays empty. */
 export function scanForbiddenUacApis(srcDir, root, entries = []) {
   const allowed = new Set(entries.map((entry) => `${entry.file}#${entry.pattern}`));
   const violations = [];

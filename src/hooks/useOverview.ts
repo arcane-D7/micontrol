@@ -1,26 +1,26 @@
 /**
- * Dados do resumo (tab Overview) que nenhuma outra tab já tem.
+ * Overview data that no other tab already has.
  *
- * O `useHardware` continua a ser a fonte do que é *vivo e partilhado* (uso de
- * CPU/GPU, temperaturas, bateria, ecrã). Este hook acrescenta o que só o
- * resumo mostra , identidade da máquina, especificações, NPU, memória, disco ,
- * mais três leituras baratas de contexto (OS Turbo, WiFi, IoT).
+ * `useHardware` remains the source for *live, shared* data (CPU/GPU usage,
+ * temperatures, battery, display). This hook adds data shown only by the
+ * overview: machine identity, specs, NPU, memory, and storage,
+ * plus three inexpensive context reads (OS Turbo, WiFi, IoT).
  *
- * Cadência: uma leitura por montagem e um refrescamento a cada 60 s. O comando
- * de trás (`get_overview_snapshot`) devolve as especificações de um `OnceLock`
- * , a chamada repetida só relê espaço livre e o contador de uptime, por isso
- * 60 s não é polling agressivo; já o `get_iot_device_info` custa ~3,5 s na
- * ponte do IoT e é lido **uma única vez**, fora do caminho crítico.
+ * Cadence: one read on mount and a refresh every 60 s. The backend command
+ * (`get_overview_snapshot`) returns specs from a `OnceLock`;
+ * repeated calls only reread free space and uptime, so
+ * 60 s is not aggressive polling. `get_iot_device_info` takes ~3.5 s over
+ * the IoT bridge and is read **once**, outside the critical path.
  *
- * Cada leitura falha em silêncio para `null`: o cartão mostra `,` e continua a
- * mostrar o resto, em vez de derrubar o resumo inteiro.
+ * Each failed read silently returns `null`: the card shows `,` and continues
+ * showing the rest instead of taking down the entire overview.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import type { IotDeviceInfo, OverviewSnapshot } from '../types/hardware';
 
-/** `get_os_turbo` , só os campos que o resumo desenha. */
+/** `get_os_turbo`; only the fields displayed in the overview. */
 export interface OsTurboSummary {
   enabled: boolean;
   throttled_processes: number;
@@ -35,7 +35,7 @@ export interface WifiSummary {
   interface: string | null;
 }
 
-/** `get_health_status` , estado dos serviços internos. */
+/** `get_health_status`; internal service status. */
 export interface ServiceHealthSummary {
   bridge: { state: string; reason?: string | null; consecutive_failures?: number } | null;
   iot: { state: string; reason?: string | null; consecutive_failures?: number } | null;

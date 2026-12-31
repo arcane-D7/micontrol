@@ -50,16 +50,16 @@ export interface ChargePhaseInput {
   level: number;
   isCharging: boolean;
   isPlugged: boolean;
-  /** Limite de carga em percentagem; 100 (ou mais) significa "sem limite". */
+  /** Charge limit percentage; 100 or higher means no limit. */
   limit: number;
   /**
-   * O firmware confirmou o limite? `false` = pedido ≠ hardware (ou não foi
-   * possível relê-lo). Sem esta prova a fase não pode dizer "em pausa ao
-   * limite": 94% com limite de 80% que o EC nunca recebeu **não** é pausa.
-   * `undefined`/`null` = desconhecido (chamadores sem estado do firmware).
+   * Did the firmware confirm the limit? `false` = requested value differs from hardware (or it could not be
+   * read back). Without confirmation, the phase cannot say "paused at the
+   * limit": 94% with an 80% limit the EC never received is **not** paused.
+   * `undefined`/`null` = unknown (callers without firmware state).
    */
   limitApplied?: boolean | null;
-  /** Minutos de autonomia restantes , só usado a descarregar. */
+  /** Remaining battery minutes, used only while discharging. */
   minutesRemaining?: number | null;
 }
 
@@ -76,14 +76,14 @@ export function chargePhase({
   const capped = limit < 100 ? limit : 100;
   if (isCharging) return { kind: 'charging', target: capped };
 
-  // Desvio consciente ao pseudo-código da spec (`level >= limit-1`): com
-  // `level` inteiro, `level < limit` implica `level <= limit-1`, logo o ramo
-  // `resuming` seria inalcançável. Usa-se `level >= limit` , pausa = está no
-  // limite ou acima; retoma = está abaixo , e ambos os estados ficam vivos.
+  // Intentional deviation from the spec pseudocode (`level >= limit-1`): with
+  // `level` is an integer, so `level < limit` implies `level <= limit-1`; therefore the
+  // branch for `resuming` would be unreachable. Use `level >= limit`: paused means at the
+  // limit or above; resuming means below it, so both states remain reachable.
   if (capped < 100 && level >= capped) {
-    // Só é "pausa ao limite" quando o firmware confirmou o limite. Com
-    // `applied:false` isto é uma bateria acima de um limite que não existe no
-    // hardware , dizer "em pausa" foi o bug de 94% vs 80%.
+    // Only report "paused at limit" when firmware confirmed the limit. With
+    // `applied:false`, this is a battery above a limit that does not exist on the
+    // hardware; reporting "paused" caused the 94% vs 80% bug.
     if (limitApplied === false) return { kind: 'limitNotApplied', level, limit: capped };
     return { kind: 'holding', level, limit: capped };
   }

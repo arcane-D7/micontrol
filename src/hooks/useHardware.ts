@@ -1218,9 +1218,9 @@ export function useHardware() {
       performanceMode: fanState.performanceMode,
       lastPerfResult: fanState.lastPerfResult,
       chargingThreshold: fanState.chargingThreshold,
-      // A perna rápida de sistema (CPU/GPU/RAM) exposta para refresco a pedido
-      // (ex.: o bloco "Consumo vivo" do Overview). Tem as mesmas guardas de
-      // in-flight/stall da perna , chamar isto nunca abre uma segunda sampler.
+      // Expose the fast system leg (CPU/GPU/RAM) for on-demand refresh
+      // (for example, the Overview's "Live usage" block). It uses the same guards for
+      // in-flight/stalls; calling it never starts a second sampler.
       refreshSystem: fastPollSystem,
       perfApplying,
       loading,

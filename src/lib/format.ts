@@ -1,14 +1,14 @@
 /**
- * Formatação numérica pt-PT da tab Bateria (spec §5.7).
+ * Battery tab number formatting for pt-PT (spec §5.7).
  *
- * Regras:
- *  - vírgula decimal: `17,28 V`, nunca `17.28 V`;
- *  - espaço não separável entre número e unidade (o valor e a unidade nunca
- *    quebram para linhas diferentes);
- *  - `0` / `null` nunca produzem um número falso , devolvem string vazia ou `,`.
+ * Rules:
+ *   - decimal comma: `17,28 V`, never `17.28 V`;
+ *   - non-breaking space between value and unit, so they never
+ *     wrap onto separate lines;
+ *   - `0` / `null` never produce a false number; return an empty string or `,`.
  *
- * O `Intl.NumberFormat` é a fonte, mas há um fallback manual: um Node/WebView
- * sem dados de locale cai para `en` e devolveria `17.28`. O teste fixa os dois.
+ * `Intl.NumberFormat` is the source, with a manual fallback: a Node/WebView
+ * without locale data falls back to `en` and returns `17.28`. The test covers both.
  */
 
 const NBSP = '\u00a0';
@@ -24,7 +24,7 @@ function commaSeparatorWorks(): boolean {
 
 const PT_OK = commaSeparatorWorks();
 
-/** `17.28` → `17,28` (com o número de casas pedido). */
+/** `17.28` → `17,28` (with the requested decimal places). */
 export function formatDecimal(value: number, digits = 1): string {
   if (!Number.isFinite(value)) return NO_DATA;
   if (PT_OK) {
@@ -36,13 +36,13 @@ export function formatDecimal(value: number, digits = 1): string {
   return value.toFixed(digits).replace('.', ',');
 }
 
-/** Milivolts → `17,28 V`. Devolve `,` quando não há leitura (<= 0). */
+/** Millivolts → `17,28 V`. Returns `,` when no reading is available (<= 0). */
 export function formatVoltage(mv: number | null | undefined): string {
   if (mv == null || mv <= 0) return NO_DATA;
   return `${formatDecimal(mv / 1000, 2)}${NBSP}V`;
 }
 
-/** Milliwatts → `65 W` (inteiro, como o adaptador reporta). */
+/** Milliwatts → `65 W` (integer, as reported by the adapter). */
 export function formatWatts(mw: number | null | undefined): string {
   if (mw == null || mw <= 0) return NO_DATA;
   return `${formatDecimal(mw / 1000, 0)}${NBSP}W`;
@@ -60,7 +60,7 @@ export function formatCelsius(c: number | null | undefined): string {
   return `${formatDecimal(c, 1)}${NBSP}°C`;
 }
 
-/** Minutos → `1 h 20 min` / `45 min`; `null` → string vazia. */
+/** Minutes → `1 h 20 min` / `45 min`; `null` → empty string. */
 export function formatDuration(minutes: number | null | undefined): string {
   if (minutes == null || minutes < 0) return '';
   const h = Math.floor(minutes / 60);
@@ -69,7 +69,7 @@ export function formatDuration(minutes: number | null | undefined): string {
   return m === 0 ? `${h} h` : `${h} h ${m} min`;
 }
 
-/** Percentagem já arredondada pelo backend → `95%`. */
+/** Percentage already rounded by the backend → `95%`. */
 export function formatPercent(pct: number): string {
   return `${Math.round(pct)}%`;
 }

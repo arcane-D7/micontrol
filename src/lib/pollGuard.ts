@@ -1,19 +1,19 @@
 /**
- * PollGuard , "skip-if-pending" + backoff exponencial para uma leitura lenta.
+ * PollGuard, "skip-if-pending" + exponential backoff for slow reads.
  *
- * Porque existe: `get_fan_info` pode demorar mais do que o intervalo do poll
- * (2 s). O `Promise.race` antigo abandonava o *resultado* mas não a chamada ,
- * a cada 2 s nascia outra leitura que ficava pendente. O dogfood mediu 2 221
- * chamadas abandonadas em 74 min (e 2 221 avisos no log).
+ * Why: `get_fan_info` can take longer than the polling interval
+ * (2 s). The old `Promise.race` abandoned the *result* but not the call,
+ * so a new read started every 2 s and remained pending. Dogfood logged
+ * 2,221 abandoned calls and 2,221 warnings over 74 min.
  *
- * Regras:
- *  - **uma em voo**: enquanto a chamada anterior não assentar (mesmo depois de
- *    abandonada), `run()` devolve `skipped` e não emite nada;
- *  - **backoff**: um timeout multiplica o intervalo até `maxBackoffMs`;
- *    um resultado (mesmo `null` vindo de um erro do comando) repõe o intervalo;
- *  - **sem timers pendentes**: o timer do timeout é sempre limpo.
+ * Rules:
+ *   - **one in flight**: until the previous call settles (even after it was
+ *     abandoned), `run()` returns `skipped` and emits nothing;
+ *   - **backoff**: a timeout multiplies the interval up to `maxBackoffMs`;
+ *     a result (even `null` from a command error) resets the interval;
+ *   - **no pending timers**: the timeout timer is always cleared.
  *
- * É uma fábrica de estado (não um hook), para ser testável com fake timers.
+ * This is a state factory, not a hook, so it can be tested with fake timers.
  */
 
 export type PollOutcome<T> =
@@ -22,21 +22,21 @@ export type PollOutcome<T> =
   | { status: 'timeout'; streak: number; retryInMs: number };
 
 export interface PollGuardOptions {
-  /** Tempo máximo à espera de uma leitura antes de a abandonar. */
+  /** Maximum time to wait for a read before abandoning it. */
   timeoutMs: number;
   baseBackoffMs?: number;
   maxBackoffMs?: number;
-  /** Chamado uma vez por timeout , logging do chamador, não do guard. */
+  /** Called once per timeout; logging belongs to the caller, not the guard. */
   onTimeout?: (info: { streak: number; retryInMs: number }) => void;
-  /** Injeção de relógio (testes). */
+  /** Clock injection for tests. */
   now?: () => number;
 }
 
 export interface PollGuard {
   run<T>(task: () => Promise<T>): Promise<PollOutcome<T>>;
-  /** Verdadeiro enquanto a última chamada real ainda não assentou. */
+  /** True while the last real call has not settled. */
   readonly inFlight: boolean;
-  /** Nº de timeouts consecutivos. */
+  /** Number of consecutive timeouts. */
   readonly streak: number;
 }
 
@@ -70,8 +70,8 @@ export function createPollGuard(options: PollGuardOptions): PollGuard {
       inFlight = true;
       let timer: ReturnType<typeof setTimeout> | undefined;
 
-      // A chamada real limpa o flag quando *ela* assentar , não quando a
-      // corrida acaba. É esta diferença que impede o empilhamento.
+      // The real call clears the flag when *it* settles, not when the
+      // race ends. This distinction prevents calls from piling up.
       const call = task().then(
         (value) => {
           inFlight = false;

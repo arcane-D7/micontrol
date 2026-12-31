@@ -1,12 +1,12 @@
 /**
- * Battery Care (EC registo 0xA4) , leitura + escrita isoladas.
+ * Battery Care (EC register 0xA4), isolated reads and writes.
  *
- * O estado subiu para o pai da tab porque a linha de fase do cartão de estado
- * precisa de o conhecer: com a proteção desligada o limite não governa nada e
- * a fase tem de dizer "carrega até 100%", não "a carregar até aos 80%".
+ * State moved to the tab parent because the status card's phase line
+ * needs it: when protection is off, the limit has no effect, and the phase
+ * must say "charges to 100%", not "charging to 80%".
  *
- * Não toca no contrato do `useHardware`: usa os mesmos dois comandos que o
- * `ChargingProtection` já usava (`get_battery_care` / `set_battery_care`).
+ * Does not change the `useHardware` contract; uses the same two commands that
+ * `ChargingProtection` already used (`get_battery_care` / `set_battery_care`).
  */
 
 import { useCallback, useEffect, useState } from 'react';
@@ -18,18 +18,18 @@ import { t } from './useI18n';
 const translate: TranslateFn = (key) => t(key as never);
 
 export interface BatteryCareState {
-  /** null enquanto a leitura inicial não chegou (ou falhou). */
+  /** null until the initial read arrives or fails. */
   care: boolean | null;
   /**
-   * Verdade do firmware (pedido vs aplicado + motivo). `null` = ainda não lido.
-   * É isto que impede o cartão de chamar "pausa" a um limite que nunca chegou
-   * ao controlador (94% com limite de 80%).
+   * Firmware truth (requested vs applied + reason). `null` = not read yet.
+   * This prevents the card from calling a limit "paused" when it never reached
+   * the controller (94% with an 80% limit).
    */
   limitState: ChargeLimitState | null;
   /**
-   * Fase real do controlo de carga ("holding at 80", "above limit", …).
-   * Barata: o backend lê o snapshot da bateria e o último read-back do
-   * firmware, sem WMI nem elevação. `null` = ainda não lido.
+   * Actual charge-control phase ("holding at 80", "above limit", ...).
+   * Cheap: the backend reads the battery snapshot and the latest firmware
+   * read-back, without WMI or elevation. `null` = not read yet.
    */
   holdState: ChargeHoldState | null;
   pending: boolean;
@@ -55,7 +55,7 @@ export function useBatteryCare(): BatteryCareState {
       setError(getUserFriendlyMessage(parseErrorResponse(e), translate));
     }
     try {
-      // Não fatal: sem este estado o cartão simplesmente não afirma "pausa".
+      // Non-fatal: without this state, the card simply does not report "paused".
       setLimitState(await invoke<ChargeLimitState>('get_charge_limit_state'));
     } catch {
       setLimitState(null);
@@ -77,17 +77,17 @@ export function useBatteryCare(): BatteryCareState {
       await invoke('set_battery_care', { enabled });
       setCareState(enabled);
       setError(null);
-      // O write devolve a leitura de confirmação , reaproveita-a.
+      // The write returns the confirmation read; reuse it.
       try {
         setLimitState(await invoke<ChargeLimitState>('get_charge_limit_state'));
       } catch {
-        /* mantém o estado anterior */
+        /* keep the previous state */
       }
     } catch (e) {
       const message = getUserFriendlyMessage(parseErrorResponse(e), translate);
       setError(message);
-      // Rejeita já com a mensagem amigável: o chamador volta a passá-la por
-      // `parseErrorResponse`, que aceita strings sem as transformar em genérico.
+      // Reject with the friendly message so the caller can pass it through
+      // `parseErrorResponse`, which accepts strings without replacing them with a generic error.
       throw message;
     } finally {
       setPending(false);

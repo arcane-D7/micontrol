@@ -336,7 +336,7 @@ export default function SecurityTab() {
         <h3>{t('security.threatHistory')}</h3>
         {threatsError ? (
           // The history could not be read. This must be visibly different from
-          // "no threats": the old UI claimed a tick + "Nenhuma ameaça" on every failure.
+          // 'No threats': the old UI showed a checkmark and 'Nenhuma ameaça' on every failure.
           <div className="alert alert-error">
             <div>
               <Icon name="alert-triangle" size={16} /> {t('security.threatHistoryError')}
