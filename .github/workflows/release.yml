@@ -119,7 +119,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          pnpm exec tauri build -f face --bundles nsis
+          pwsh -NoProfile -File scripts/publish-release.ps1 -Version '${{ steps.release.outputs.version }}' -Repo '${{ github.repository }}' -CiMode -NoPublish
           if ($LASTEXITCODE -ne 0) { throw "Dry-run build failed (exit $LASTEXITCODE)" }
 
       - name: Build and publish release

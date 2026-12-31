@@ -30,7 +30,7 @@ The local publisher is `scripts/publish-release.ps1`. It builds or reuses the st
 
 Pushing a `v*` tag starts `.github/workflows/release.yml` on `windows-latest`. The workflow checks out the tag, installs the pinned Rust, Node, and pnpm toolchains, and installs locked dependencies. It does not run the full health-check gate. Before publication it imports the base64 PFX from `WINDOWS_CERTIFICATE` using `WINDOWS_CERTIFICATE_PASSWORD`, checks that the imported certificate has a private key and that its thumbprint matches `bundle.windows.certificateThumbprint` in `src-tauri/tauri.conf.json`, and verifies that the tag version matches the configured app version.
 
-CI then runs `scripts/publish-release.ps1 -Version <v> -Repo <owner/repo> -CiMode`, with `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. The release job builds with `CARGO_INCREMENTAL=0`. `src-tauri/build.rs` builds the `cp` crate in its own target directory (`<target>/facecp`), because a nested cargo that shares the outer target directory deadlocks on its build lock on a cold target directory.
+CI then runs `scripts/publish-release.ps1 -Version <v> -Repo <owner/repo> -CiMode`, with `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. The release job builds with `CARGO_INCREMENTAL=0`. A dispatched workflow run with `dry_run=true` runs the full publisher with `-NoPublish`: build, payload, signatures, and contract validation, without GitHub publication or a tag push. `src-tauri/build.rs` builds the `cp` crate in its own target directory (`<target>/facecp`), because a nested cargo that shares the outer target directory deadlocks on its build lock on a cold target directory.
 
 ## Verifying a release
 

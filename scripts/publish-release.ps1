@@ -16,6 +16,7 @@
 # USAGE (from repo root, i.e. C:\Users\mafsc\Documents\Projects\miPC\micontrol):
 #   powershell -ExecutionPolicy Bypass -File scripts/publish-release.ps1 -Version 0.2.20
 #   powershell -ExecutionPolicy Bypass -File scripts/publish-release.ps1 -Version 0.2.20 -RebuildShell
+#   powershell -ExecutionPolicy Bypass -File scripts/publish-release.ps1 -Version 0.2.20 -NoPublish
 #
 # The signing key password is NEVER read from arguments or the command line.
 # Password source order:
@@ -28,7 +29,8 @@ param(
   [string]$Version = '0.2.20',
   [string]$Repo = 'arcane-D7/micontrol',
   [switch]$RebuildShell,
-  [switch]$CiMode
+  [switch]$CiMode,
+  [switch]$NoPublish
 )
 
 $ErrorActionPreference = 'Stop'
@@ -99,6 +101,15 @@ Write-Host "    shell SHA256: $shellHash"
 #    bundle ships a 0-byte placeholder; it also stays available as a manual
 #    fallback installer).
 Write-Host '==> tauri build (NSIS, validated)...' -ForegroundColor Cyan
+Push-Location (Join-Path $root 'src-tauri')
+try {
+  # Build package bins first so build.rs can copy real auxiliary binaries.
+  # This lets it replace 0-byte placeholders on a cold target directory.
+  cargo build --release --features face --bins
+  if ($LASTEXITCODE -ne 0) { throw "cargo build (bins) failed (exit $LASTEXITCODE)" }
+} finally {
+  Pop-Location
+}
 Push-Location $root
 try {
   pnpm --dir $root exec tauri build -f face --bundles nsis
@@ -211,30 +222,35 @@ node (Join-Path $root 'scripts\extract-changelog.mjs') $Version $bodyPath
 if ($LASTEXITCODE -ne 0) { throw 'extract-changelog.mjs failed' }
 
 # 8. Create or update the GitHub release with all assets.
-Write-Host '==> publishing GitHub release...' -ForegroundColor Cyan
-$nsisExe = Join-Path $bundleDir "$product`_$($Version)_x64-setup.exe"
-$nsisSig = "$nsisExe.sig"
-$assets = @($payloadZip, $payloadSig, $latestJson, $shellCached)
-if (Test-Path $nsisExe) { $assets += $nsisExe }
-if (Test-Path $nsisSig) { $assets += $nsisSig }
-gh release view $tag --repo $Repo *> $null
-if ($LASTEXITCODE -eq 0) {
-  gh release edit $tag --repo $Repo --title "$product v$Version" --notes-file $bodyPath
-  if ($LASTEXITCODE -ne 0) { throw 'gh release edit failed' }
-  gh release upload $tag --repo $Repo --clobber @assets
-  if ($LASTEXITCODE -ne 0) { throw 'gh release upload failed' }
-} else {
-  gh release create $tag --repo $Repo --title "$product v$Version" --notes-file $bodyPath @assets
-  if ($LASTEXITCODE -ne 0) { throw 'gh release create failed' }
-}
-Write-Host "==> release published or updated: https://github.com/$Repo/releases/tag/$tag" -ForegroundColor Green
+if (-not $NoPublish) {
+  Write-Host '==> publishing GitHub release...' -ForegroundColor Cyan
+  $nsisExe = Join-Path $bundleDir "$product`_$($Version)_x64-setup.exe"
+  $nsisSig = "$nsisExe.sig"
+  $assets = @($payloadZip, $payloadSig, $latestJson, $shellCached)
+  if (Test-Path $nsisExe) { $assets += $nsisExe }
+  if (Test-Path $nsisSig) { $assets += $nsisSig }
+  gh release view $tag --repo $Repo *> $null
+  if ($LASTEXITCODE -eq 0) {
+    gh release edit $tag --repo $Repo --title "$product v$Version" --notes-file $bodyPath
+    if ($LASTEXITCODE -ne 0) { throw 'gh release edit failed' }
+    gh release upload $tag --repo $Repo --clobber @assets
+    if ($LASTEXITCODE -ne 0) { throw 'gh release upload failed' }
+  } else {
+    gh release create $tag --repo $Repo --title "$product v$Version" --notes-file $bodyPath @assets
+    if ($LASTEXITCODE -ne 0) { throw 'gh release create failed' }
+  }
+  Write-Host "==> release published or updated: https://github.com/$Repo/releases/tag/$tag" -ForegroundColor Green
 
-# 9. Ensure the tag exists on the remote. On the tag-triggered CI run this is
-#    normally an up-to-date push, but any actual failure aborts publication.
-Write-Host '==> pushing tag...' -ForegroundColor Cyan
-git -C $root push origin $tag
-if ($LASTEXITCODE -ne 0) { throw "git push origin $tag failed (exit $LASTEXITCODE)" }
-Write-Host "==> tag pushed or already up to date: origin/$tag" -ForegroundColor Green
+  # 9. Ensure the tag exists on the remote. On the tag-triggered CI run this is
+  #    normally an up-to-date push, but any actual failure aborts publication.
+  Write-Host '==> pushing tag...' -ForegroundColor Cyan
+  git -C $root push origin $tag
+  if ($LASTEXITCODE -ne 0) { throw "git push origin $tag failed (exit $LASTEXITCODE)" }
+  Write-Host "==> tag pushed or already up to date: origin/$tag" -ForegroundColor Green
+} else {
+  Write-Host '==> NoPublish set: skipped release publication and tag push' -ForegroundColor Yellow
+  exit 0
+}
 
 Write-Host ''
 Write-Host "DONE. Release $tag published (decoupled installer)." -ForegroundColor Green
