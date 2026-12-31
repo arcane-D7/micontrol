@@ -1,20 +1,20 @@
 /**
- * Bateria , bloco 2..5 (herói, barra com marca do limite, fase de carga,
- * fonte/potência/tempo) e bloco 9 (detalhes).
+ * Battery blocks 2 to 5 (hero, threshold marker, charging phase,
+ * source/power/time) and block 9 (details).
  *
- * Os três estados de leitura da spec §5.5 vivem aqui:
- *   1. primeira leitura  → skeleton **com a forma** do conteúdo (CLS 0);
- *   2. dados presentes   → conteúdo completo, "Atualizado há N s" (nada pisca);
- *   3. leitura falhada   → valores mantidos + hairline de topo `--warning`
- *                          + "Sem leitura desde as HH:MM" + retry.
- *   + vazio              → "Este equipamento não reporta bateria".
+ * The three reading states from spec §5.5 live here:
+ *   1. first read     → skeleton matching the content shape (CLS 0);
+ *   2. data available → full content, "Updated N seconds ago" (no flicker);
+ *   3. read failure   → retained values + `--warning` top rule
+ *                       + "No reading since HH:MM" + retry.
+ *   + empty          → "This device does not report a battery".
  *
- * Zero `style={{}}` excepto larguras calculadas (barra, marca do limite), que
- * não têm tradução em classe.
+ * No `style={{}}` except calculated widths (bar and threshold marker), which
+ * have no class equivalent.
  *
- * Merge f4/battery-poc × f4/tabs-cognitive: a estrutura é a do POC aprovado, e
- * o texto mantém o glossário do tabs-cognitive , "Faltam para os 80%" diz a que
- * nível a estimativa se refere (um tempo sem alvo não responde a nada).
+ * Merge f4/battery-poc × f4/tabs-cognitive: structure follows the approved POC;
+ * copy keeps the tabs-cognitive glossary. "Time until 80%" names the target
+ * level, since an estimate without a target answers nothing.
  */
 
 import { useState } from 'react';
@@ -48,8 +48,8 @@ export interface PhaseMessage {
 }
 
 /**
- * Copy + tom por fase (spec §5.6.2). Exportada para o teste poder fixar a
- * tradução de cada transição sem montar o componente.
+ * Copy and tone by phase (spec §5.6.2). Exported so tests can cover each
+ * transition without mounting the component.
  */
 export function chargePhaseMessage(
   phase: ChargePhase,
@@ -89,7 +89,7 @@ export function chargePhaseMessage(
   }
 }
 
-/** Banda de saúde explícita , um número sem escala não significa nada. */
+/** Explicit health band; a number without a scale is meaningless. */
 export function healthBand(pct: number): {
   key: StringKey;
   tone: 'success' | 'warning' | 'danger';
@@ -101,22 +101,22 @@ export function healthBand(pct: number): {
 
 export interface BatteryInfoProps {
   battery: BatteryData | null;
-  /** Limite configurado (0–100); 100 = sem limite. */
+  /** Configured limit (0–100); 100 means no limit. */
   threshold?: number;
-  /** Alias antigo de `threshold` , aceite para os chamadores da tab cognitiva. */
+  /** Legacy alias for `threshold`, retained for callers of the cognitive tab. */
   limit?: number;
-  /** null = ainda não se sabe (a ler `get_battery_care`). */
+  /** null means unknown (while `get_battery_care` is loading). */
   care?: boolean | null;
   /**
-   * O firmware confirmou o limite? `false` = não está no hardware (ou não foi
-   * possível relê-lo) → a fase nunca pode dizer "em pausa ao limite".
+   * Did firmware confirm the limit? `false` means it is not applied on the
+   * device (or could not be read back), so the phase must not claim it is holding.
    */
   limitApplied?: boolean | null;
-  /** Segundos desde a última leitura que chegou a este ecrã. */
+  /** Seconds since the latest reading reached this screen. */
   updatedAgoSec?: number | null;
-  /** "14:32" quando a última leitura falhou; null quando está tudo bem. */
+  /** "14:32" when the latest reading failed; null when all is well. */
   staleSince?: string | null;
-  /** `battery === null` **e** erro: o equipamento não reporta bateria. */
+  /** `battery === null` and an error: the device does not report a battery. */
   unavailable?: boolean;
   onRetry?: () => void;
 }
@@ -160,7 +160,7 @@ export default function BatteryInfo({
     );
   }
 
-  /** `threshold` é o nome canónico; `limit` sobrevive como alias de compat. */
+  /** `threshold` is canonical; `limit` remains as a compatibility alias. */
   const configured = threshold ?? limitAlias ?? 100;
   const limit = care === false ? 100 : configured;
 
@@ -198,14 +198,14 @@ export default function BatteryInfo({
         ? formatDuration(battery.time_to_full_minutes)
         : '';
 
-  // Glossário §4.4: um tempo sem alvo não responde a "quando é que chega aos
-  // 80%?". O rótulo diz a que nível a estimativa se refere.
+  // Glossary §4.4: a time without a target does not answer "when will it reach
+  // 80%?" The label states the level the estimate refers to.
   const etaTarget =
     phase.kind === 'charging' && eta !== '' && limit < 100
       ? t('battery.timeToFullAt', { limit })
       : '';
 
-  // A taxa de descarga não se lê em mais nenhum sítio do cartão.
+  // The discharge rate is not shown elsewhere on the card.
   const dischargeRate =
     !battery.is_charging && battery.charge_rate_mw < 0
       ? formatWatts(Math.abs(battery.charge_rate_mw))
@@ -342,14 +342,14 @@ export interface BatteryDetailsProps {
   battery: BatteryData;
 }
 
-/** Bloco 9 , as 5 linhas de "a bateria está boa?". */
+/** Block 9: five rows answering "is the battery healthy?" */
 export function BatteryDetails({ battery }: BatteryDetailsProps) {
   const band = healthBand(battery.health_percent);
   const healthPct = battery.designed_capacity_mwh
     ? Math.round((battery.full_capacity_mwh / battery.designed_capacity_mwh) * 100)
     : null;
 
-  // Estimativa mAh a partir dos mWh e da tensão atual (o backend só dá mWh).
+  // Estimate mAh from mWh and current voltage (the backend only provides mWh).
   const designedMah =
     battery.voltage_mv > 0
       ? formatDecimal((battery.designed_capacity_mwh * 1000) / battery.voltage_mv, 0)

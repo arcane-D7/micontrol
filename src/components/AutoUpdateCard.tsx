@@ -17,7 +17,7 @@ type UpdateState = 'idle' | 'updating' | 'success' | 'error';
  *
  * - Master toggle "Auto-update" , **OFF by default**; the user can turn it on
  *   in Settings so future releases install themselves silently via the
- *   privileged bridge (same "Ponte Elevada" path as BridgeUpdateCard).
+ *   privileged bridge (same elevated bridge path as BridgeUpdateCard).
  * - Beta feed settings are revealed by a keyboard-accessible disclosure inside
  *   this card and may also be configured via CLI/MCP with
  *   `set_auto_update_beta_feed`. The feed URL is passed to the existing

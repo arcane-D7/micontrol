@@ -43,7 +43,7 @@ export default function TouchpadSettings({
   }
 
   const hidUnavailable = capabilities != null && !capabilities.has_touchpad_hid;
-  /** Nome acessível do "i": o rótulo visível não diz de que controlo fala. */
+  /** Accessible name for the "i": the visible label does not identify its control. */
   const about = (name: string) => t('hint.about', { name });
 
   return (
