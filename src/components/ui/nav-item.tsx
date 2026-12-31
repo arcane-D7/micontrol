@@ -7,16 +7,16 @@ export interface NavItemProps {
   active?: boolean;
   onClick?: () => void;
   children: ReactNode;
-  /** Contador ou badge à direita. */
+  /** Counter or badge on the right. */
   trail?: ReactNode;
   className?: string;
   title?: string;
 }
 
 /**
- * NavItem , o destino do sidebar. Activo = `--surface-2` + hairline + `--ink`
- * + 600; o ícone é o único accent. `aria-current="page"` substitui `.active`
- * como contrato para os leitores de ecrã.
+ * NavItem: the sidebar destination. Active = `--surface-2` + hairline + `--ink`
+ * + 600; the icon is the only accent. `aria-current="page"` replaces `.active`
+ * as the screen reader contract.
  */
 export function NavItem({
   icon,
@@ -49,8 +49,8 @@ export interface NavGroupProps {
 }
 
 /**
- * NavGroup , o agrupamento dos 23 destinos em 5 grupos (§4.3 #3).
- * Só estrutura: quem decide os grupos é o tabs-cognitive.
+ * NavGroup: groups the 23 destinations into 5 groups (§4.3 #3).
+ * Structural only: tabs-cognitive decides the groups.
  */
 export function NavGroup({ label, children, className }: NavGroupProps) {
   return (

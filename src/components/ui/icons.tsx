@@ -1,29 +1,25 @@
 /**
- * Ícones SVG da app (spec §5.8).
+ * SVG icons used by the app (spec §5.8).
  *
- * Regras da casa:
- *  - 24×24 viewBox, stroke 1,5, `currentColor`, herdam o tema, ao contrário
- *    dos glifos emoji que a app ainda tinha;
- *  - `aria-hidden` por omissão: o nome acessível vive no `aria-label` do botão;
- *    com `title` o SVG passa a `role="img"` nomeado;
- *  - tamanhos 20 (linha de dados) / 16 (botão inline) / 24 (herói). Nunca
- *    escalar 16 → 64.
+ * House rules:
+ * Icons use a 24×24 viewBox, 1.5 stroke, and `currentColor` to inherit the theme.
+ * `aria-hidden` is the default; the button's `aria-label` provides the name.
+ * Sizes: 20 (data row), 16 (inline button), and 24 (hero). Never use emoji.
  *
- * `refresh` não está na lista de 6 da spec, é o 7º, exigido pelo estado
- * "sem leitura desde HH:MM" (§5.5, estado 3), que precisa de um botão de retry.
- * `x` e `fan` vêm do sistema de ícones do theme-core (diálogos e ventoinha) e
- * ficam aqui para o merge não deixar consumidores sem glifo.
+ * `refresh` is the seventh icon, beyond the six in the spec, required for the
+ * "no reading since HH:MM" state (§5.5, state 3), which needs a retry button.
+ * `x` and `fan` come from theme-core (dialogs and fan) and remain available
+ * so the merge does not leave consumers without a glyph.
  *
- * O catálogo cobre a totalidade dos glifos que a UI usava em emoji (nav,
- * cabeçalhos, estados, botões, modos de desempenho). Os nomes são semânticos,
- * não o glifo de origem: dois símbolos que diziam a mesma coisa (câmara,
- * altifalante baixo, folha, brilho) partilham um único glifo.
+ * The catalog covers every emoji glyph previously used in the UI (navigation,
+ * headers, states, buttons, performance modes). Names are semantic, not visual:
+ * symbols with the same meaning (camera, quiet speaker, leaf, sparkle) share a glyph.
  */
 
 import type { ReactNode } from 'react';
 
 export type IconName =
-  // theme-core (ordem original preservada)
+  // theme-core (original order preserved)
   | 'battery'
   | 'plug'
   | 'shield'
@@ -33,7 +29,7 @@ export type IconName =
   | 'refresh'
   | 'fan'
   | 'x'
-  // estado / feedback
+  // state / feedback
   | 'check'
   | 'check-circle'
   | 'alert-triangle'
@@ -43,7 +39,7 @@ export type IconName =
   | 'star'
   | 'sparkles'
   | 'lightbulb'
-  // navegação / setas
+  // navigation / arrows
   | 'chevron-up'
   | 'chevron-down'
   | 'chevron-right'
@@ -55,7 +51,7 @@ export type IconName =
   | 'rotate-ccw'
   | 'search'
   | 'pencil'
-  // sistema / hardware
+  // system / hardware
   | 'monitor'
   | 'smartphone'
   | 'tv'
@@ -87,7 +83,7 @@ export type IconName =
   | 'contrast'
   | 'virus'
   | 'building'
-  // ficheiros / dados
+  // files / data
   | 'folder'
   | 'folder-open'
   | 'file-text'
@@ -104,7 +100,7 @@ export type IconName =
   | 'lock'
   | 'eye'
   | 'eye-off'
-  // pessoas / conteúdo
+  // people / content
   | 'bot'
   | 'smile'
   | 'coffee'
@@ -160,7 +156,7 @@ const PATHS: Record<IconName, ReactNode> = {
   ),
   x: <path d="M18 6 6 18M6 6l12 12" />,
 
-  // ── estado / feedback ─────────────────────────────────────────────────────
+  // ── state / feedback ─────────────────────────────────────────────────────
   check: <path d="M20 6 9 17l-5-5" />,
   'check-circle': (
     <>
@@ -202,7 +198,7 @@ const PATHS: Record<IconName, ReactNode> = {
     </>
   ),
 
-  // ── navegação / setas ─────────────────────────────────────────────────────
+  // ── navigation / arrows ─────────────────────────────────────────────────────
   'chevron-up': <path d="m6 15 6-6 6 6" />,
   'chevron-down': <path d="m6 9 6 6 6-6" />,
   'chevron-right': <path d="m9 6 6 6-6 6" />,
@@ -235,7 +231,7 @@ const PATHS: Record<IconName, ReactNode> = {
     </>
   ),
 
-  // ── sistema / hardware ────────────────────────────────────────────────────
+  // ── system / hardware ────────────────────────────────────────────────────
   monitor: (
     <>
       <rect x="2" y="4" width="20" height="13" rx="2" />
@@ -432,7 +428,7 @@ const PATHS: Record<IconName, ReactNode> = {
     </>
   ),
 
-  // ── ficheiros / dados ─────────────────────────────────────────────────────
+  // ── files / data ─────────────────────────────────────────────────────
   folder: <path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />,
   'folder-open': (
     <>
@@ -536,7 +532,7 @@ const PATHS: Record<IconName, ReactNode> = {
     </>
   ),
 
-  // ── pessoas / conteúdo ────────────────────────────────────────────────────
+  // ── people / content ────────────────────────────────────────────────────
   bot: (
     <>
       <rect x="4" y="8" width="16" height="12" rx="2" />
@@ -625,12 +621,12 @@ const PATHS: Record<IconName, ReactNode> = {
 
 export interface IconProps {
   name: IconName;
-  /** 20 por omissão (linha de dados). 16 em botões inline, 24 no herói. */
+  /** Default 20 (data row), 16 for inline buttons, 24 for the hero. */
   size?: number;
   className?: string;
-  /** Nome acessível. Sem ele o SVG é decorativo (`aria-hidden`). */
+  /** Accessible name; the SVG is decorative without it (`aria-hidden`). */
   title?: string;
-  /** Só para `battery`: preenche o interior até `level` % (0–100). */
+  /** Only for `battery`: fills the interior to `level` % (0–100). */
   level?: number;
 }
 

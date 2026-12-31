@@ -1,13 +1,13 @@
 /**
- * Switch , `button role="switch"`, 40×22, thumb que estica no press (spec §5.4).
+ * Switch, a 40×22 `button role="switch"` with a thumb that stretches on press (spec §5.4).
  *
- * Substitui `ToggleRow` + `ToggleSwitch` (dois donos do mesmo controlo) e
- * resolve o estado que faltava: `pending` (enquanto o EC grava) e
- * `disabledReason` (desligado **com razão visível**, em vez do
- * `opacity:.4 + pointer-events:none` mudo de hoje).
+ * Replaces `ToggleRow` + `ToggleSwitch` (two owners for one control) and adds
+ * the missing states: `pending` (while EC saves) and `disabledReason` (disabled
+ * **with a visible reason**, instead of today's silent
+ * `opacity:.4 + pointer-events:none`).
  *
- * `bare` + `ariaLabel` + `id` existem para os invólucros antigos
- * (`ToggleSwitch`) continuarem a compilar sobre este único dono do controlo.
+ * `bare` + `ariaLabel` + `id` let the old (`ToggleSwitch`) wrappers keep
+ * compiling against this single control owner.
  */
 
 import { useId } from 'react';
@@ -16,22 +16,22 @@ import { InfoHint } from './info-hint';
 export interface SwitchProps {
   label?: string;
   desc?: string;
-  /** Semântica que o rótulo não diz , vira um "i" ao lado do nome. */
+  /** Meaning not conveyed by the label, shown in an "i" beside the name. */
   hint?: string;
-  /** Texto do `aria-label` do "i" quando o rótulo visível não chega. */
+  /** `aria-label` text for the "i" when the visible label is not enough. */
   hintLabel?: string;
   checked: boolean;
   onChange: (next: boolean) => void;
-  /** A gravar no hardware , o controlo aceita o clique mas não o repete. */
+  /** While saving to hardware, the control accepts a click but does not repeat it. */
   pending?: boolean;
   disabled?: boolean;
-  /** Mostrado quando `disabled`: diz o que fazer, não só que não dá. */
+  /** Shown when `disabled`: explains what to do, not just that it is unavailable. */
   disabledReason?: string;
-  /** Só o controlo, sem a linha label+descrição (ToggleSwitch). */
+  /** Control only, without the label and description row (`ToggleSwitch`). */
   bare?: boolean;
-  /** Nome acessível quando não há `label` visível (modo `bare`). */
+  /** Accessible name when there is no visible `label` (bare mode). */
   ariaLabel?: string;
-  /** Id do controlo, para associação externa. */
+  /** Control ID for external association. */
   id?: string;
 }
 

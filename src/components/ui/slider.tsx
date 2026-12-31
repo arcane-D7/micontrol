@@ -9,7 +9,7 @@ export interface SliderProps {
   max?: number;
   step?: number;
   onChange: (value: number) => void;
-  /** `17,3` → `17,3 °C`. O valor vive ao lado da label, tabular. */
+  /** `17.3` → `17.3 °C`. The value sits beside the label, tabular. */
   format?: (value: number) => string;
   unit?: string;
   disabled?: boolean;
@@ -19,8 +19,8 @@ export interface SliderProps {
 }
 
 /**
- * Slider , `accent-color` pinta o fill do track e o thumb nativos.
- * Zero `style={{}}`, zero JS de posicionamento, zero sombra.
+ * Slider: native `accent-color` paints the track fill and thumb.
+ * No `style={{}}`, positioning JS, or shadow.
  */
 export function Slider({
   label,

@@ -3,19 +3,19 @@ import type { ReactElement } from 'react';
 import { cx } from './cx';
 
 export interface TooltipProps {
-  /** O texto que substitui o `title=""` nativo. */
+  /** Text that replaces the native `title=""`. */
   label: string;
   children: ReactElement<{ 'aria-describedby'?: string }>;
-  /** Atraso antes de abrir (ms). 0 em foco por teclado. */
+  /** Delay before opening (ms). 0 on keyboard focus. */
   delay?: number;
   side?: 'top' | 'bottom';
   className?: string;
 }
 
 /**
- * Tooltip , alvo de 24 px, atraso, `aria-describedby`.
- * Sem sombra: o plano separa-se por cor invertida (`--ink` sobre `--surface`).
- * Isto é o que os 411 `title=""` do Gestor de Tarefas deviam ser.
+ * Tooltip: 24 px target, delay, `aria-describedby`.
+ * No shadow: color contrast separates the planes (`--ink` on `--surface`).
+ * This is what the 411 `title=""` attributes in Task Manager should be.
  */
 export function Tooltip({ label, children, delay = 400, side = 'top', className }: TooltipProps) {
   const id = useId();

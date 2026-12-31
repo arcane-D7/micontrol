@@ -1,21 +1,21 @@
 /**
- * Skeleton , **com a forma do conteúdo** (spec §5.5, estado 1).
+ * Skeleton, **shaped like the content** (spec §5.5, state 1).
  *
- * O `BatteryInfo.tsx:50` de hoje desenha um `.skeleton` de `height:120` , um
- * rectângulo que não se parece com nada e salta quando os dados chegam. Aqui o
- * skeleton desenha o herói (anel/número), três linhas a 60/40/28% e a barra de
- * 8 px, pela mesma ordem e com a mesma altura do conteúdo real (CLS 0).
+ * Today's `BatteryInfo.tsx:50` draws a `height:120` `.skeleton`, a rectangle
+ * that looks like nothing and jumps when data arrives. This skeleton draws the
+ * hero (ring/number), three lines at 60/40/28%, and an 8 px bar, in the same
+ * order and height as the real content (CLS 0).
  *
- * A banda de luz anima a 1,6 s e desaparece com `prefers-reduced-motion`.
+ * The shimmer animates every 1.6 s and is disabled by `prefers-reduced-motion`.
  */
 
 import type { ReactNode } from 'react';
 
 export interface SkeletonProps {
   shape?: SkeletonShape;
-  /** `ring`: diâmetro. `block`: altura. */
+  /** `ring`: diameter. `block`: height. */
   size?: number;
-  /** Largura , número (px) ou percentagem. */
+  /** Width, as a number (px) or percentage. */
   width?: string | number;
 }
 
@@ -50,7 +50,7 @@ export function Skeleton({ shape = 'line', size, width }: SkeletonProps) {
   );
 }
 
-/** Skeleton do card de bateria: herói + 3 linhas + barra , a forma do real. */
+/** Battery card skeleton: hero + 3 lines + bar, matching the real layout. */
 export function BatterySkeleton({ label }: { label: string }) {
   return (
     <div className="mc-batskeleton" role="status" aria-busy="true" aria-live="polite">
@@ -69,19 +69,19 @@ export function BatterySkeleton({ label }: { label: string }) {
   );
 }
 
-/** Alias do tema: as formas que o `Skeleton` desenha. */
+/** Theme alias: the shapes drawn by `Skeleton`. */
 export type SkeletonShape = 'ring' | 'line' | 'block';
 
 export interface SkeletonSwapProps {
   loading: boolean;
-  /** A forma do conteúdo que vai chegar. */
+  /** Shape of the content that will appear. */
   fallback: ReactNode;
   children: ReactNode;
-  /** "A ler a bateria" , o skeleton é a mensagem, isto é para o leitor. */
+  /** "Reading battery"; the skeleton is the message for screen readers. */
   label?: string;
 }
 
-/** Troca sem pop: o fallback desaparece quando os dados entram. */
+/** Swap without a pop: the fallback disappears when data arrives. */
 export function SkeletonSwap({ loading, fallback, children, label }: SkeletonSwapProps) {
   if (loading) {
     return (

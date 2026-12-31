@@ -3,26 +3,25 @@ import { Icon } from './icons';
 import { cx } from './cx';
 
 export interface AccordionProps {
-  /** A linha sempre visível , o que a pessoa lê antes de decidir abrir. */
+  /** The always-visible line people read before deciding to open it. */
   summary: ReactNode;
   children: ReactNode;
-  /** Abre de início (usa-se quando o conteúdo é a resposta, não a ajuda). */
+  /** Opens by default when the content is the answer, not help. */
   defaultOpen?: boolean;
-  /** Identificador para `aria-controls` externo ou para testes. */
+  /** Identifier for external `aria-controls` or tests. */
   id?: string;
   className?: string;
 }
 
 /**
- * Accordion , `details`/`summary` com a gramática hairline.
+ * Accordion: `details`/`summary` with the hairline design language.
  *
- * Porque o nativo e não um `<div role="button">`: o `<summary>` já é focável,
- * já responde a Enter/Espaço, já é anunciado como "revelar" e já funciona com
- * o "encontrar na página" do browser. Um accordion em JS reconstrói tudo isso
- * pior. O que o nativo não faz , o marcador `▸` e o espaçamento da casa , é o
- * que o CSS resolve, não o componente.
+ * Prefer native markup to a `<div role="button">`: `<summary>` is focusable,
+ * handles Enter/Space, is announced as "reveal," and works with browser find.
+ * A JS accordion rebuilds these behaviors less reliably. CSS handles what the
+ * native element does not: the `▸` marker and house spacing.
  *
- * Sem sombra, sem plano novo: 1 px de `--hairline` entre o resumo e o corpo.
+ * No shadow or new plane: a 1 px `--hairline` separates the summary and body.
  */
 export function Accordion({
   summary,
