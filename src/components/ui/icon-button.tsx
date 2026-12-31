@@ -17,7 +17,7 @@ export interface IconButtonProps {
   /** Toggle button (for example, when already open). */
   pressed?: boolean;
   /** Compact 28 px variant (16 px glyph) for tight rows, such as the sidebar theme toggle. */
-  size?: 'default' | 'compact';
+  compact?: boolean;
   /** Tooltip; defaults to `label`. */
   title?: string;
 }
