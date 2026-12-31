@@ -502,7 +502,7 @@ pub async fn iot_pipe_available() -> Result<bool, ErrorResponse> {
 /// Ensure the ecram_service (IoT bridge) is installed and running.
 /// Called from the frontend when the IoT pipe is not available.
 ///
-/// Garante IoTSvc através do caminho elevado, incluindo o fallback da tarefa agendada.
+/// Ensures IoTSvc through the elevated path, including the scheduled-task fallback.
 #[tauri::command]
 pub async fn ensure_iot_service() -> Result<serde_json::Value, ErrorResponse> {
     let result =

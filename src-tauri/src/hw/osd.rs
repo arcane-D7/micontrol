@@ -66,9 +66,9 @@ struct OsdState {
     perf_mode_name: Mutex<String>,
     /// Performance mode accent colour for mode 4 OSD (stored as u32 COLORREF).
     perf_accent: Mutex<u32>,
-    /// Título da faixa de energia para o modo 5.
+    /// Power banner title for mode 5.
     power_title: Mutex<String>,
-    /// Estado da faixa de energia para o modo 5.
+    /// Power banner state for mode 5.
     power_state: Mutex<String>,
     /// Cor de destaque da faixa de energia para o modo 5 (COLORREF em u32).
     power_accent: Mutex<u32>,
@@ -316,7 +316,7 @@ pub fn show_performance_osd(mode: crate::state::PerformanceMode) {
     show_notification_osd(4, icon);
 }
 
-/// Mostrar a notificação OSD de energia ou carregador.
+/// Shows a power or charger OSD notification.
 pub fn show_power_osd(kind: &str) -> bool {
     let Some((title, banner_state, accent, icon)) = power_banner_info(kind) else {
         return false;
