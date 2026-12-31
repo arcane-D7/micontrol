@@ -1458,7 +1458,7 @@ pub fn set_auto_update_enabled(enabled: bool) -> Result<(), ErrorResponse> {
 }
 
 /// Persist the hidden dev beta feed URL. Pass `Some("")` (or omit) to clear.
-/// This is the CLI/MCP hook for "instalar a versão beta que queremos" ,
+/// This is the CLI/MCP hook for "install the beta version we want",
 /// the value is stored in HKCU and consumed by the bridge's `auto-update`
 /// mode at trigger time.
 #[tauri::command]

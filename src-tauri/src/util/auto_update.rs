@@ -9,8 +9,8 @@
 //!
 //! * `AutoUpdateBetaUrl`  , **hidden dev-only feed** (empty by default).
 //!   Injected via CLI/MCP during development to point the updater at a
-//!   specific beta installer URL ("passar via código a versão beta que
-//!   queremos e o instalador faz isso sozinho"). An empty value means the
+//!   specific beta installer URL ("pass the beta version we want to install
+//!   and let the installer run unattended"). An empty value means the
 //!   regular (stable/updater) mechanism applies; a non-empty value makes the
 //!   bridge download THAT installer and run it silently.
 //!

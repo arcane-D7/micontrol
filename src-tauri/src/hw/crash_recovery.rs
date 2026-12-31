@@ -40,7 +40,7 @@ const USER_QUIT_SENTINEL_REL: &str = r"MiControl\watchdog_user_quit";
 /// S32-005: The SYSTEM bridge watchdog uses this to distinguish a HEALTHY
 /// process from a "zombie" that is alive in the process table but never
 /// completed (or lost) its UI , the exact symptom the user reported on the
-/// watchdog-relaunched instance ("volta travada, não consigo abrir a UI").
+/// watchdog-relaunched instance ("the UI is stuck; I can't open it").
 /// If the process exists but the heartbeat is stale, the watchdog force-kills
 /// it and relaunches a fresh one (bounded retries) instead of leaving a dead
 /// UI running forever.

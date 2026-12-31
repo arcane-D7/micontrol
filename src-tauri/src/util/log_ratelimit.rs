@@ -12,7 +12,7 @@
 //!   occurrence is suppressed , a rolling quiet-period window, not fixed
 //!   clock buckets, so a steady 1/second trickle is also silenced;
 //! - the suppression is not silent: the next emitted record is prefixed with
-//!   `×N repetições suprimidas …`, and while the spam continues a summary is
+//!   `×N repetitions suppressed …`, and while the spam continues a summary is
 //!   emitted at most once per window;
 //! - state is a fixed-size slot table (64 entries) with LRU eviction, so the
 //!   cost per record is one short scan and the memory is constant , no map
@@ -33,10 +33,10 @@ pub const DEFAULT_CAPACITY: usize = 64;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Decision {
     /// Emit the record. `suppressed` identical records were dropped since the
-    /// previous emission and must be reported as `×N repetições suprimidas`.
+    /// previous emission and must be reported as `×N repetitions suppressed`.
     Emit { suppressed: u32 },
     /// Drop the record. `summary` is `Some(n)` when a periodic summary line
-    /// (`×n repetições suprimidas`) is due; the caller should write it even
+    /// (`×n repetitions suppressed`) is due; the caller should write it even
     /// though the record itself is dropped.
     Suppress { summary: Option<u32> },
 }
