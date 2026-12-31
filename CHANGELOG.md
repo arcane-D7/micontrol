@@ -5,7 +5,21 @@ All notable changes to miPC will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.2.36] - 2026-12-30
+## [0.2.36] - 2026-12-31
+
+### Highlights since v0.2.22
+
+- **Elevação sem UAC e confirmação segura:** operações privilegiadas passam pela MiControlBridge; ações perigosas pedem confirmação no modal da aplicação.
+- **Banners OSD alinhados e imediatos:** estados On/Off Charge, desempenho e teclado usam layout medido; a reação a AC/DC é instantânea.
+- **Ecrã desligado com recuperação completa:** funciona sem Modern Standby, sobrevive a reinícios e restaura a topologia exata.
+- **Modo de desempenho persistente:** reaplicado nas mudanças AC/DC, ao fechar a tampa e ao retomar da suspensão.
+- **Limite de carga reversível:** é possível voltar a desligar o limite de carregamento.
+- **Ventoinha sem máximo ao fechar a tampa:** a preferência de desempenho é reaplicada pelo bridge quando o EC recusa a escrita direta.
+- **Recuperação de falhas:** registo de panic local, WER LocalDumps por utilizador e watchdog com duas falhas de processo em sondagens de 10 s.
+- **Bateria disponível no arranque:** `get_battery_info` já não expira enquanto a primeira consulta WMI está em curso.
+- **Bridge mais resiliente:** o pool de dispatch passou de duas para quatro threads fixas.
+- **Recuperação dos serviços restaurada:** o instalador volta a configurar as ações SCM de reinício dos serviços.
+- **Key Remapper funcional:** remapeia as teclas AI e Xiaomi; alterações ao scancode map exigem confirmação explícita.
 
 ### Fixed
 
@@ -148,10 +162,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Driver signature and provenance checks** — package signatures are checked with network revocation, expected origin hashes are supported, and CAT coverage is validated against package members.
 - **Privileged and URL boundaries tightened** — EC RAM pipe writes require authentication, BIOS commands use typed allowlists and elevation, and OpenAI base URLs are validated by hostname.
 
-## [Unreleased]
-
-### Fixed
-
 ## [0.2.22] - 2026-11-14
 
 ### Fixed
@@ -189,7 +199,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **Kernel-handle leak (~11 handles/min → 188,715 handles / 2.5 GB commit after 218 h) — root-caused and fixed.** Every elevated round-trip that failed early (`WriteFile` timeout, `?` on an error path) skipped the manual `CloseHandle` calls at the end of `pipe_request`, leaking the pipe handle AND the overlapped event. The same pattern existed in five more call sites (`read_ecram_via_pipe`, `send_pipe_request`, `read_exact_timeout`, the bridge's `handle_client`, and the face pipe server). All seven sites now own their handles through RAII guards (`util/win_handle.rs`), so every early return closes automatically. See `memory-leak-audit.md` for the full forensic trail.
+- **Kernel-handle leak (~11 handles/min → 188,715 handles / 2.5 GB commit after 218 h) — root-caused and fixed.** Every elevated round-trip that failed early (`WriteFile` timeout, `?` on an error path) skipped the manual `CloseHandle` calls at the end of `pipe_request`, leaking the pipe handle AND the overlapped event. The same pattern existed in five more call sites (`read_ecram_via_pipe`, `send_pipe_request`, `read_exact_timeout`, the bridge's `handle_client`, and the face pipe server). All seven sites now own their handles through RAII guards (`util/win_handle.rs`), so every early return closes automatically. See `docs/audit/memory-leak-audit.md` for the full forensic trail.
 - **Residual handle leak (~15 handles/min) — two more sources eliminated (S68/S69).** After the RAII fixes the app still grew ~15-16 handles/min. Live `handle64` tracing showed the growth was Thread handles + COM artifacts (`Theme*`, `__ComCatalogCache__`): (1) `tokio::task::spawn_blocking` pool threads expire after ~10 s idle and are re-created on every poll burst — each new thread re-initializes COM and the thread create/exit cycle retains handles; (2) `get_battery_info()` spawned a fresh WMI query thread every 15 s. Fixes: a **fixed 4-thread pool** (`util/fixed_pool.rs`) whose threads NEVER exit now serves all blocking hardware queries (129 call sites + every direct `spawn_blocking` migrated), and the battery query runs on a single persistent worker thread. Measured on hardware: handle growth went from ~15/min to **0/min** (deltas 0, 0 over 3×120 s samples).
 - **Bridge service crash (TLS destructor 0xc0000005) — fixed.** The bridge dispatched each pipe command on a fresh short-lived thread; on thread exit the Rust std Windows TLS destructor path crashed the SYSTEM service (9,718 WER events observed). Dispatch now runs on a FIXED 2-thread pool whose threads never exit, so the buggy teardown path never runs.
 - **Elevated helper crash-loop — fixed.** The `--elevated` helper exited through normal COM teardown, which crashed after the WMI work (WER crash-loop). It now exits via `TerminateProcess`, bypassing the broken teardown entirely.
