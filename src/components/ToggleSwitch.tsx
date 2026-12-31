@@ -9,9 +9,9 @@ interface ToggleSwitchProps {
 }
 
 /**
- * ToggleSwitch , o mesmo `Switch`, sem a linha label+descrição.
- * Existe para não partir as chamadas que já usam este nome; os dois donos do
- * mesmo controlo passam a ser um só (`ui/switch`).
+ * ToggleSwitch uses the same `Switch` without the label-and-description row.
+ * It preserves existing callers of this name; both owners of the control now
+ * use a single implementation (`ui/switch`).
  */
 export default function ToggleSwitch({
   checked,

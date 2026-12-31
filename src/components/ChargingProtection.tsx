@@ -1,21 +1,21 @@
 /**
- * Proteção da bateria , blocos 6, 7 e 8 da spec §5.3.
+ * Battery protection, blocks 6, 7, and 8 of spec §5.3.
  *
- * Resolve o RED UX-01 (clique morto): com a proteção desligada, clicar num
- * nível **liga a proteção e aplica o nível** num só gesto. Não há
- * `pointer-events:none` nem `opacity:.4` mudo , há uma razão escrita e um
- * caminho para agir.
+ * Resolves RED UX-01 (dead click): when protection is off, selecting a
+ * threshold **enables protection and applies the threshold** in one gesture.
+ * Instead of silently using `pointer-events:none` or `opacity:.4`, the UI
+ * explains why and provides a way to act.
  *
- * Resolve o RED UX-09 (feedback sem delta): o segmento marca em ≤100 ms
- * (optimistic), a linha diz "A aplicar 80%…", a confirmação nomeia valor +
- * hora, e o toast nomeia valor + consequência. Se a escrita no EC falhar, o
- * segmento **reverte** e aparece um erro inline com "Tentar de novo" , nunca um
- * toast que não diz o que mudou.
+ * Resolves RED UX-09 (feedback without a delta): the segment updates within
+ * ≤100 ms (optimistic), the status says "Applying 80%…", confirmation names
+ * the value and time, and the toast names the value and consequence. If the EC
+ * write fails, the segment **reverts** and an inline error offers "Try again";
+ * it never shows a toast that fails to say what changed.
  *
- * Merge f4/battery-poc × f4/tabs-cognitive: o dono do estado `care` passou a
- * ser a tab (para o herói poder dizer "carrega até 100%"), mas o cartão
- * continua a nomear o estado do hardware (pausa/desligado da corrente) e a
- * guardar a confirmação com hora, como na tab cognitiva.
+ * Merge f4/battery-poc × f4/tabs-cognitive: ownership of `care` moved to the
+ * tab (so the hero can say "charges to 100%"), while this card continues to
+ * name the hardware state (paused/on battery) and show a time-stamped
+ * confirmation, as in the cognitive tab.
  */
 
 import { useState } from 'react';
@@ -30,54 +30,54 @@ import { IconButton } from './ui/icon-button';
 import { Segmented, type SegmentedOption } from './ui/segmented';
 import { Switch } from './ui/switch';
 
-// `t` from useI18n types keys as a literal union; error.ts' TranslateFn takes
-// any string , wrap it (matches the pattern used across the codebase).
+// `useI18n` types keys as a literal union, while `error.ts`'s TranslateFn
+// accepts any string; wrap it to match the codebase pattern.
 const translate: TranslateFn = (key) => t(key as never);
 
 const LEVELS = [40, 50, 60, 70, 80, 90, 100] as const;
 const RECOMMENDED = 80;
 
-/** Local wall-clock HH:MM , a confirmação diz *quando*, não só *o quê*. */
+/** Local wall-clock HH:MM; confirmation says *when*, not just *what*. */
 function clockTime(): string {
   const d = new Date();
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
 export interface ChargingProtectionProps {
-  /** Limite configurado; 100 = sem limite. */
+  /** Configured limit; 100 = no limit. */
   threshold: number;
-  /** Nível atual da bateria , alternativa a `battery.level` (compat). */
+  /** Current battery level; fallback for `battery.level` (compat). */
   level?: number;
-  /** null = a ler `get_battery_care`. */
+  /** null = `get_battery_care` is still loading. */
   care?: boolean | null;
   carePending?: boolean;
-  /** Escreve o limite (o pai faz optimistic + revert). */
+  /** Writes the threshold (parent handles optimistic update and revert). */
   onThresholdChange: (threshold: number) => Promise<void>;
-  /** Liga a proteção **e** aplica o limite num só gesto. */
+  /** Enables protection **and** applies the limit in one gesture. */
   onEnableCare?: (limit: number) => Promise<void>;
-  /** Desliga a proteção (o limite passa a 100). */
+  /** Disables protection (the limit becomes 100). */
   onDisableCare?: () => Promise<void>;
   /**
-   * Snapshot da bateria. Compat com os chamadores antigos: quando presente,
-   * permite nomear o estado "fora da corrente" que `level` sozinho não diz.
+   * Battery snapshot. Compatible with older callers; when present, it lets us
+   * name the "on battery" state that `level` alone cannot provide.
    */
   battery?: { level: number; is_charging: boolean; is_plugged: boolean } | null;
   /**
-   * Verdade do firmware sobre o limite (`get_charge_limit_state`).
+   * Firmware state for the limit (`get_charge_limit_state`).
    *
-   * `null`/`undefined` = ainda não lido. Sem este estado o cartão **não**
-   * afirma que a carga está em pausa: a versão anterior inferia "pausa" de
-   * `level > limite`, o que transformava um limite que nunca chegou ao EC
-   * (94% com limite de 80%) numa mensagem falsa.
+   * `null`/`undefined` = not read yet. Without this state, the card **does not**
+   * claim charging is paused: the previous version inferred "paused" from
+   * `level > limit`, turning a limit that never reached the EC
+   * (94% with an 80% limit) into a false message.
    */
   limitState?: ChargeLimitState | null;
   /**
-   * Fase real do controlo de carga (`get_charge_hold_state`).
+   * Actual charge-control phase (`get_charge_hold_state`).
    *
-   * Vem do backend, que a calcula a partir do último read-back do firmware e
-   * do snapshot da bateria. Quando presente é ela que governa a linha de
-   * estado: "a segurar nos 80%", "acima do limite , este firmware não
-   * descarrega", "a carregar até aos 80%".
+   * Provided by the backend, based on the latest firmware read-back and
+   * battery snapshot. When present, it controls the status line: "holding at
+   * 80%", "above the limit; this firmware does not discharge", or "charging
+   * to 80%".
    */
   holdState?: ChargeHoldState | null;
 }
@@ -98,7 +98,7 @@ export default function ChargingProtection({
   const [applying, setApplying] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [showInfo, setShowInfo] = useState(false);
-  /** Última alteração aplicada, nomeada com valor + hora em que entrou. */
+  /** Last applied change, with its value and application time. */
   const [confirmation, setConfirmation] = useState<string | null>(null);
   const { addToast } = useToast();
 
@@ -108,8 +108,8 @@ export default function ChargingProtection({
   const currentLevel = level ?? battery?.level ?? 0;
   const plugged = battery?.is_plugged ?? true;
 
-  // Sem `onEnableCare`/`onDisableCare` o cartão continua a funcionar: delega no
-  // `onThresholdChange` (é o pai que escreve no EC e guarda `care`).
+  // Without `onEnableCare`/`onDisableCare`, delegate to `onThresholdChange`
+  // (the parent writes to the EC and stores `care`).
   const enableCare = onEnableCare ?? onThresholdChange;
   const disableCare = onDisableCare ?? (() => onThresholdChange(100));
 
@@ -119,7 +119,7 @@ export default function ChargingProtection({
     badge: value === RECOMMENDED ? t('charging.recommended') : undefined,
   }));
 
-  /** Um gesto: marca já, escreve depois, reverte se falhar. */
+  /** One gesture: update immediately, write, then revert on failure. */
   const apply = async (value: number) => {
     if (busy || care === null) return;
     setOptimistic(value);
@@ -173,15 +173,15 @@ export default function ChargingProtection({
     }
   };
 
-  // Estado real do firmware. `applied` só é true quando o read-back do WMAA
-  // devolveu o mesmo nível que o registry pede , sem isso não há prova de que
-  // o EC recebeu o limite, e o cartão não pode dizer "pausa".
+  // Actual firmware state. `applied` is true only when the WMAA read-back
+  // matches the registry request; otherwise there is no proof the EC received
+  // the limit, and the card must not say "paused".
   const applied = limitState ? limitState.applied : null;
   const hardwareKnown = limitState?.hardware_threshold != null;
   const paused = careEnabled && display < 100 && currentLevel > display && applied === true;
-  // Pedido ≠ hardware: ou o firmware respondeu outra coisa, ou não respondeu.
+  // Requested limit ≠ hardware state: firmware disagreed or did not respond.
   const notApplied = careEnabled && display < 100 && applied === false;
-  // Idade da última confirmação honesta (com cache, a confirmação tem minutos).
+  // Age of the last verified state (cached confirmations may be minutes old).
   const verifiedAgeMin = (() => {
     const at = limitState?.last_verified_ms;
     if (limitState?.source !== 'cache' || at == null) return null;
@@ -211,9 +211,9 @@ export default function ChargingProtection({
           ? t('charging.state.paused', { level: currentLevel, limit: display })
           : null;
 
-  // A fase do backend manda, quando existe: é a única que sabe se o limite
-  // está mesmo no firmware e se o pack está acima dele. Sem ela, o cartão cai
-  // na inferência antiga (que nunca afirma "pausa" sem `applied`).
+  // Prefer the backend phase when available: it knows whether the limit is
+  // active in firmware and whether the pack is above it. Otherwise, use the
+  // legacy inference, which never claims "paused" without `applied`.
   const hold =
     holdState && careEnabled && display < 100 && !applying && !failure ? holdState : null;
   const holdText = (() => {
@@ -348,7 +348,7 @@ export default function ChargingProtection({
         )
       )}
 
-      {/* Confirmação da última ação: valor + hora + efeito. */}
+      {/* Confirmation of the last action: value, time, and effect. */}
       {confirmation && !failure && (
         <div className="charge-confirm" role="status" aria-live="polite">
           <span className="charge-confirm-icon" aria-hidden="true">
@@ -358,7 +358,7 @@ export default function ChargingProtection({
         </div>
       )}
 
-      {/* O detalhe de engenharia, a um disclosure de distância. */}
+      {/* Engineering details, one disclosure away. */}
       <details className="charge-why">
         <summary>{t('common.technicalTerm')}</summary>
         <p>{t('charging.technicalTerm')}</p>

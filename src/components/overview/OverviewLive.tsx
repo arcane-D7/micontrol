@@ -1,23 +1,20 @@
 /**
- * Consumo VIVO , o primeiro bloco do Overview.
+ * Live usage: the first Overview section.
  *
- * Quatro tiles: CPU %, GPU %, RAM usada/total e bateria (nível + estado), com
- * a temperatura de CPU/GPU como sub-linha dos tiles de processador.
+ * Four tiles: CPU %, GPU %, used/total RAM, and battery (level + status),
+ * with CPU/GPU temperature as a processor-tile subline.
  *
- * Dados: o sampler que já existe , `get_system_info` (PDH, perna rápida de
- * 2 s do `useHardware`), `get_fan_info` (ESIF, 2 s) e `get_battery_info`
- * (perna lenta de 15 s). Este bloco NÃO abre um segundo sampler no backend:
- * duas leituras concorrentes de `get_fan_info` empilham chamadas abandonadas
- * (STAB-ROUND-1: 2 221 chamadas em 74 min). O que ele mantém é o *refresco*
- * da perna de sistema , a mesma `fastPollSystem` do hook, exposta como
- * `refreshSystem` , agendado por uma cadeia de `setTimeout` com a perna
- * corrida através de `runBounded` (`lib/boundedPoll.ts`), nunca um
- * `setInterval` solto. Como a perna do hook tem guarda de in-flight, um
- * gatilho extra colapsa na mesma leitura, não numa segunda.
+ * Data comes from the existing sampler: `get_system_info` (PDH, the 2 s fast
+ * leg of `useHardware`), `get_fan_info` (ESIF, 2 s), and `get_battery_info`
+ * (15 s slow leg). This section does not start a second backend sampler:
+ * concurrent `get_fan_info` reads can stack abandoned calls (STAB-ROUND-1:
+ * 2,221 calls in 74 min). It only refreshes the system leg, using the hook's
+ * existing `fastPollSystem` via `refreshSystem`, scheduled with chained
+ * `setTimeout` calls through `runBounded` (`lib/boundedPoll.ts`), never a loose
+ * `setInterval`. The hook's in-flight guard coalesces extra triggers.
  *
- * Honestidade: valor ausente é `,` (`./format.ts`). O commit charge não existe
- * no `SystemInfo` do backend e não foi inventado; a casa não tem primitivo de
- * sparkline e nenhum foi inventado.
+ * Missing values display as `,` (`./format.ts`). Charge current is unavailable
+ * in the backend's `SystemInfo`, and no sparkline primitive exists in the app.
  */
 
 import { memo, useEffect } from 'react';
@@ -28,7 +25,7 @@ import { Card } from '../ui/card';
 import { Icon } from '../ui/icons';
 import { EMPTY, fmtNumber } from './format';
 
-/** Mesma cadência da perna rápida do hook (1-2 s). */
+/** Same cadence as the hook's fast leg (1-2 s). */
 const REFRESH_MS = 2000;
 
 interface Props {
@@ -37,8 +34,8 @@ interface Props {
   battery: BatteryInfo | null;
   loading?: boolean;
   /**
-   * A perna de sistema do `useHardware` (`fastPollSystem`). Opcional para
-   * testes e para consumidor sem hook , sem ela o bloco não abre refresco.
+   * The `useHardware` system leg (`fastPollSystem`). Optional for tests and
+   * consumers without the hook; without it, this section does not refresh.
    */
   refreshSystem?: () => Promise<void>;
 }
@@ -51,8 +48,7 @@ function batteryStateLabel(battery: BatteryInfo | null): string | null {
 }
 
 function OverviewLiveBase({ systemInfo, fan, battery, loading, refreshSystem }: Props) {
-  // Refresco em cadeia: perna → próxima marcação. Sem `setInterval`, sem
-  // marcador a correr depois do unmount (o teste fixa o zero de fugas).
+  // Chain refreshes: leg to next tick. No interval or timer surviving unmount.
   useEffect(() => {
     if (typeof refreshSystem !== 'function') return;
     let cancelled = false;
@@ -62,7 +58,7 @@ function OverviewLiveBase({ systemInfo, fan, battery, loading, refreshSystem }: 
       timer = setTimeout(tick, REFRESH_MS);
     };
     const tick = () => {
-      // O hook salta janelas escondidas (tray); o bloco espelha a regra.
+      // Match the hook's behavior when the window is hidden (tray).
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
         schedule();
         return;

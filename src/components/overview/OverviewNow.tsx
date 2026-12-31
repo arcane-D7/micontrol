@@ -1,10 +1,12 @@
 /**
- * "Agora" , três leituras rápidas que o resumo agregava mal: ecrã, rede e IoT.
+ * "Now": three quick readings the overview previously combined poorly:
+ * display, network, and IoT.
  *
- * Nada aqui abre um comando novo: o ecrã vem do `get_display_info` (já no
- * `useHardware`), a rede do `wifi_status` e o IoT do `get_iot_device_info`
- * (ambos no `useOverview`). O IoT custa ~3,5 s na ponte, por isso é lido uma
- * vez e aparece como `,` até chegar , nunca trava o resto do cartão.
+ * No new command is started: display data comes from `get_display_info`
+ * (already in `useHardware`), while network and IoT use `wifi_status` and
+ * `get_iot_device_info` (both in `useOverview`). IoT takes about 3.5 s over
+ * the bridge, so it loads once and shows `,` until ready without blocking the
+ * rest of the card.
  */
 
 import { t } from '../../hooks/useI18n';

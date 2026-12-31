@@ -1,9 +1,9 @@
 /**
- * Estado do sistema , Windows, uptime, perfil de energia, OS Turbo, serviços.
+ * System status: Windows, uptime, power mode, OS Turbo, and services.
  *
- * É o "em que estado está isto agora" do resumo. O perfil de energia aparece
- * como leitura (a alteração vive na tab Desempenho, a um clique pelos atalhos
- * do fim da página): um resumo não deve ter controlos que mudam hardware.
+ * A read-only view of the current system state. Power mode is displayed here;
+ * changes stay in the Performance tab, so the overview has no hardware
+ * controls.
  */
 
 import { t, type StringKey } from '../../hooks/useI18n';
@@ -23,7 +23,7 @@ interface Props {
   loading: boolean;
 }
 
-/** `performance.modes.*` é o sítio canónico dos nomes dos perfis. */
+/** `performance.modes.*` is the canonical source for power mode names. */
 function perfLabel(mode: PerformanceMode): string {
   return t(`performance.modes.${mode}` as StringKey);
 }

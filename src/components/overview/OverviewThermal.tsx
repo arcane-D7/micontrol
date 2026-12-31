@@ -1,15 +1,14 @@
 /**
- * Temperatura , CPU, GPU, SSD e ambiente, com a fonte à vista.
+ * Temperatures: CPU, GPU, SSD, and ambient, with the source shown.
  *
- * As temperaturas de CPU/GPU vêm do `get_fan_info` (ESIF/DPTF via ponte
- * elevada), que já é lido a cada 2 s pelo `useHardware` , este cartão não abre
- * nenhuma leitura nova. O cartão mostra a **fonte** em vez de a esconder: uma
- * leitura ESIF e uma leitura ACPI não valem o mesmo, e o utilizador tem o
- * direito de saber qual está a ver.
+ * CPU/GPU temperatures come from `get_fan_info` (ESIF/DPTF via the elevated
+ * bridge), already polled every 2 s by `useHardware`; this card adds no reads.
+ * It shows the **source** because ESIF and ACPI readings are not equivalent,
+ * and users should know which one they are seeing.
  *
- * O SSD não é legível sem elevação: `MSFT_StorageReliabilityCounter` responde
- * `0x80041003` a um processo normal (medido). Fica em `,` com a razão, porque
- * uma temperatura de disco inventada é pior do que a sua ausência.
+ * SSD temperature requires elevation: `MSFT_StorageReliabilityCounter`
+ * returns `0x80041003` to a normal process (measured). Show `,` with the
+ * reason rather than inventing a disk temperature.
  */
 
 import { t } from '../../hooks/useI18n';

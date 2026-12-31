@@ -1,19 +1,18 @@
 /**
- * Formatação da tab Overview.
+ * Formatting for the Overview tab.
  *
- * Regras da casa herdadas da tab Bateria (`src/lib/format.ts`): `null`/`0`
- * nunca produzem um número falso , devolvem `,`. A diferença é o locale: o
- * resumo é a única superfície que mostra CPU, RAM, disco e rede juntos, e um
- * disco "952.9 GB" ao lado de uma bateria "17,37 V" lia-se como dois idiomas.
- * Tudo aqui usa o locale activo; o espaço antes da unidade é não separável para
- * o valor nunca quebrar de linha sozinho.
+ * Inherit the Battery tab's rules (`src/lib/format.ts`): `null`/`0` never
+ * produce a false number; they return `,`. The difference is locale: the
+ * overview is the only surface showing CPU, RAM, disk, and network together,
+ * so "952.9 GB" beside "17,37 V" would read as two languages. Use the active
+ * locale throughout, with a nonbreaking space before units.
  */
 
 import { getLanguage } from '../../hooks/useI18n';
 
 const NBSP = '\u00a0';
 
-/** O valor honesto para "o hardware não reporta isto". */
+/** Placeholder for values not reported by the hardware. */
 export const EMPTY = '–';
 
 function formatter(digits: number): Intl.NumberFormat {
@@ -36,23 +35,23 @@ export function fmtNumber(value: number | null | undefined, digits = 0): string 
   return formatter(digits).format(value);
 }
 
-/** Valor + unidade com espaço não separável: `16${NBSP}GB`. */
+/** Value and unit separated by a nonbreaking space: `16${NBSP}GB`. */
 export function fmtUnit(value: number | null | undefined, unit: string, digits = 0): string {
   if (value == null || !Number.isFinite(value)) return EMPTY;
   return `${formatter(digits).format(value)}${NBSP}${unit}`;
 }
 
-/** Texto já formatado pelo backend, ou `,`. */
+/** Text already formatted by the backend, or `,`. */
 export function fmtText(value: string | null | undefined): string {
   const trimmed = value?.trim();
   return trimmed ? trimmed : EMPTY;
 }
 
 /**
- * Segundos → `3 d 4 h` / `4 h 12 min` / `<1 min`.
+ * Seconds to `3 d 4 h` / `4 h 12 min` / `<1 min`.
  *
- * As abreviaturas (`d`, `h`, `min`) são as mesmas nos quatro locales da app,
- * por isso não passam pelo i18n , traduzir "d" só criaria divergência.
+ * The abbreviations (`d`, `h`, `min`) are shared by all four app locales,
+ * so they stay outside i18n; translating `d` would create inconsistency.
  */
 export function fmtUptime(totalSecs: number | null | undefined): string {
   if (totalSecs == null || !Number.isFinite(totalSecs) || totalSecs < 0) return EMPTY;
@@ -84,10 +83,11 @@ export function fmtIsoDate(iso: string | null | undefined): string {
   }
 }
 
-/** `3120` × `2080` → `3120 × 2080`. `0` (não lido) → `,`.
+/** `3120` × `2080` → `3120 × 2080`. `0` (unread) → `,`.
  *
- *  Sem separador de milhares de propósito: uma resolução não é uma quantidade
- *  ("3,120" lê-se como três vírgula doze). */
+ * Intentionally no thousands separator: a resolution is not a quantity
+ * ("3,120" reads as three point twelve).
+ */
 export function fmtResolution(width: number, height: number): string {
   if (!width || !height) return EMPTY;
   return `${width} × ${height}`;

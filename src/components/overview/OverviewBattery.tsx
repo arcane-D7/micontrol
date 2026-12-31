@@ -1,16 +1,15 @@
 /**
- * Bateria , o resumo que a tab Bateria tem em detalhe.
+ * Battery: a summary of the details shown on the Battery tab.
  *
- * O que o Overview mostrava antes era só "carregador ligado". Aqui entram
- * nível, fase de carga, saúde, desgaste, capacidade real vs. de fábrica,
- * ciclos, potência do adaptador, tensão, tempo estimado, limite e modo care.
+ * Overview previously showed only "charger connected." This adds level,
+ * charging phase, health, wear, actual vs. factory capacity, cycles, adapter
+ * power, voltage, estimated time, threshold, and care mode.
  *
- * A fase e a banda de saúde vêm de `lib/batteryState` e de `BatteryInfo` , as
- * mesmas funções que a tab Bateria usa, para os dois ecrãs nunca dizerem coisas
- * diferentes sobre o mesmo estado.
+ * Phase and health band use `lib/batteryState` and `BatteryInfo`, the same
+ * functions as the Battery tab, so both screens stay consistent.
  *
- * Honestidade: `cycle_count` só é mostrado quando o firmware o reporta (> 0);
- * este equipamento devolve 0, que significa "não sei", não "zero ciclos".
+ * Honesty: `cycle_count` appears only when firmware reports it (> 0); this
+ * device returns 0 to mean "unknown," not "zero cycles."
  */
 
 import { t } from '../../hooks/useI18n';
@@ -26,9 +25,9 @@ import { EMPTY, fmtNumber, fmtUnit } from './format';
 
 interface Props {
   battery: BatteryInfo | null;
-  /** Limite de carga configurado; 100 = sem limite. */
+  /** Configured charge limit; 100 means no limit. */
   threshold: number;
-  /** null enquanto `get_battery_care` não respondeu. */
+  /** null until `get_battery_care` returns. */
   care: boolean | null;
   loading: boolean;
 }

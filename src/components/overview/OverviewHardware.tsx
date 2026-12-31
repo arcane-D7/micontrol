@@ -1,14 +1,13 @@
 /**
- * Hardware , identidade da máquina + CPU + GPU + NPU.
+ * Hardware: machine identity, CPU, GPU, and NPU.
  *
- * É o bloco que faltava: a app sabia o uso de CPU mas não o modelo do
- * processador, o cache, o driver gráfico nem que existe uma NPU. Tudo aqui vem
- * de `get_overview_snapshot` (leitura única, cache em `OnceLock`).
+ * Adds the missing hardware details: CPU model, cache, graphics driver, and
+ * NPU. All data comes from `get_overview_snapshot` (single read, cached in
+ * `OnceLock`).
  *
- * A NPU é a peça "sempre esquecida": o Windows 11 expõe-na como classe de
- * dispositivo `ComputeAccelerator`, e é essa a fonte. Os **TOPS não são
- * observáveis** por API nenhuma , ficam em `,` com a razão, nunca com o número
- * do datasheet, que mudaria com o modelo e mentiria sem aviso.
+ * Windows 11 exposes the NPU as a `ComputeAccelerator` device class, which
+ * is the source used here. TOPS are not observable through any API, so show
+ * `,` with the reason rather than a datasheet value that could mislead.
  */
 
 import { t, type StringKey } from '../../hooks/useI18n';
@@ -24,7 +23,7 @@ interface Props {
   loading: boolean;
 }
 
-/** `MSFT_PhysicalDisk.HealthStatus` chega como rótulo inglês; traduz-se aqui. */
+/** `MSFT_PhysicalDisk.HealthStatus` is returned as an English label; translate it here. */
 const HEALTH_KEY: Record<string, StringKey> = {
   Healthy: 'overview.storage.healthHealthy',
   Warning: 'overview.storage.healthWarning',
@@ -150,7 +149,7 @@ export function OverviewHardware({ snapshot, loading }: Props) {
   );
 }
 
-/** Memória e armazenamento , o que o resumo ainda não dizia sobre 32 GB e o NVMe. */
+/** Memory and storage: details the overview previously lacked about RAM and NVMe. */
 export function OverviewMemoryStorage({ snapshot, loading }: Props) {
   const memory = snapshot?.memory;
   const storage = snapshot?.storage;

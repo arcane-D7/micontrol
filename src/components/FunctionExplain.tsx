@@ -15,9 +15,9 @@ interface FunctionExplainProps {
  * Collapsible "how this works" explanation used on hardware controls that are
  * otherwise a single toggle/button.
  *
- * O corpo passou a ser o `Accordion` da casa (details/summary + hairline) em
- * vez de um `<div>` com estilos inline: isto era o único consumidor do padrão
- * e trazia bordas/raios próprios a fugir aos tokens. A API não mudou.
+ * The body now uses the house `Accordion` (details/summary + hairline) instead
+ * of an inline-styled `<div>`. This was the only consumer of that pattern and
+ * introduced custom borders and radii outside the design tokens. The API is unchanged.
  */
 export default function FunctionExplain({ summary, details, bullets, note }: FunctionExplainProps) {
   return (

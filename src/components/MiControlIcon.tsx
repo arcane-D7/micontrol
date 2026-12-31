@@ -5,7 +5,7 @@ interface MiControlIconProps extends SVGProps<SVGSVGElement> {
 }
 
 /**
- * Small cut of the MiControl symbol (docs/brand , "M de precisão").
+ * Small cut of the MiControl symbol (docs/brand , "precision M").
  *
  * Mono, single `currentColor` fill: the brand palette is closed, so the mark
  * never carries an accent hue. The small cut (22% stem, no corner chamfers) is

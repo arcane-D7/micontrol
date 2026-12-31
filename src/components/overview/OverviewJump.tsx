@@ -1,8 +1,7 @@
 /**
- * "Ir para…" , atalhos do resumo para as tabs onde cada bloco se altera.
- *
- * O resumo lê; a escrita vive nas tabs. Cada pílula leva o rótulo canónico do
- * `nav.*` para o nome do destino nunca divergir do menu lateral.
+ * "Go to..." shortcuts from the overview to the tabs where each section is
+ * managed. The overview is read-only; each pill uses the canonical `nav.*`
+ * label so destination names stay consistent with the sidebar.
  */
 
 import { t, type StringKey } from '../../hooks/useI18n';
@@ -19,7 +18,7 @@ interface Jump {
   label: StringKey;
 }
 
-/** Ordem = ordem por que os blocos aparecem no resumo. */
+/** Order matches the section order in the overview. */
 const JUMPS: Jump[] = [
   { tab: 'battery', icon: 'battery', label: 'nav.battery' },
   { tab: 'performance', icon: 'bolt', label: 'nav.performance' },

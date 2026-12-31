@@ -3,18 +3,17 @@ import { t } from '../hooks/useI18n';
 import { Accordion } from './ui/accordion';
 
 /**
- * EdgeSlideGuide , o "onde tocar e como" do Edge Slide.
+ * EdgeSlideGuide explains where and how to use Edge Slide.
  *
- * O toggle sozinho não ensina nada: a banda tem 16 % da largura, o pré-rolo
- * de 8 mm não dá feedback nenhum e o cursor fica preso a meio do gesto. Quem
- * não sabe disto conclui que "não funciona". Isto é a resposta, escrita a
- * partir do temporizador real (`hw/touchpad.rs`): banda de arranque,
- * `EDGE_ACTIVATION_PERMILLE`, `ClipCursor`, tick háptico por passo e as duas
- * chaves de registo que afinam a banda.
+ * The toggle alone is not enough: the band is 16% of the width, the 8 mm
+ * pre-roll gives no feedback, and the cursor sticks midway through the gesture.
+ * This guide explains the behavior based on the real timer (`hw/touchpad.rs`):
+ * activation band, `EDGE_ACTIVATION_PERMILLE`, `ClipCursor`, per-step haptic
+ * ticks, and the two registry keys that tune the band.
  *
- * O diagrama usa só `currentColor` e os tokens (`--accent-soft`, `--hairline-2`,
- * `--surface-2`): nada de cores literais, por isso segue o tema claro/escuro
- * sem uma única media query.
+ * The diagram uses only `currentColor` and tokens (`--accent-soft`,
+ * `--hairline-2`, `--surface-2`), so it follows light and dark themes without
+ * media queries.
  */
 export default function EdgeSlideGuide() {
   const clipId = useId();
@@ -22,7 +21,7 @@ export default function EdgeSlideGuide() {
   const padY = 8;
   const padW = 344;
   const padH = 196;
-  const bandW = Math.round((padW * 16) / 100); // 16 % de x_max , a banda real de arranque
+  const bandW = Math.round((padW * 16) / 100); // 16% of x_max, the actual activation band
   const leftCx = padX + bandW / 2;
   const rightCx = padX + padW - bandW / 2;
 
