@@ -3,40 +3,39 @@ import { Icon } from './icons';
 import { cx } from './cx';
 
 export interface InfoHintProps {
-  /** O que o controlo faz que o rótulo não diz. Frase curta, sem repetir o rótulo. */
+  /** What the control does beyond its label. Keep it brief and avoid repeating the label. */
   label: string;
-  /** Nome acessível do gatilho quando o rótulo visível não está associado. */
+  /** Accessible trigger name when it is not associated with a visible label. */
   buttonLabel?: string;
   /**
-   * `right` por omissão: o gatilho vive no fim de um rótulo, à esquerda há
-   * texto e o painel abre no espaço vazio da linha em vez de tapar o controlo
-   * que está a ser explicado. `bottom` para linhas com botões à direita.
+   * Defaults to `right`: the trigger sits at the end of a label, with text on
+   * the left, so the panel opens in the empty space instead of covering the
+   * control being explained. Use `bottom` for rows with buttons on the right.
    */
   side?: 'top' | 'bottom' | 'right' | 'left';
   className?: string;
 }
 
 /**
- * InfoHint , o "i" de um controlo cuja semântica não cabe no rótulo.
+ * InfoHint, the "i" for a control whose meaning does not fit in its label.
  *
- * Não é o `Tooltip`: o `Tooltip` é hover-first e serve para *um* número ou um
- * nome. Este abre por **clique e por foco de teclado** (nunca só hover), fecha
- * com Escape ou clique fora, e liga-se ao gatilho por `aria-describedby`
- * enquanto está aberto , por isso um leitor de ecrã lê a explicação, e um
- * utilizador de teclado que faz Tab para o "i" recebe-a sem clicar.
+ * This is not a `Tooltip`: `Tooltip` is hover-first and is for *one* number or
+ * name. This opens on **click and keyboard focus** (never hover alone), closes
+ * with Escape or an outside click, and links to the trigger with
+ * `aria-describedby` while open, so screen readers announce the explanation
+ * and keyboard users get it when tabbing to the "i".
  *
- * Regra da casa: um hint por controlo, no máximo. Se a explicação precisa de
- * passos ou de um diagrama, não é um hint , é um `Accordion`.
+ * House rule: at most one hint per control. If the explanation needs steps or
+ * a diagram, use an `Accordion` instead.
  */
 export function InfoHint({ label, buttonLabel, side = 'right', className }: InfoHintProps) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLSpanElement>(null);
   /**
-   * O foco que abre o painel é o mesmo gesto que o clique vai consumir: sem
-   * isto, o primeiro clique num botão por focar abria e fechava no mesmo
-   * instante (focus → abre, click → alterna → fecha). Marcamos o foco e
-   * deixamos o clique que o segue ser um no-op.
+   * The focus that opens the panel is followed by a click. Without this guard,
+   * the first click on an unfocused button would open and close it immediately
+   * (focus opens, click toggles closed). Mark focus and ignore the following click.
    */
   const openedByFocus = useRef(false);
 

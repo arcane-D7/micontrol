@@ -1,25 +1,24 @@
 /**
- * IconButton, alvo de 32×32 com glifo de 20 px e círculo de 28 px em hover
+ * IconButton, 32×32 target with a 20 px glyph and 28 px hover circle
  * (`--accent-soft`, 120 ms). Spec §5.8.
  *
- * O ⓘ que existe hoje tem 16 px e 1,76:1 de contraste, é o acesso à única
- * explicação do limite de carga. 32 px é o mínimo da casa (WCAG 2.5.8 pede 24).
+ * The current ⓘ is 16 px with 1.76:1 contrast and is the only access point
+ * to the charge limit explanation. 32 px is the house minimum (WCAG 2.5.8 asks 24).
  */
 
 import { Icon, type IconName } from './icons';
 
 export interface IconButtonProps {
   icon: IconName;
-  /** Nome acessível, obrigatório: o SVG é sempre `aria-hidden`. */
+  /** Accessible name; the SVG is always `aria-hidden`. */
   label: string;
   onClick: () => void;
   disabled?: boolean;
-  /** Botão de alternância (ex.: já aberto). */
+  /** Toggle button (for example, when already open). */
   pressed?: boolean;
-  /** Variante compacta de 28 px (o glifo desce para 16 px) para linhas
-      apertadas, ex.: o toggle de tema no fundo da sidebar. */
+  /** Compact 28 px variant (16 px glyph) for tight rows, such as the sidebar theme toggle. */
   compact?: boolean;
-  /** Tooltip; por omissão é o próprio `label`. */
+  /** Tooltip; defaults to `label`. */
   title?: string;
 }
 

@@ -1,32 +1,32 @@
 /**
- * Card , superfície hairline: 1 px, raio 12, **zero sombra** (spec §2.4/§3.1).
+ * Card: hairline surface, 1 px, 12 px radius, **no shadow** (spec §2.4/§3.1).
  *
- * Sem `style={{}}`: a regra da vaga 1 é que nada em `components/ui/` escreve
- * estilos inline. O título é `h2` real (a app hoje tem `h1=h2=h3=0`).
+ * No `style={{}}`: the wave 1 rule forbids inline styles in `components/ui/`.
+ * The title is a real `h2` (the app currently has `h1=h2=h3=0`).
  *
- * `icon`/`meta`/`footer`/`selectable`/`selected`/`loading` vêm da API do
- * theme-core e ficam para não deixar consumidores sem cartão. Só se desenham
- * quando pedidos , o cartão da bateria continua a usar `title`+`action`.
+ * `icon`/`meta`/`footer`/`selectable`/`selected`/`loading` come from the
+ * theme-core API and remain available for consumers. They render only when
+ * requested; the battery card continues to use `title`+`action`.
  */
 
 import type { ReactNode } from 'react';
 
 export interface CardProps {
-  /** Título em sentence case, 13 px 600. Sem uppercase, sem tracking. */
+  /** Sentence-case title, 13 px 600. No uppercase or tracking. */
   title?: ReactNode;
   icon?: ReactNode;
-  /** Acção à direita do título (ex.: `IconButton` de ajuda). */
+  /** Action to the right of the title (for example, an `IconButton` for help). */
   action?: ReactNode;
-  /** Metadados à direita (badge, "atualizado há 12 s"). */
+  /** Metadata to the right (badge, "updated 12 s ago"). */
   meta?: ReactNode;
   children?: ReactNode;
   footer?: ReactNode;
-  /** Torna o cartão um botão (card deck / modo). */
+  /** Makes the card a button (card deck / mode). */
   selectable?: boolean;
   selected?: boolean;
   loading?: boolean;
   className?: string;
-  /** Marca o card como "sem leitura" , hairline superior passa a `--warning`. */
+  /** Marks the card as "no reading"; the top hairline becomes `--warning`. */
   stale?: boolean;
   id?: string;
   onClick?: () => void;

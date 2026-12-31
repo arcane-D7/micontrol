@@ -1,12 +1,12 @@
 /**
- * StatRow , a linha label/valor que hoje está copiada 87× em 23 tabs.
+ * StatRow: the label/value row duplicated 87 times across 23 tabs.
  *
- * Anatomia (spec §1.3): label 12–13 px `--ink-muted` à esquerda, valor 15 px
- * tabular alinhado à direita, unidade em `--ink-dim` a 0,85em. `hint` é a
- * legenda secundária (ex.: "95% da capacidade de fábrica").
+ * Anatomy (spec §1.3): 12-13 px `--ink-muted` label on the left, 15 px
+ * tabular value aligned right, and a unit in `--ink-dim` at 0.85em. `hint` is
+ * the secondary caption (for example, "95% of factory capacity").
  *
- * `unit`/`empty`/`className` vêm da API do theme-core: o merge mantém os dois
- * conjuntos (o `dim` do POC e o `empty` do tema dizem a mesma coisa).
+ * `unit`/`empty`/`className` come from the theme-core API. The merge keeps both
+ * sets (`dim` in the POC and `empty` in the theme mean the same thing).
  */
 
 import type { ReactNode } from 'react';
@@ -14,17 +14,17 @@ import type { ReactNode } from 'react';
 export interface StatRowProps {
   label: ReactNode;
   value: ReactNode;
-  /** Unidade em `--ink-dim` a 0,85em (nunca colada ao número sem nbsp). */
+  /** Unit in `--ink-dim` at 0.85em (never attach directly to the number). */
   unit?: string;
-  /** Legenda secundária, à direita do valor. */
+  /** Secondary caption to the right of the value. */
   hint?: ReactNode;
-  /** Ícone à esquerda do label (20 px). */
+  /** Icon to the left of the label (20 px). */
   icon?: ReactNode;
-  /** Valor em `--font-mono` (tensões, watts). */
+  /** Value in `--font-mono` (voltages, watts). */
   mono?: boolean;
-  /** Valor em `--ink-dim` , para "não exposto pelo hardware". */
+  /** Value in `--ink-dim`, for "not exposed by the hardware." */
   dim?: boolean;
-  /** Estado "sem leitura": valor em `--ink-dim`, peso normal. */
+  /** "No reading" state: value in `--ink-dim`, normal weight. */
   empty?: boolean;
   className?: string;
 }
@@ -63,7 +63,7 @@ export function StatRow({
   );
 }
 
-/** StatGroup , agrupa linhas com uma hairline entre elas. */
+/** StatGroup: groups rows with a hairline between them. */
 export interface StatGroupProps {
   children: ReactNode;
   className?: string;

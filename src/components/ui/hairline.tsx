@@ -1,15 +1,15 @@
 import { cx } from './cx';
 
 export interface HairlineProps {
-  /** 1 px em `--hairline-2` (separação mais forte, ainda sem sombra). */
+  /** 1 px `--hairline-2` (stronger separation, still no shadow). */
   strong?: boolean;
   tight?: boolean;
   className?: string;
 }
 
 /**
- * Hairline , a única forma de separar planos que a casa aceita.
- * Ordem de recurso (theme-migration.md §2.6): espaço → `--surface-2` → hairline.
+ * Hairline, the only separator between surfaces allowed by the house.
+ * Resource order (theme-migration.md §2.6): space → `--surface-2` → hairline.
  */
 export function Hairline({ strong, tight, className }: HairlineProps) {
   return (

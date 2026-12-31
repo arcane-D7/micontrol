@@ -9,15 +9,15 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   size?: 'sm' | 'md' | 'lg';
   icon?: IconName;
   iconRight?: IconName;
-  /** Spinner + `aria-busy`; bloqueia o segundo clique. */
+  /** Spinner + `aria-busy`; prevents a second click. */
   pending?: boolean;
   full?: boolean;
   children?: ReactNode;
 }
 
 /**
- * Button , 32 px de altura, raio 8, 1 px hairline, press de 3%.
- * Primário é TINTA (`--ink`), não accent: o accent só pinta estado.
+ * Button: 32 px tall, 8 px radius, 1 px hairline, 3% press.
+ * Primary uses INK (`--ink`), not accent: accent is reserved for state.
  */
 export function Button({
   variant = 'secondary',
@@ -56,7 +56,7 @@ export function Button({
 
 export interface IconButtonProps {
   icon: IconName;
-  /** Nome acessível obrigatório: o glifo é decorativo. */
+  /** Required accessible name; the glyph is decorative. */
   label: string;
   onClick?: () => void;
   disabled?: boolean;
@@ -65,7 +65,7 @@ export interface IconButtonProps {
   title?: string;
 }
 
-/** Hit area real 32×32; hover = círculo de `--accent-soft` atrás do glifo. */
+/** Real 32×32 hit area; hover adds a `--accent-soft` circle behind the glyph. */
 export function IconButton({
   icon,
   label,

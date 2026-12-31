@@ -1,14 +1,14 @@
 /**
- * Segmented , selector de limite 40/50/60/70/80/100 (spec §5.4, §5.6.3).
+ * Segmented, a limit selector for 40/50/60/70/80/100 (spec §5.4, §5.6.3).
  *
- * Contraste: seleccionado = `--accent-soft` + `--accent-ink` + 1 px
- * `--accent` (5,81:1); não seleccionado = `--surface-2` + `--ink-muted`;
- * hover = `--hairline-2`. **Nunca** `--accent` como fundo com texto branco
- * (daria 3,59:1).
+ * Contrast: selected = `--accent-soft` + `--accent-ink` + 1 px
+ * `--accent` (5.81:1); unselected = `--surface-2` + `--ink-muted`;
+ * hover = `--hairline-2`. **Never** use `--accent` as a background with white
+ * text (that gives 3.59:1).
  *
- * Teclado: setas ←/→ movem e aplicam (roving tabindex), Home/End nas pontas.
- * `disabledReason` é a parte que hoje falta: o grupo não fica inerte sem
- * explicação , mostra a razão e um caminho para agir.
+ * Keyboard: left/right arrows move and select (roving tabindex), Home/End go
+ * to the ends. `disabledReason` fills the current gap: the group is not inert
+ * without explanation; it shows the reason and a way to act.
  */
 
 import { useId, useRef } from 'react';
@@ -17,29 +17,29 @@ import { InfoHint } from './info-hint';
 export interface SegmentedOption {
   value: number;
   label: string;
-  /** Selo dentro do item (ex.: "recomendado"). */
+  /** Badge inside the item (for example, "recommended"). */
   badge?: string;
 }
 
 export interface SegmentedProps {
   label?: string;
-  /** Semântica que o rótulo não diz , vira um "i" ao lado do nome. */
+  /** Meaning not conveyed by the label, shown in an "i" beside the name. */
   hint?: string;
   hintLabel?: string;
   options: SegmentedOption[];
   value: number;
   onChange: (value: number) => void;
-  /** A escrever no EC: o item escolhido mostra-se mas não aceita repetição. */
+  /** While saving to EC, the selected item stays visible but cannot be selected again. */
   pending?: boolean;
-  /** Presente = o grupo está desactivado **com razão** (não há cliques mortos). */
+  /** When set, the group is disabled **with a reason** (no dead clicks). */
   disabledReason?: string;
-  /** Desactivado sem razão escrita (API do theme-core). */
+  /** Disabled without a written reason (theme-core API). */
   disabled?: boolean;
-  /** Nome acessível quando não há `label` visível. */
+  /** Accessible name when there is no visible `label`. */
   ariaLabel?: string;
-  /** Clique num item desactivado: aplica-o ligando o master switch (1 gesto). */
+  /** Click a disabled item to apply it and enable the master switch (one gesture). */
   onDisabledSelect?: (value: number) => void;
-  /** Clique na razão mostrada por baixo do grupo. */
+  /** Click the reason shown below the group. */
   onDisabledClick?: () => void;
 }
 
@@ -92,8 +92,8 @@ export function Segmented({
     <div className={`mc-seg${disabled ? ' mc-seg--disabled' : ''}`}>
       {label && (
         <div className="mc-seg__label mc-label-with-hint">
-          {/* O `id` vive no texto, não no contentor: se ficasse no div, o nome
-              acessível do radiogroup passava a incluir o botão do InfoHint. */}
+          {/* Keep the `id` on the text, not the container. Otherwise the radiogroup's
+              accessible name would include the InfoHint button. */}
           <span id={labelId}>{label}</span>
           {hint && <InfoHint label={hint} buttonLabel={hintLabel} />}
         </div>

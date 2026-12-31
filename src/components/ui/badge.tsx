@@ -1,11 +1,10 @@
 /**
- * Badge , pastel de superfície + tinta legível (spec §3.6, regra 1).
+ * Badge: pastel surface + readable text (spec §3.6, rule 1).
  *
- * `--x-soft` pinta o fundo, `--x` pinta a palavra. O pastel nunca é texto:
- * nenhum pastel atinge 4,5:1 sobre fundo claro , é aritmética, não gosto.
- *
- * `dot` acrescenta o ponto de estado; a palavra continua obrigatória
- * (regra 6: cor nunca sozinha). `icon`/`count` vêm da API do theme-core.
+ * `--x-soft` colors the background; `--x` colors the label. Pastels are never
+ * text: none reach 4.5:1 on a light background. This is arithmetic, not taste.
+ * `dot` adds a status marker; the label is still required (rule 6: never use
+ * color alone). `icon`/`count` come from the theme-core API.
  */
 
 import type { ReactNode } from 'react';
