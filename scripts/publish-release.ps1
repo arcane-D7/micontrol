@@ -210,16 +210,24 @@ $bodyPath = Join-Path $env:TEMP "micontrol-$Version-body.md"
 node (Join-Path $root 'scripts\extract-changelog.mjs') $Version $bodyPath
 if ($LASTEXITCODE -ne 0) { throw 'extract-changelog.mjs failed' }
 
-# 8. Create the GitHub release with all assets.
-Write-Host '==> creating GitHub release...' -ForegroundColor Cyan
+# 8. Create or update the GitHub release with all assets.
+Write-Host '==> publishing GitHub release...' -ForegroundColor Cyan
 $nsisExe = Join-Path $bundleDir "$product`_$($Version)_x64-setup.exe"
 $nsisSig = "$nsisExe.sig"
 $assets = @($payloadZip, $payloadSig, $latestJson, $shellCached)
 if (Test-Path $nsisExe) { $assets += $nsisExe }
 if (Test-Path $nsisSig) { $assets += $nsisSig }
-gh release create $tag --repo $Repo --title "$product v$Version" --notes-file $bodyPath @assets
-if ($LASTEXITCODE -ne 0) { throw 'gh release create failed' }
-Write-Host "==> release created: https://github.com/$Repo/releases/tag/$tag" -ForegroundColor Green
+gh release view $tag --repo $Repo *> $null
+if ($LASTEXITCODE -eq 0) {
+  gh release edit $tag --repo $Repo --title "$product v$Version" --notes-file $bodyPath
+  if ($LASTEXITCODE -ne 0) { throw 'gh release edit failed' }
+  gh release upload $tag --repo $Repo --clobber @assets
+  if ($LASTEXITCODE -ne 0) { throw 'gh release upload failed' }
+} else {
+  gh release create $tag --repo $Repo --title "$product v$Version" --notes-file $bodyPath @assets
+  if ($LASTEXITCODE -ne 0) { throw 'gh release create failed' }
+}
+Write-Host "==> release published or updated: https://github.com/$Repo/releases/tag/$tag" -ForegroundColor Green
 
 # 9. Ensure the tag exists on the remote. On the tag-triggered CI run this is
 #    normally an up-to-date push, but any actual failure aborts publication.

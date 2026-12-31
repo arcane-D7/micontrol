@@ -10,6 +10,10 @@ on:
         description: 'Tag to build and publish (for example v0.2.36)'
         required: true
         type: string
+      dry_run:
+        description: 'Build on the dispatched ref and skip publishing'
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -25,6 +29,8 @@ jobs:
     timeout-minutes: 300
     env:
       CARGO_TERM_COLOR: always
+      CARGO_BUILD_JOBS: '2'
+      CARGO_INCREMENTAL: '0'
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
@@ -44,7 +50,7 @@ jobs:
       - name: Checkout release tag
         uses: actions/checkout@v7
         with:
-          ref: ${{ steps.release.outputs.tag }}
+          ref: ${{ inputs.dry_run && github.ref || steps.release.outputs.tag }}
           fetch-depth: 0
 
       - name: Install Rust toolchain
@@ -108,7 +114,17 @@ jobs:
           if (-not $cert.HasPrivateKey) { throw "Imported certificate $expected has no private key" }
           Write-Host "Verified signing certificate $expected"
 
+      - name: Build only (dry run)
+        if: ${{ inputs.dry_run }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          pnpm exec tauri build -f face --bundles nsis
+          if ($LASTEXITCODE -ne 0) { throw "Dry-run build failed (exit $LASTEXITCODE)" }
+
       - name: Build and publish release
+        if: ${{ !inputs.dry_run }}
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -119,6 +135,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Release publisher failed (exit $LASTEXITCODE)" }
 
       - name: Verify published release contract
+        if: ${{ !inputs.dry_run }}
         shell: pwsh
         env:
           RELEASE_TAG: ${{ steps.release.outputs.tag }}
