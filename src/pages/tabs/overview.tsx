@@ -1,22 +1,22 @@
 /**
- * Tab Overview , "um resumo de toda a aplicação".
+ * Overview tab, "a summary of the whole app".
  *
- * Antes: cartão de sistema + cartão de bateria + selector de desempenho. Ficava
- * de fora tudo o que identifica a máquina (modelo, CPU, GPU, NPU, RAM, disco,
- * ecrã) e o estado que as outras 20 tabs conhecem.
+ * Before: system card + battery card + performance selector. This omitted
+ * everything identifying the machine (model, CPU, GPU, NPU, RAM, storage,
+ * display) and the status known by the other 20 tabs.
  *
- * Agora: cinco blocos de leitura + atalhos.
- *   1. Hardware     , identidade, CPU, GPU, NPU (com o TOPS honestamente em `,`)
- *   2. Temperatura  , CPU/GPU/SSD/ambiente, com a fonte à vista
- *   3. Memória e armazenamento , módulos, velocidade, NVMe, espaço, saúde
- *   4. Bateria      , nível, fase, saúde, desgaste, ciclos, adaptador, tensão
- *   5. Estado do sistema + Agora , Windows/uptime/perfil/OS Turbo, ecrã/rede/IoT
- *   + "Ir para…" , cada bloco abre a tab onde se altera
+ * Now: five information blocks + shortcuts.
+ * 1. Hardware     , identity, CPU, GPU, NPU (TOPS honestly shown as `,`)
+ * 2. Temperature , CPU/GPU/SSD/ambient, with source shown
+ * 3. Memory and storage, modules, speed, NVMe, space, health
+ * 4. Battery      , level, phase, health, wear, cycles, adapter, voltage
+ * 5. System status + Now, Windows/uptime/profile/OS Turbo, display/network/IoT
+ * + "Go to...", each block opens the tab where it can be changed
  *
- * Dados: `useHardware` (vivo, polling existente) + `useOverview` (especificações
- * estáticas, lidas uma vez). Nada aqui abre polling novo pesado.
+ * Data: `useHardware` (live, existing polling) + `useOverview` (static specs,
+ * read once). Nothing here starts new heavy polling.
  *
- * O `AiAdvisor` fica **fora** do scope `.mc-hairline`: é um cartão do sistema
+ * `AiAdvisor` stays **outside** the `.mc-hairline` scope: it is a system card
  * antigo e herdar tokens hairline mudaria a sua cara.
  */
 
@@ -44,7 +44,7 @@ interface Props {
   hw: Hardware;
   ai: AiSettings;
   onOpenSettings: () => void;
-  /** Muda de tab (atalhos "Ir para…"). */
+  /** Change tabs ("Go to..." shortcuts). */
   onNavigate: (tab: string) => void;
 }
 

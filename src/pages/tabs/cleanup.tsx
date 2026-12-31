@@ -42,9 +42,9 @@ const CATEGORY_ICONS: Record<string, IconName> = {
 };
 
 /**
- * Só as categorias cujo custo não se lê no nome. "Cache do browser" diz tudo;
- * "Recycle Bin" não diz que é a única que não volta atrás, e "Windows Update
- * cache" não diz que o Windows a volta a descarregar.
+ * Only categories whose cost is not clear from the name. "Browser cache" is clear;
+ * "Recycle Bin" does not say it is the only irreversible option, and "Windows Update
+ * cache" does not say Windows will download it again.
  */
 const CATEGORY_HINTS: Record<string, string> = {
   recycle_bin: 'hint.cleanupRecycleBin',

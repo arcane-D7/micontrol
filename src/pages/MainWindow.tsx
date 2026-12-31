@@ -68,7 +68,7 @@ interface NavGroup {
 
 /**
  * Navigation grouped by task domain (audit 2026-11-07, finding #3: 23 flat
- * destinations cost 23 binary decisions and pushed `Definições` below the
+ * destinations cost 23 binary decisions and pushed Settings below the
  * fold). Five groups, each labelled; the last one is pinned outside the
  * scroll area so Settings is always reachable at 950×660 and at the 600×560
  * minimum.
@@ -85,8 +85,8 @@ const NAV_GROUPS: NavGroup[] = [
       { id: 'security', icon: 'shield', label: 'nav.security' },
       { id: 'cleanup', icon: 'broom', label: 'nav.cleanup' },
       { id: 'ai_analysis', icon: 'bot', label: 'nav.aiAnalysis' },
-      // EC Debug é ferramenta de desenvolvimento: só existe em DEV e vive na
-      // lista rolável; o fundo fixo da sidebar passou a ser Settings + Acerca.
+      // EC Debug is a development tool: it exists only in DEV and stays in the
+      // scrollable list; the fixed sidebar footer now contains Settings + About.
       ...(import.meta.env.DEV
         ? [{ id: 'ecrdebug', icon: 'wrench' as IconName, label: 'nav.ecrdebug' as NavKey }]
         : []),
@@ -146,7 +146,7 @@ const SHORTCUT_TABS = [
   'cast',
 ];
 
-/** Glifo por modo, do catálogo SVG: sol (claro), lua (escuro), contraste (auto). */
+/** Mode glyph from the SVG catalog: sun (light), moon (dark), contrast (auto). */
 function themeGlyph(mode: ThemeMode): IconName {
   if (mode === 'light') return 'sun';
   if (mode === 'dark') return 'moon';
@@ -164,11 +164,11 @@ interface SidebarProps {
   toggleTheme: () => void;
   hardware: Hardware;
   setShowTrayPreview: (v: boolean) => void;
-  /** Abre o painel "System log", o erro vive lá, nunca nesta navegação. */
+  /** Open the "System log" panel; errors belong there, not in this navigation. */
   onOpenSystemLog: () => void;
 }
 
-/** Exportado para os testes do rodapé/fundo fixo da sidebar. */
+/** Exported for tests of the fixed sidebar footer. */
 export const Sidebar = memo(function Sidebar({
   activeTab,
   onTabChange,

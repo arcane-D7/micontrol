@@ -1,16 +1,16 @@
 /**
- * Tab Bateria , POC hairline (spec §5.2/§5.3, 9 blocos).
+ * Battery tab, hairline POC (spec §5.2/§5.3, 9 blocks).
  *
- * 1. Título + subtítulo            → PageHeader
- * 2-5. Herói, barra + marca do limite, fase de carga, fonte/potência/tempo
+ * 1. Title + subtitle            → PageHeader
+ * 2-5. Hero, bar + limit marker, charge phase, source/power/time
  *                                  → BatteryInfo
- * 6-8. Proteção (switch), limite (segmented), linha derivada
+ * 6-8. Protection (switch), limit (segmented), derived line
  *                                  → ChargingProtection
  * 9. Detalhes (5 linhas)           → BatteryDetails
  *
- * A tab é o único sítio que sabe o limite **e** o estado da proteção, e é isso
- * que permite a pergunta que a app hoje não responde: "porque é que não chega
- * aos 100%?".
+ * This tab alone knows the limit **and** protection state, which lets it answer
+ * the question the app cannot answer today: "why does it not reach
+ * 100%?".
  */
 
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
@@ -25,13 +25,13 @@ interface Props {
   hw: Hardware;
 }
 
-/** Última leitura da bateria que chegou a este ecrã (estado 2: "há N s"). */
+/** Latest battery read received by this screen (state 2: "N seconds ago"). */
 function useBatteryFreshness(hasBattery: boolean, ageMs?: number) {
   const lastReadRef = useRef<number | null>(null);
   const [updatedAgoSec, setUpdatedAgoSec] = useState<number | null>(null);
   const [lastReadClock, setLastReadClock] = useState<string | null>(null);
 
-  // Reinicia em cada leitura nova (o poll lento é de 15 s).
+  // Reset on each new read (the slow poll runs every 15 s).
   useEffect(() => {
     if (!hasBattery) return;
     lastReadRef.current = Date.now() - (ageMs ?? 0);
@@ -44,7 +44,7 @@ function useBatteryFreshness(hasBattery: boolean, ageMs?: number) {
     );
   }, [hasBattery, ageMs]);
 
-  // Um tick por segundo, e só para o contador , não re-renderiza dados.
+  // One tick per second for the counter only; data is not re-rendered.
   useEffect(() => {
     const id = setInterval(() => {
       if (lastReadRef.current == null) return;
@@ -71,12 +71,12 @@ function BatteryTab({ hw }: Props) {
   );
   const { setChargingThreshold, refreshBattery } = hw;
 
-  // Estado 3: apenas o estado de frescura próprio da bateria.
+  // State 3: battery-specific freshness state only.
   const staleSince = hw.battery != null && hw.battery.stale ? lastReadClock : null;
-  // Vazio: nunca houve leitura e a carga inicial já terminou com erro.
+  // Empty: no read has succeeded and the initial load has failed.
   const unavailable = hw.battery == null && !hw.loading && hw.error != null;
 
-  /** Um gesto: liga a proteção e aplica o limite; se o limite falhar, desliga. */
+  /** One gesture: enable protection and apply the limit; disable it if the limit fails. */
   const enableCare = useCallback(
     async (limit: number) => {
       await setCare(true);
@@ -91,14 +91,14 @@ function BatteryTab({ hw }: Props) {
     [setCare, setChargingThreshold, reloadCare],
   );
 
-  /** Desligar a proteção implica "sem limite" (100) , é o que o EC faz. */
+  /** Turning protection off means "no limit" (100), as the EC does it. */
   const disableCare = useCallback(async () => {
     await setCare(false);
     await setChargingThreshold(100);
     await reloadCare();
   }, [setCare, setChargingThreshold, reloadCare]);
 
-  /** Aplicar um nível com a proteção já ligada , relê a verdade do firmware. */
+  /** Apply a level with protection enabled; reread the firmware state. */
   const applyThreshold = useCallback(
     async (limit: number) => {
       await setChargingThreshold(limit);

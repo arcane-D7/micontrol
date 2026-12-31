@@ -539,7 +539,7 @@
     ; 13:12 / 15:33 / 16:36 / 20:15). Do not "fix" this by adding a stop
     ; first: stop waits on the camera teardown, which is the ERROR_SERVICE_
     ; MARKED_FOR_DELETE failure this delete-first order was introduced for.
-    ; See docs/LOGGING.md §3 "O que não é um crash".
+    ; See docs/LOGGING.md §3 "What is not a crash".
     ; Install the LocalSystem auth service (auto-start) as a FRESH service.
     nsExec::ExecToLog '"$INSTDIR\micontrol_face_svc.exe" install'
     Pop $0
@@ -681,9 +681,9 @@
   ${EndIf}
   DetailPrint "Service verification complete."
 
-  ; Restaurar a escada de recuperação depois de todos os serviços terem sido
-  ; instalados/recriados. O instalador elevado tem a permissão SCM necessária.
-  ; Consultar SERVICE_NAME evita chamar `sc failure` para serviços opcionais ausentes.
+  ; Restore the recovery ladder after all services have been
+  ; installed or recreated. The elevated installer has the required SCM permissions.
+  ; Checking SERVICE_NAME avoids calling `sc failure` for missing optional services.
   nsExec::ExecToLog '"$SYSDIR\cmd.exe" /c ""$SYSDIR\sc.exe" query MiControlBridge | "$SYSDIR\findstr.exe" /c:"SERVICE_NAME" > NUL 2>&1"'
   Pop $0
   ${If} $0 = 0
