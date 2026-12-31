@@ -47,10 +47,10 @@ required-features = ["face"]
 default = []
 diag = []
 # Enable the face-unlock auth service + camera pipeline. Uses onnxruntime
-# (ort) + windows-service — no C++ toolchain required. OpenCV is optional
+# (ort) + windows-service: no C++ toolchain required. OpenCV is optional
 # and only pulled in via the `face-opencv` feature (requires libclang).
 face = ["dep:windows-service"]
-# Camera backend uses nokhwa (pure-Rust Media Foundation) — no C++/libclang.
+# Camera backend uses nokhwa (pure-Rust Media Foundation): no C++/libclang.
 face-opencv = ["face"]
 
 [dependencies]
@@ -60,7 +60,7 @@ tauri-plugin-single-instance = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 tauri-plugin-mcp-bridge = "0.12"
-# P3GLEG tauri-plugin-mcp — dev-only MCP server that lets AI agents inspect
+# P3GLEG tauri-plugin-mcp: dev-only MCP server that lets AI agents inspect
 # & drive the app (screenshots, DOM, input simulation, IPC, logs). Kept behind
 # a git dependency per official docs (not yet on crates.io). Registered only in
 # debug builds (see lib.rs).
@@ -94,7 +94,7 @@ hkdf = "0.12"
 # ── Face unlock (Windows Hello-style) ────────────────────────────────────────
 # onnxruntime for face detection + recognition models.
 ort = { version = "2.0.0-rc.13", features = ["download-binaries", "tls-native", "std", "ndarray"], default-features = false }
-# Pure-Rust webcam capture (Media Foundation on Windows) — no C++/libclang.
+# Pure-Rust webcam capture (Media Foundation on Windows): no C++/libclang.
 nokhwa = { version = "0.10.11", features = ["input-msmf"], default-features = false }
 windows-service = { version = "0.7", optional = true }
 base64 = "0.22"
@@ -189,11 +189,13 @@ tauri-build = { version = "2", features = [] }
 sha2 = "0.10"
 
 [profile.release]
-# Tuned so a cold build fits a 4 vCPU / 16 GB GitHub runner.
-# opt-level 1 is sufficient because heavy compute lives in the prebuilt ONNX Runtime.
-# LTO is off and 4 codegen units keep LLVM memory below the runner's limit.
-codegen-units = 4
-lto = false
-opt-level = 1
-strip = true
+# Use "unwind" instead of "abort" so panics are recoverable: a poisoned mutex
+# can be recovered with lock_or_recover() instead of killing the process.
 panic = "unwind"
+# Balanced release profile: 8 codegen units keep codegen parallel without the
+# memory spike of the default 16, and thin LTO links without fat LTO's blowup.
+# opt-level 2 because ONNX inference runs in the prebuilt ort runtime.
+codegen-units = 8
+lto = "thin"
+opt-level = 2
+strip = true
