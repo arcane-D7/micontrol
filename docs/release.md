@@ -28,7 +28,19 @@ The local publisher is `scripts/publish-release.ps1`. It builds or reuses the st
 
 ## Tag workflow
 
-The `release.yml` tag workflow is the CI publication path: push a version tag only after the release commit is ready; CI runs the health gate, builds and signs the release assets, validates the contract, then publishes the GitHub Release with notes extracted from `CHANGELOG.md`. Confirm the workflow run and the published asset list. If the run fails, repair or rerun that tag workflow rather than publishing an unvalidated artifact set.
+Pushing a `v*` tag starts `.github/workflows/release.yml` on `windows-latest`. The workflow checks out the tag, installs the pinned Rust, Node, and pnpm toolchains, and installs locked dependencies. It does not run the full health-check gate. Before publication it imports the base64 PFX from `WINDOWS_CERTIFICATE` using `WINDOWS_CERTIFICATE_PASSWORD`, checks that the imported certificate has a private key and that its thumbprint matches `bundle.windows.certificateThumbprint` in `src-tauri/tauri.conf.json`, and verifies that the tag version matches the configured app version.
+
+CI then runs `scripts/publish-release.ps1 -Version <v> -Repo <owner/repo> -CiMode`, with `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. The publisher builds the app and payload, signs the payload, and publishes the shell, NSIS fallback, signatures, and updater manifest. The workflow then fetches the published release and verifies required asset names, the `latest.json` version and target, and minisign signature structure. Release notes are extracted from `CHANGELOG.md`. If the workflow fails, fix or rerun the tag workflow rather than publishing an unvalidated artifact set.
+
+## Verifying a release
+
+1. Find the workflow run for the tag with `gh run list --workflow=release.yml`; confirm the run completed successfully for the intended tag.
+2. Check the release assets against the contract: `MiControl_<version>_payload.zip` and its `.sig`, `MiControl_Setup.exe` (static setup shell), `MiControl_<version>_x64-setup.exe` (NSIS fallback), and `latest.json`. The CI workflow also requires the NSIS `.sig` asset.
+3. Confirm `latest.json` has the intended version and points to the signed payload, not the NSIS installer. CI checks the manifest target and minisign signature format.
+
+`MiControl_Setup.exe` uses the project's self-signed Authenticode certificate. On other machines Windows may display an unknown publisher warning; this is the same caveat as v0.2.22. The updater payload signature is separate from Authenticode signing.
+
+If CI publication is unavailable, the local fallback is `pwsh scripts/publish-release.ps1 -Version <v>` from the repository root in PowerShell, with the signing key and required signing material configured.
 
 ## Signing
 
