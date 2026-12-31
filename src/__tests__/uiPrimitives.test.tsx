@@ -21,10 +21,10 @@ import ToggleSwitch from '../components/ToggleSwitch';
 import InfoModal, { InfoRow, InfoSection } from '../components/InfoModal';
 
 /**
- * Os 6 estados obrigatórios da vaga 1 (theme-migration.md §5.4):
+ * The six required states from wave 1 (theme-migration.md §5.4):
  * default / hover / focus-visible / active / disabled / pending.
- * O hover e o focus são CSS; o que se testa aqui é o CONTRATO (atributos,
- * handlers, semântica) que a folha de estilos pinta.
+ * Hover and focus are CSS; these tests cover the contract (attributes,
+ * handlers, semantics) that the stylesheet renders.
  */
 
 describe('Card', () => {
@@ -65,7 +65,7 @@ describe('Card', () => {
 
   it('loading marca o cartão com a variante ocupada', () => {
     render(<Card title="A ler" loading />);
-    // O markup canónico exprime o loading pela classe; o título continua exposto.
+    // Canonical markup expresses loading through the class; the title stays exposed.
     expect(document.querySelector('.mc-card')).toHaveClass('mc-card--loading');
     expect(screen.getByRole('heading', { name: 'A ler' })).toBeInTheDocument();
   });

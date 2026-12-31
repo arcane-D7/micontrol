@@ -2,10 +2,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createPollGuard } from '../lib/pollGuard';
 
 /**
- * PollGuard , o remédio para o H-04 do dogfood: `get_fan_info` excedia os 6 s
- * em cada poll e o poll de 2 s empilhava chamadas (2 221 abandonadas em 74
- * min). Os testes fixam: (1) uma em voo, (2) backoff após timeout,
- * (3) reset quando a leitura volta.
+ * PollGuard, the fix for dogfood H-04: `get_fan_info` exceeded 6 s per poll
+ * and the 2 s poll stacked calls (2,221 abandoned in 74 min). Tests pin:
+ * (1) one in flight, (2) backoff after timeout, (3) reset when reads recover.
  */
 describe('createPollGuard', () => {
   beforeEach(() => {
@@ -48,8 +47,7 @@ describe('createPollGuard', () => {
       streak: 1,
       retryInMs: 6000,
     });
-    // A promessa original continua viva , o guard sabe disso e não deixa
-    // outra leitura empilhar-se em cima.
+    // The original promise is still pending, so the guard blocks another read.
     expect(guard.inFlight).toBe(true);
 
     void withCallback.run(() => new Promise<string>(() => {}));
@@ -69,7 +67,7 @@ describe('createPollGuard', () => {
     const timedOut = await first;
     expect(timedOut.status).toBe('timeout');
 
-    // A chamada original ainda está pendente → skipped.
+    // The original call is still pending → skipped.
     expect((await guard.run(() => Promise.resolve('x'))).status).toBe('skipped');
 
     // Assenta finalmente: o flag limpa-se, mas o backoff continua a mandar.
@@ -129,7 +127,7 @@ describe('createPollGuard', () => {
     await Promise.resolve();
     expect(guard.inFlight).toBe(false);
 
-    // Fora da janela de backoff, uma leitura saudável repõe tudo.
+    // Outside the backoff window, a healthy read resets everything.
     await vi.advanceTimersByTimeAsync(100);
     await guard.run(() => Promise.resolve('ok'));
     expect(guard.streak).toBe(0);

@@ -3,17 +3,16 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 /**
- * Gate do tema (theme-migration.md §3.2/§3.5).
+ * Theme gate (theme-migration.md §3.2/§3.5).
  *
- * Verifica, por leitura do CSS, as três condições que o documento diz serem
- * testáveis:
- *   1. para cada token de cor existe um par nos dois temas;
- *   2. a amplitude de luminância de cada família é a mesma nos dois temas
- *      (elevação sempre para cima, recesso sempre para dentro);
- *   3. todos os pares de texto passam 4,5:1 e os de componente 3:1.
+ * Checks three document requirements by reading the CSS:
+ *   1. each color token has a pair in both themes;
+ *   2. each family's luminance range matches across themes
+ *      (elevation always outward, recess always inward);
+ *   3. all text pairs pass 4.5:1 and component pairs pass 3:1.
  *
- * E as regras de forma que o tema promete: zero sombra, zero blur,
- * zero `oklch(from …)`, fontes que existem.
+ * Also checks the promised shape rules: no shadows, no blur,
+ * no `oklch(from …)`, and existing fonts.
  */
 
 const root = resolve(__dirname, '..');
@@ -46,7 +45,7 @@ const COLOR_TOKENS = [
 
 type Theme = Record<string, string>;
 
-/** Devolve o conteúdo do primeiro bloco `{…}` a partir de `header`. */
+/** Returns the contents of the first `{…}` block after `header`. */
 function blockAfter(css: string, header: string): string {
   const start = css.indexOf(header);
   if (start === -1) throw new Error(`bloco não encontrado: ${header}`);
@@ -83,7 +82,7 @@ const light = tokens(lightBlock);
 const dark = tokens(darkBlock);
 const auto = tokens(autoBlock);
 
-/* ── OKLCH → linear sRGB → luminância relativa WCAG ─────────────────────── */
+/* ── OKLCH → linear sRGB → WCAG relative luminance ─────────────────────── */
 
 function parseOklch(value: string): { L: number; C: number; H: number } {
   const match = /oklch\(\s*([\d.]+)%\s+([\d.]+)\s+([\d.]+)/i.exec(value);
@@ -124,7 +123,7 @@ function contrast(theme: Theme, a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-/* ── 1. Os 20 tokens existem nos dois temas ─────────────────────────────── */
+/* ── 1. All 20 tokens exist in both themes ─────────────────────────────── */
 
 describe('tokens', () => {
   it.each(COLOR_TOKENS)('--%s existe no claro, no escuro e no automático', (name) => {
@@ -180,7 +179,7 @@ describe('espelho de amplitude', () => {
   });
 });
 
-/* ── 3. Contraste AA , os 24 pares de §3.5 ──────────────────────────────── */
+/* ── 3. AA contrast, the 24 pairs from §3.5 ─────────────────────────────── */
 
 describe('contraste AA', () => {
   const TEXT_PAIRS: Array<[string, string]> = [
@@ -281,7 +280,7 @@ describe('gramática hairline', () => {
   });
 });
 
-/* ── 5. Sem var() indefinidas nos ficheiros que o tema toca ─────────────── */
+/* ── 5. No undefined var() in files touched by the theme ───────────────── */
 
 describe('contrato de variáveis', () => {
   it('toda a var() usada em primitives.css está definida em globals.css', () => {
@@ -290,7 +289,7 @@ describe('contrato de variáveis', () => {
       ...Object.keys(dark),
       ...Object.keys(lightBlock.match(/--[a-z0-9-]+(?=\s*:)/gi) ?? []).map((v) => v.slice(2)),
     ]);
-    // tokens locais definidos no próprio primitives.css
+    // Local tokens defined in primitives.css itself
     for (const match of primitives.matchAll(/^\s*--([a-z0-9-]+)\s*:/gim)) defined.add(match[1]);
 
     const used = new Set<string>();
@@ -301,11 +300,11 @@ describe('contrato de variáveis', () => {
   });
 });
 
-/* ── 6. Sem ciclos de alias entre tokens (regressão: popup transparente) ── */
+/* ── 6. No token alias cycles (regression: transparent popup) ──────────── */
 
 describe('grafo de aliases', () => {
   it('nenhum token é alias de si mesmo por interposição (ciclo torna o fundo transparente)', () => {
-    // Extrai todos os pares "--a: var(--b)" de globals.css (sem comentários) e procura ciclos.
+    // Extract all "--a: var(--b)" pairs from globals.css (excluding comments) and find cycles.
     const css = globals.replace(/\/\*[\s\S]*?\*\//g, '');
     const edges = new Map<string, string[]>();
     for (const m of css.matchAll(/--([a-z0-9-]+)\s*:\s*var\(--([a-z0-9-]+)\)/gi)) {

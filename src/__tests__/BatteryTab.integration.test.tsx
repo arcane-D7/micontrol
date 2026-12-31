@@ -6,8 +6,8 @@ import type { Hardware } from '../pages/tabs/shared';
 import type { BatteryInfo as BatteryData } from '../types/hardware';
 
 /**
- * Smoke test da composição real (sem mocks dos cartões): a tab, o herói, a
- * proteção e os detalhes montados em conjunto , o que o utilizador vê.
+ * Smoke test of the real composition (no card mocks): the tab, hero,
+ * protection, and details mounted together, as seen by the user.
  */
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn((cmd: string) =>
@@ -60,7 +60,7 @@ describe('BatteryTab: composição real', () => {
     expect(screen.getByTestId('limit-derived')).toBeInTheDocument();
     expect(screen.getByRole('switch')).toBeInTheDocument();
     expect(screen.getByRole('radiogroup')).toBeInTheDocument();
-    // Detalhes: 5 linhas, tensão com vírgula pt-PT (o nbsp é \u00a0).
+    // Details: 5 rows, voltage with a pt-PT decimal comma (nbsp is \u00a0).
     expect(document.querySelectorAll('.mc-stat')).toHaveLength(5);
     expect(document.body.textContent).toContain('17,28');
   });

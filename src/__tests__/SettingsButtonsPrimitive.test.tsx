@@ -5,7 +5,7 @@ import type { AppSettings } from '../types/settings';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn().mockResolvedValue({}) }));
 
-/** Classes herdadas que deixaram de ser canónicas na vaga hairline. */
+/** Inherited classes that are no longer canonical in the hairline wave. */
 const LEGACY_CLASSES = [
   'btn',
   'btn-primary',

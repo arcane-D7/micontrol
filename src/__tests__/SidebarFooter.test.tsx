@@ -4,11 +4,11 @@ import { Sidebar } from '../pages/MainWindow';
 import { t } from '../hooks/useI18n';
 import type { useHardware } from '../hooks/useHardware';
 
-// O Sidebar vive em MainWindow.tsx, que arrasta módulos com invocações Tauri
-// no arranque. Nenhum é montado aqui; só precisam de carregar.
+// Sidebar is in MainWindow.tsx, which loads modules with Tauri invokes
+// at startup. None are mounted here; they only need to load.
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn().mockResolvedValue({}) }));
 
-// jsdom não implementa scrollIntoView (o efeito "manter o activo à vista").
+// jsdom does not implement scrollIntoView (the "keep active item in view" effect).
 beforeAll(() => {
   Element.prototype.scrollIntoView = vi.fn();
 });
@@ -59,7 +59,7 @@ describe('Sidebar: rodapé limpo e fundo fixo', () => {
     expect(foot.contains(about)).toBe(true);
     expect(scroll.contains(settings)).toBe(false);
     expect(scroll.contains(about)).toBe(false);
-    // O fundo fixo vem depois da lista e é separado por hairline (border-top).
+    // Fixed background follows the list and is separated by a hairline (border-top).
     expect(scroll.compareDocumentPosition(foot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
@@ -70,10 +70,10 @@ describe('Sidebar: rodapé limpo e fundo fixo', () => {
     expect(toggle).toHaveAttribute('aria-label', t('main.themeToggle'));
     expect(toggle.getAttribute('title')).toBeTruthy();
     expect(toggle.textContent).toBe('');
-    // Alvo compacto (28 px) do primitivo de ícone.
+    // Compact target (28 px) from the icon primitive.
     expect(toggle.className).toContain('mc-iconbtn');
     expect(toggle.className).toContain('mc-iconbtn--sm');
-    // Imediatamente à esquerda do Acerca dentro do fundo fixo.
+    // Immediately to the left of About inside the fixed background.
     const order = Array.from(foot.children) as HTMLElement[];
     const about = screen.getByRole('button', { name: t('nav.about') });
     const iAbout = order.indexOf(about);

@@ -8,13 +8,12 @@ import TouchpadSettings from '../components/TouchpadSettings';
 import type { TouchpadInfo } from '../types/hardware';
 
 /**
- * O InfoHint é o par acessível do Tooltip: abre por clique **e** por foco de
- * teclado (nunca só hover), descreve o gatilho por `aria-describedby` e fecha
- * com Escape. Estes testes são o contrato , se um falhar, o "i" voltou a ser
- * uma decoração que só o rato alcança.
+ * InfoHint is the accessible counterpart to Tooltip: opens on click **and**
+ * keyboard focus (never hover alone), describes its trigger via
+ * `aria-describedby`, and closes with Escape. These tests pin the contract:
+ * if one fails, the "i" has become mouse-only decoration again.
  *
- * Os textos vêm do locale por omissão (`en`): os testes não fixam traduções,
- * fixam comportamento.
+ * Text comes from the default locale (`en`): tests pin behavior, not translations.
  */
 describe('InfoHint', () => {
   it('abre por clique e liga o painel ao gatilho por aria-describedby', async () => {
@@ -92,8 +91,8 @@ describe('Accordion', () => {
 describe('EdgeSlideGuide', () => {
   it('explica a banda de 16 %, o pré-rolo de 8 mm e as chaves de registo', () => {
     render(<EdgeSlideGuide />);
-    // O corpo de um <details> fechado continua no DOM (escondido por CSS), por
-    // isso as asserções não precisam de abrir o acordeão.
+    // The body of a closed <details> stays in the DOM (hidden by CSS), so
+    // assertions do not need to open the accordion.
     expect(screen.getAllByText(/16 %/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/8 mm/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/ZoneStartPct/).length).toBeGreaterThan(0);
@@ -147,7 +146,7 @@ describe('TouchpadSettings', () => {
 
   it('dá a cada controlo do trackpad uma descrição não-óbvia', () => {
     renderSettings();
-    // 6 controlos: sensibilidade, háptica, intensidade, gesto, repress, edge slide.
+    // 6 controls: sensitivity, haptics, intensity, gesture, repress, edge slide.
     expect(document.querySelectorAll('.mc-infohint')).toHaveLength(6);
     expect(screen.getByRole('button', { name: 'More about Sensitivity' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'More about Edge Slide' })).toBeInTheDocument();

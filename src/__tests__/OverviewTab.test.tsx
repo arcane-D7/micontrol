@@ -5,13 +5,12 @@ import OverviewTab from '../pages/tabs/overview';
 import type { Hardware } from '../pages/tabs/shared';
 
 /**
- * O Overview deixou de ser "cartão de sistema + bateria + selector". Estes
- * testes fixam o contrato novo: o resumo mostra as especificações reais (CPU,
- * GPU, NPU, memória, disco), respeita a regra de honestidade (`,` quando o
- * valor não é observável) e os atalhos navegam.
+ * Overview is no longer "system card + battery + selector". These tests pin
+ * the new contract: the summary shows real specs (CPU, GPU, NPU, memory, disk),
+ * follows the honesty rule (`,` when a value is unobservable), and shortcuts navigate.
  *
- * `vi.hoisted` porque a factory de `vi.mock` corre antes do corpo do módulo ,
- * uma const normal ainda estaria em TDZ quando o mock é avaliado.
+ * Use `vi.hoisted` because the `vi.mock` factory runs before the module body;
+ * a regular const would still be in the TDZ when the mock is evaluated.
  */
 const { SNAPSHOT } = vi.hoisted(() => ({
   SNAPSHOT: {

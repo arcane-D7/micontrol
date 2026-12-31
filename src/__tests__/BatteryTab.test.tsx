@@ -3,15 +3,14 @@ import { render, screen, waitFor, act } from '@testing-library/react';
 import BatteryTab from '../pages/tabs/battery';
 import type { Hardware } from '../pages/tabs/shared';
 
-// Mock Tauri APIs , `get_battery_care` responde true para o switch nascer ligado.
+// Mock Tauri APIs; `get_battery_care` returns true so the switch starts on.
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn((cmd: string) =>
     cmd === 'get_battery_care' ? Promise.resolve(true) : Promise.resolve({}),
   ),
 }));
 
-// Mock child components: a tab é o que está a ser testado (orquestração),
-// não o interior de cada cartão.
+// Mock child components: this tests tab orchestration, not each card's internals.
 vi.mock('../components/BatteryInfo', () => ({
   default: ({
     battery,

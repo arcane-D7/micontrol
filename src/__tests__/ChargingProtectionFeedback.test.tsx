@@ -6,12 +6,12 @@ import ChargingProtection from '../components/ChargingProtection';
 import { t } from '../hooks/useI18n';
 
 /**
- * Regressões do audit 2026-11-07 §4.3 #1, #2 e #5 , agora sobre o DOM do POC
- * (Card + Switch + Segmented), que substituiu os botões e o checkbox antigos:
- *  - um clique com a proteção desligada liga-a e aplica o nível (nunca morto);
- *  - o cartão nomeia o estado do hardware (96% com limite de 80% = pausa) e
- *    explica porquê;
- *  - a confirmação leva valor + hora local.
+ * Audit regressions 2026-11-07 §4.3 #1, #2, and #5, now tested against the POC
+ * DOM (Card + Switch + Segmented), replacing the old buttons and checkbox:
+ *  - one click enables protection and applies the level (never a dead click);
+ *  - the card names the hardware state (96% with limit 80% = paused) and
+ *    explains why;
+ *  - confirmation includes the value and local time.
  */
 function setup(overrides: Partial<ComponentProps<typeof ChargingProtection>> = {}) {
   const props = {
@@ -33,14 +33,14 @@ describe('ChargingProtection feedback', () => {
     const user = userEvent.setup();
     const { props } = setup({ care: false, threshold: 100, level: 50 });
 
-    // Não há clique morto: a razão está escrita.
+    // No dead click: the reason is stated.
     expect(screen.getByText(t('battery.enableToChoose'))).toBeInTheDocument();
 
     await user.click(screen.getByRole('radio', { name: /^60%/ }));
 
     await waitFor(() => expect(props.onEnableCare).toHaveBeenCalledWith(60));
     expect(props.onThresholdChange).not.toHaveBeenCalled();
-    // A confirmação nomeia o valor e a hora local.
+    // Confirmation names the value and local time.
     expect(await screen.findByText(/\d{2}:\d{2}/)).toBeInTheDocument();
   });
 
@@ -61,7 +61,7 @@ describe('ChargingProtection feedback', () => {
       },
     });
 
-    // 96% com limite de 80% lia-se como "AC ligado · 96%" e ficava por aí.
+    // 96% with limit 80% used to read "AC ligado · 96%" and stop there.
     expect(
       screen.getByText(t('charging.state.paused', { level: 96, limit: 80 })),
     ).toBeInTheDocument();
@@ -86,8 +86,8 @@ describe('ChargingProtection feedback', () => {
       },
     });
 
-    // O bug do dono: 94% com limite de 80% mostrava "Paused at 94%". A carga
-    // nunca foi travada , o EC nunca recebeu os 80%.
+    // Owner-reported bug: 94% with limit 80% showed "Paused at 94%". Charging
+    // was never paused; the EC never received the 80% limit.
     expect(
       screen.queryByText(t('charging.state.paused', { level: 94, limit: 80 })),
     ).not.toBeInTheDocument();
@@ -120,8 +120,8 @@ describe('ChargingProtection feedback', () => {
   });
 
   it('shows the age of the last confirmation when a cached value covers a failed read-back', () => {
-    // O cenário f13: o read-back ao vivo falhou (pipe ocupado + tarefa
-    // ausente), mas uma confirmação de há 4 min ainda descreve o hardware.
+    // Scenario f13: live readback failed (busy pipe + missing task), but a
+    // confirmation from 4 minutes ago still describes the hardware.
     setup({
       threshold: 80,
       level: 94,
@@ -141,7 +141,7 @@ describe('ChargingProtection feedback', () => {
     expect(screen.getByTestId('limit-not-applied')).toHaveTextContent(
       t('charging.state.unconfirmedCached', { minutes: 4 }),
     );
-    // Nunca a mensagem antiga sem idade quando há cache.
+    // Never show the old undated message when a cache entry exists.
     expect(screen.queryByText(t('charging.state.unconfirmed'))).not.toBeInTheDocument();
   });
 

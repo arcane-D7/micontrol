@@ -267,12 +267,11 @@ describe('useHardware', () => {
   });
 
   /**
-   * Contrato do `set_fan_mode` (dogfood: "controlo de ventoinha está
-   * funcionalmente quebrado"). O comando Rust declara `speed_percent: u8`;
-   * o Tauri v2 converte esse parâmetro para `speedPercent` no payload JS.
-   * Enviar `speed_percent` faz o comando falhar com
-   * "missing required key speedPercent" , e era o que acontecia em 100% das
-   * tentativas. Este teste fixa o nome.
+   * `set_fan_mode` contract (dogfood: "fan control is functionally broken").
+   * The Rust command declares `speed_percent: u8`; Tauri v2 converts it to
+   * `speedPercent` in the JS payload. Sending `speed_percent` fails with
+   * "missing required key speedPercent", which happened on every attempt.
+   * This test pins the key name.
    */
   describe('set_fan_mode: contrato de argumentos (Tauri v2 camelCase)', () => {
     it('envia speedPercent, nunca speed_percent', async () => {

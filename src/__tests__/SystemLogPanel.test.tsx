@@ -4,10 +4,10 @@ import { setLanguage } from '../hooks/useI18n';
 import { SystemLogPanel } from '../components/SystemLogPanel';
 
 /**
- * Painel "System log" , o sítio próprio dos erros (a sidebar não é um log).
- * Contrato fixado: abre/fecha por teclado (Escape), `role=dialog` com nome
- * acessível e `aria-modal`, entradas com timestamp + severidade + Copy, o
- * erro vivo do hook entra no topo sem duplicar, e log vazio tem estado próprio.
+ * "System log" panel, the designated place for errors (the sidebar is not a log).
+ * Contract: keyboard open/close (Escape), an accessible name and `aria-modal`,
+ * entries with timestamp + severity + Copy, live hook errors at the top without
+ * duplicates, and a distinct empty-log state.
  */
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
@@ -20,7 +20,7 @@ const LOG_RAW = [
 ].join('\n');
 
 beforeAll(() => {
-  // jsdom não tem Clipboard API; o painel usa `navigator.clipboard.writeText`.
+  // jsdom has no Clipboard API; the panel uses `navigator.clipboard.writeText`.
   Object.defineProperty(navigator, 'clipboard', {
     value: { writeText: vi.fn().mockResolvedValue(undefined) },
     configurable: true,
@@ -75,8 +75,8 @@ describe('SystemLogPanel: entradas', () => {
     expect(list[0]).toHaveTextContent('SMA2 could not be read');
     expect(list[1]).toHaveTextContent('get_fan_info failed');
     expect(within(list[0]).getAllByText('ERROR')).toHaveLength(1);
-    // Célula de tempo com timestamp formatado (a mensagem também tem dígitos,
-    // por isso o alvo é a célula, não a linha).
+    // Time cell with formatted timestamp (the message also has digits,
+    // so target the cell, not the row).
     const time = list[0].querySelector('.mc-logrow__time');
     expect(time?.textContent).toMatch(/\d/);
   });
@@ -91,8 +91,8 @@ describe('SystemLogPanel: entradas', () => {
     );
 
     await screen.findByText(/SMA2 could not be read/);
-    // Uma só entrada com essa mensagem , e nenhuma "Now": a sobrevivente é a
-    // do log, que tem timestamp.
+    // One entry with this message and no "Now": the surviving entry is the
+    // log entry, which has a timestamp.
     expect(screen.getAllByText(/SMA2 could not be read/)).toHaveLength(1);
     expect(screen.queryAllByText('Now')).toHaveLength(0);
     expect(rows()).toHaveLength(2);
@@ -132,7 +132,7 @@ describe('SystemLogPanel: Copy', () => {
     fireEvent.click(within(rows()[0]).getByRole('button', { name: 'Copy' }));
 
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith('fresh failure');
-    // O estado "Copiado" chega num microtask depois da cópia.
+    // The "Copied" state arrives in a microtask after the copy completes.
     expect(await within(rows()[0]).findByRole('button', { name: 'Copied' })).toBeInTheDocument();
   });
 

@@ -6,11 +6,11 @@ import { t } from '../hooks/useI18n';
 import type { ChargeHoldState } from '../types/charge';
 
 /**
- * Feedback imediato do limite (spec §5.6.3) , o segundo RED do audit:
- *  - clicar marca em ≤100 ms (optimistic), sem esperar pelo EC (300–600 ms);
- *  - falhar a escrita reverte o segmento e diz porquê, com retry;
- *  - com o cuidado desligado, clicar num nível **liga e aplica** num só gesto
- *    (mata o clique morto de `pointer-events:none`).
+ * Immediate limit feedback (spec §5.6.3), the audit's second RED:
+ *  - clicking marks the level within ≤100 ms (optimistic), without waiting for EC (300–600 ms);
+ *  - a failed write reverts the segment and explains why, with retry;
+ *  - with protection off, clicking a level **enables and applies** in one gesture
+ *    (fixes the dead click from `pointer-events:none`).
  */
 function setup(overrides: Partial<ComponentProps<typeof ChargingProtection>> = {}) {
   const props = {
@@ -31,7 +31,7 @@ const seg = (level: number) => screen.getByRole('radio', { name: new RegExp(`^${
 
 describe('ChargingProtection: limite com feedback imediato', () => {
   it('marca o nível no instante do clique, antes de o hardware confirmar', async () => {
-    // Escrita pendente de propósito: o segmento tem de marcar já.
+    // Keep the write pending intentionally: the segment must mark immediately.
     let confirm: () => void = () => {};
     const onThresholdChange = vi.fn(
       () =>
@@ -44,7 +44,7 @@ describe('ChargingProtection: limite com feedback imediato', () => {
     expect(seg(80)).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(seg(60));
 
-    // Síncrono, sem await do invoke → é isto que se chama "≤100 ms".
+    // Synchronous, without awaiting invoke: this is what "≤100 ms" means.
     expect(seg(60)).toHaveAttribute('aria-checked', 'true');
     expect(seg(80)).toHaveAttribute('aria-checked', 'false');
     expect(onThresholdChange).toHaveBeenCalledWith(60);
@@ -53,9 +53,9 @@ describe('ChargingProtection: limite com feedback imediato', () => {
     );
 
     confirm();
-    // Confirmado o hardware, a linha volta a descrever o limite (o pai é quem
-    // passa a ser a fonte de verdade do valor). Aqui o nível é 96 > 80, por isso
-    // o que se lê é o aviso de "próximo ciclo".
+    // After hardware confirmation, the line describes the limit again (the
+    // parent becomes the source of truth). Here 96 > 80, so it shows the
+    // "next cycle" warning.
     await waitFor(() =>
       expect(screen.getByTestId('limit-derived')).toHaveTextContent(t('battery.limitAboveLevel')),
     );
@@ -71,7 +71,7 @@ describe('ChargingProtection: limite com feedback imediato', () => {
     await waitFor(() => expect(seg(80)).toHaveAttribute('aria-checked', 'true'));
     expect(seg(60)).toHaveAttribute('aria-checked', 'false');
 
-    // O erro é nomeado e tem caminho de retry (nunca um toast mudo).
+    // The error is named and offers a retry path (never a silent toast).
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(t('battery.applyFailed'));
     expect(alert).toHaveTextContent(t('battery.retry'));
@@ -80,7 +80,7 @@ describe('ChargingProtection: limite com feedback imediato', () => {
   it('com a proteção desligada, um clique liga-a e aplica o nível (1 gesto)', async () => {
     const { props } = setup({ care: false, threshold: 100 });
 
-    // Não há clique morto: a razão está escrita.
+    // No dead click: the reason is stated.
     expect(screen.getByText(t('battery.enableToChoose'))).toBeInTheDocument();
 
     fireEvent.click(seg(80));
@@ -125,11 +125,11 @@ describe('ChargingProtection: limite com feedback imediato', () => {
 });
 
 /**
- * F5 , a fase do backend governa a linha de estado.
+ * F5: the backend phase controls the status line.
  *
- * O dono viu "req 80, hw 80, applied:true" com o pack a 100 %. O cartão tem de
- * dizer que está ACIMA do limite (e que este firmware não descarrega), nunca
- * "pausa aos 80 %". E quando a fase é `holding`, tem de o dizer com o nível.
+ * The owner saw "req 80, hw 80, applied:true" with the pack at 100%. The card
+ * must say it is ABOVE the limit (and that this firmware does not discharge),
+ * never "pausa aos 80 %". In `holding`, it must state the phase and level.
  */
 describe('ChargingProtection: fase real do controlo (F5)', () => {
   const hold = (phase: ChargeHoldState['phase'], over: Partial<ChargeHoldState> = {}) =>
@@ -154,7 +154,7 @@ describe('ChargingProtection: fase real do controlo (F5)', () => {
     const line = screen.getByTestId('charge-hold');
     expect(line).toHaveAttribute('data-phase', 'above_limit');
     expect(line).toHaveTextContent(t('charging.hold.aboveLimit', { level: 100, limit: 80 }));
-    // A linha antiga (inferida) não se repete por cima.
+    // The old inferred line must not be repeated above.
     expect(screen.queryByTestId('limit-derived')).toBeNull();
   });
 

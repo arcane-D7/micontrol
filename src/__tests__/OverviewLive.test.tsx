@@ -5,11 +5,11 @@ import { OverviewLive } from '../components/overview/OverviewLive';
 import type { BatteryInfo, FanInfo, SystemInfo } from '../types/hardware';
 
 /**
- * O bloco "Consumo vivo" , primeiro bloco do Overview. Contrato fixado:
- *  - valores presentes → número + unidade (en: '23 %', '64.8 °C', '12.5 / 32 GB');
- *  - valores ausentes → ',' (nunca zero inventado);
- *  - o refresco corre numa cadeia de setTimeout com perna runBounded (2 s),
- *    colapsando na perna de sistema do hook , e morre SEM fugas no unmount.
+ * The "Live usage" block, the first Overview block. Contract:
+ *  - present values → number + unit (en: '23 %', '64.8 °C', '12.5 / 32 GB');
+ *  - missing values → ',' (never a fabricated zero);
+ *  - refresh runs in a setTimeout chain with a runBounded leg (2 s),
+ *    coalesces with the hook's system leg, and stops without leaks on unmount.
  */
 
 const INFO: SystemInfo = {
@@ -87,7 +87,7 @@ describe('OverviewLive: valores presentes', () => {
     expect(screen.getByTestId('live-ram')).toHaveTextContent('12.5 / 32');
     expect(screen.getByTestId('live-battery')).toHaveTextContent('87');
 
-    // Unidades da casa (span próprio, nunca colado ao número).
+    // App units (own span, never joined to the number).
     expect(screen.getAllByText('%').length).toBeGreaterThanOrEqual(3);
     expect(screen.getAllByText('°C')).toHaveLength(2);
     expect(screen.getByText('GB')).toBeInTheDocument();
@@ -96,7 +96,7 @@ describe('OverviewLive: valores presentes', () => {
     expect(screen.getByTestId('live-cpu')).toHaveTextContent('64.8');
     expect(screen.getByTestId('live-gpu')).toHaveTextContent('52.3');
 
-    // Estado da bateria (ligada, não a carregar).
+    // Battery state (connected, not charging).
     expect(screen.getByTestId('live-battery')).toHaveTextContent('On AC');
   });
 
@@ -114,8 +114,8 @@ describe('OverviewLive: honestidade', () => {
   it('sem leituras tudo é ":", nunca zero inventado', () => {
     renderLive({ systemInfo: null, fan: null, battery: null });
 
-    // 7 espaços sem leitura: CPU %, temp CPU, GPU %, temp GPU, RAM, nível e
-    // estado da bateria. Se alguém trocar um deles por 0, este teste falha.
+    // 7 unread slots: CPU %, CPU temp, GPU %, GPU temp, RAM, level, and
+    // battery state. This fails if any slot is replaced with 0.
     expect(screen.getAllByText('–')).toHaveLength(7);
     expect(screen.queryByText('%')).toBeNull();
     expect(screen.queryByText('GB')).toBeNull();
@@ -133,7 +133,7 @@ describe('OverviewLive: refresco sem fugas', () => {
     vi.useFakeTimers();
     const { refresh, view } = renderLive();
 
-    // Marca inicial imediata; a perna corre e agenda a próxima.
+    // Immediate initial tick; the leg runs and schedules the next one.
     expect(refresh).toHaveBeenCalledTimes(1);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
