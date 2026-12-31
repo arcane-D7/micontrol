@@ -49,7 +49,7 @@
       "bin/micontrol_setup.exe": "micontrol_setup.exe"
     },
     "windows": {
-      "certificateThumbprint": "7838982959B86B5E7795A4025208A7E68F34F755",
+      "certificateThumbprint": "3B9E2C07EAAE0C92A8C06A6B273306C246A81AE2",
       "digestAlgorithm": "sha256",
       "timestampUrl": null,
       "nsis": {
