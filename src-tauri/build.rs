@@ -108,14 +108,14 @@ fn main() {
         // Copy micontrol_face_svc.exe (face auth service, LocalSystem).
         // Only copied when actually built (the `face` cargo feature enables
         // this bin via required-features); otherwise we must NOT create a
-        // zero-byte placeholder — a 0-byte svc/dll would make the NSIS
+        // zero-byte placeholder  -  a 0-byte svc/dll would make the NSIS
         // installer try to `install` an empty service binary and silently
         // fail, leaving the Face Unlock UI dead ("no service installed"
         // despite `FileExists` in the installer hook).
         copy_aux_binary_optional(&target_dir, &profile, "micontrol_face_svc.exe", dst_dir);
 
         // Copy micontrol_facecp.dll (Credential Provider).
-        // This is a WORKSPACE cdylib (`cp/` crate) — not produced by the main
+        // This is a WORKSPACE cdylib (`cp/` crate)  -  not produced by the main
         // bin build. Ensure it's built first, then copy it.
         copy_face_cp_dll(&target_dir, &profile, dst_dir);
 
@@ -154,7 +154,7 @@ fn copy_aux_binary(
     // 2026-11-18: ALWAYS watch the source. Previously this was only emitted
     // when the copy succeeded, so a clean `target/` (src missing → 0-byte
     // placeholder written here) NEVER re-ran the build script after the real
-    // binary appeared — the bundle then shipped 0-byte ecram_service.exe /
+    // binary appeared  -  the bundle then shipped 0-byte ecram_service.exe /
     // micontrol_bridge.exe (reproduced during the f9 installer work).
     // A missing path counts as "changed" for cargo, which re-runs this script
     // until the real binary lands.
@@ -173,7 +173,7 @@ fn copy_aux_binary(
             let _ = std::fs::write(&dst, []);
         }
         println!(
-            "cargo:warning={name} not found at {} — placeholder created",
+            "cargo:warning={name} not found at {}  -  placeholder created",
             src.display()
         );
     }
@@ -181,11 +181,11 @@ fn copy_aux_binary(
 
 /// Copy a face-related auxiliary binary. Unlike `copy_aux_binary`, this
 /// NEVER ships a zero-byte placeholder in the final bundle: when the binary
-/// does not exist yet (its cargo unit compiles after this build script —
+/// does not exist yet (its cargo unit compiles after this build script,
 /// e.g. a `required-features` bin of the same package) we create a temporary
 /// placeholder to satisfy tauri-build's resource validation, and register
 /// `cargo:rerun-if-changed` on the expected output path so cargo re-runs
-/// this build script the moment the real binary is produced — replacing the
+/// this build script the moment the real binary is produced  -  replacing the
 /// placeholder with the real file before bundling. If the feature is off and
 /// the binary will never be built, we remove any stale copy instead.
 #[cfg(windows)]
@@ -218,11 +218,13 @@ fn copy_aux_binary_optional(
         if keep {
             // A real copy from a previous face-enabled build is still valid;
             // keep it (the bundle will be correct even if the feature was
-            // turned off later — the NSIS hook only installs the service
+            // turned off later  -  the NSIS hook only installs the service
             // when the file is non-empty... but to be safe, keep semantics:
             // if the feature is off again, we still want a REAL binary, not
             // 0 bytes, so keeping is fine regardless).
-            println!("cargo:warning={name} not rebuilt yet — keeping existing non-empty bin/ copy");
+            println!(
+                "cargo:warning={name} not rebuilt yet  -  keeping existing non-empty bin/ copy"
+            );
             return;
         }
     }
@@ -232,7 +234,7 @@ fn copy_aux_binary_optional(
     // real binary replaces it before cargo completes.
     let _ = std::fs::write(&dst, []);
     println!(
-        "cargo:warning={name} not built yet in this profile — temporary placeholder created (will be replaced when the bin compiles)"
+        "cargo:warning={name} not built yet in this profile  -  temporary placeholder created (will be replaced when the bin compiles)"
     );
 }
 
@@ -245,7 +247,7 @@ fn is_zero_byte(p: &std::path::Path) -> bool {
 
 /// Copy `micontrol_facecp.dll` (Credential Provider) into `bin/`.
 ///
-/// The CP is a separate workspace cdylib (`cp/` crate) — it is never built
+/// The CP is a separate workspace cdylib (`cp/` crate)  -  it is never built
 /// as part of the main `micontrol` bin, so we ensure it exists first:
 /// 1. If `target/<profile>/micontrol_facecp.dll` exists, copy it.
 /// 2. Otherwise, run `cargo build -p micontrol-facecp --release` (or debug)
@@ -271,10 +273,14 @@ fn copy_face_cp_dll(target_dir: &std::path::Path, profile: &str, dst_dir: &std::
         return;
     }
 
-    // Not built yet — build the CP workspace crate now.
-    println!("cargo:warning=micontrol_facecp.dll not built — building `cp` crate now");
+    // Not built yet  -  build the CP workspace crate now.
+    println!("cargo:warning=micontrol_facecp.dll not built  -  building `cp` crate now");
     let manifest_dir = std::env::var("CARGO_MANIFEST_DIR").unwrap_or_else(|_| ".".to_string());
+    let nested = target_dir.join("facecp");
+    // Use a separate target directory: nested cargo sharing the outer target
+    // directory deadlocks on its build lock when the target is cold.
     let status = Command::new("cargo")
+        .env("CARGO_TARGET_DIR", &nested)
         .arg("build")
         .arg("-p")
         .arg("micontrol-facecp")
@@ -284,12 +290,15 @@ fn copy_face_cp_dll(target_dir: &std::path::Path, profile: &str, dst_dir: &std::
         .status();
     match status {
         Ok(st) if st.success() => {
-            // The sub-build targets the same CARGO_TARGET_DIR when set;
-            // otherwise it would be a nested target dir. Prefer copying from
-            // the release dir (always produced), falling back to the given
-            // profile dir.
-            let from_rel = target_dir.join("release").join("micontrol_facecp.dll");
-            let from = if from_rel.exists() { from_rel } else { src };
+            let nested_release = nested.join("release").join("micontrol_facecp.dll");
+            let target_release = target_dir.join("release").join("micontrol_facecp.dll");
+            let from = if nested_release.exists() {
+                nested_release
+            } else if target_release.exists() {
+                target_release
+            } else {
+                src
+            };
             if from.exists() {
                 if let Err(e) = std::fs::copy(&from, &dst) {
                     println!("cargo:warning=Could not copy built CP dll to bin/ ({e})");
@@ -315,7 +324,7 @@ fn copy_face_cp_dll(target_dir: &std::path::Path, profile: &str, dst_dir: &std::
 /// Unlike the other aux binaries this NEVER ships a placeholder: a 0-byte
 /// "shell" would be silently installed and break every subsequent payload
 /// update. When the shell is not built yet we register a rerun watch; when
-/// it stays absent (fresh checkout, shell not built) we simply skip — the
+/// it stays absent (fresh checkout, shell not built) we simply skip  -  the
 /// runtime S65-002 bootstrap downloads the shell from the release assets as
 /// a fallback, so an NSIS bundle without the shell still migrates, just
 /// network-dependently.
@@ -346,7 +355,7 @@ fn copy_shell_binary(target_dir: &std::path::Path, dst_dir: &std::path::Path) {
         // CI parity (S70): on a fresh checkout the shell is not built yet and
         // tauri-build FAILS because tauri.conf.json declares
         // bin/micontrol_setup.exe as a required resource. Create a temporary
-        // 0-byte placeholder so resource validation passes — the same
+        // 0-byte placeholder so resource validation passes  -  the same
         // pattern `copy_aux_binary_optional` uses for the face service.
         //
         // A 0-byte shell MUST never reach a user machine (VAGA F4): if the
@@ -362,7 +371,7 @@ fn copy_shell_binary(target_dir: &std::path::Path, dst_dir: &std::path::Path) {
         // release bundles ship the real binary, never the placeholder.
         let _ = std::fs::write(&dst, []);
         println!(
-            "cargo:warning=setup shell not found at {} — temporary placeholder created for resource validation; build with: cargo build -p micontrol-setup --profile shell-release",
+            "cargo:warning=setup shell not found at {}  -  temporary placeholder created for resource validation; build with: cargo build -p micontrol-setup --profile shell-release",
             src.display()
         );
         return;
@@ -371,7 +380,7 @@ fn copy_shell_binary(target_dir: &std::path::Path, dst_dir: &std::path::Path) {
     let len = std::fs::metadata(&src).map(|m| m.len()).unwrap_or(0);
     if len < MIN_SHELL_SIZE {
         println!(
-            "cargo:warning=setup shell at {} is only {len} bytes (< {MIN_SHELL_SIZE}) — not shipping it",
+            "cargo:warning=setup shell at {} is only {len} bytes (< {MIN_SHELL_SIZE})  -  not shipping it",
             src.display()
         );
         return;
