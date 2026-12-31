@@ -1,12 +1,12 @@
-# Publishes a MiControl release — DECOUPLED INSTALLER EDITION.
+# Publishes a MiControl release: DECOUPLED INSTALLER EDITION.
 #
 # Architecture (v2):
-#   * MiControl_Setup.exe              — the STATIC setup shell. Contains NO
+#   * MiControl_Setup.exe             : the STATIC setup shell. Contains NO
 #     app payload. Its bytes (and hash) stay STABLE across releases; it is
 #     rebuilt+re-uploaded only when shell code changes (-RebuildShell).
-#   * MiControl_<version>_payload.zip  — the versioned, minisign-signed
+#   * MiControl_<version>_payload.zip : the versioned, minisign-signed
 #     payload the shell extracts and applies.
-#   * latest.json                      — Tauri updater manifest pointing at
+#   * latest.json                     : Tauri updater manifest pointing at
 #     the payload zip (the plugin downloads + signature-verifies it; the
 #     SYSTEM bridge then hands it to the installed shell).
 #
@@ -71,7 +71,7 @@ if ((Test-Path $shellCached) -and -not $RebuildShell) {
     Pop-Location
   }
   # Custom cargo profiles (anything other than dev/release) emit to
-  # `target\<profile-name>\` — a SIBLING of `target\release\`, not nested
+  # `target\<profile-name>\`: a SIBLING of `target\release\`, not nested
   # inside it. Point at the sibling path.
   $shellRaw = Join-Path $root 'src-tauri\target\shell-release\micontrol_setup.exe'
   if (-not (Test-Path $shellRaw)) { throw "Shell binary not found: $shellRaw" }
@@ -94,7 +94,7 @@ if ((Test-Path $shellCached) -and -not $RebuildShell) {
 $shellHash = (Get-FileHash $shellCached -Algorithm SHA256).Hash
 Write-Host "    shell SHA256: $shellHash"
 
-# 3. Build the app (NSIS bundle validates the payload file set — the static
+# 3. Build the app (NSIS bundle validates the payload file set: the static
 #    shell MUST already exist in the bundle before this step, otherwise the
 #    bundle ships a 0-byte placeholder; it also stays available as a manual
 #    fallback installer).
@@ -109,7 +109,7 @@ try {
 
 # 4. Build the versioned payload zip (what the shell actually installs).
 #    FAIL-CLOSED (S65-004): if any REQUIRED payload entry (executable,
-#    driver, resource) is missing the release aborts immediately — a partial
+#    driver, resource) is missing the release aborts immediately: a partial
 #    archive is never built, let alone signed or uploaded. Optional components
 #    are explicitly declared in payload.json and only reported (never fatal)
 #    when absent.
@@ -140,7 +140,7 @@ foreach ($d in $requiredPayloadDirs) {
   else { $missingRequired += $d }
 }
 if ($missingRequired.Count -gt 0) {
-  throw "FAIL-CLOSED: required payload entry(s) missing — $($missingRequired -join ', '). " +
+  throw "FAIL-CLOSED: required payload entry(s) missing: $($missingRequired -join ', '). " +
         'A complete archive is mandatory (S65-004); release aborted.'
 }
 foreach ($f in $optionalPayloadFiles) {
@@ -196,13 +196,13 @@ if ($LASTEXITCODE -ne 0) { throw 'generate-latest-json.mjs failed' }
 #     are missing/misaligned (single source of truth: release-contract.mjs,
 #     which also verifies latest.json targets the payload, never the NSIS
 #     installer, and that the payload has a valid minisign signature).
-#     The contract expects the SIGNED shell in the bundle dir — stage it.
+#     The contract expects the SIGNED shell in the bundle dir: stage it.
 Copy-Item $shellCached (Join-Path $bundleDir $setupName) -Force
 Write-Host '==> validating staged assets (release-contract dry-run + check)...' -ForegroundColor Cyan
 node (Join-Path $root 'scripts\release-contract.mjs') dry-run $Version $payloadZip $payloadSig
-if ($LASTEXITCODE -ne 0) { throw 'release-contract dry-run failed — staging aborted' }
+if ($LASTEXITCODE -ne 0) { throw 'release-contract dry-run failed: staging aborted' }
 node (Join-Path $root 'scripts\release-contract.mjs') check $Version $bundleDir
-if ($LASTEXITCODE -ne 0) { throw 'release-contract check failed — staging aborted' }
+if ($LASTEXITCODE -ne 0) { throw 'release-contract check failed: staging aborted' }
 
 # 7. Extract the release body from CHANGELOG.md.
 Write-Host '==> extracting changelog body...' -ForegroundColor Cyan
