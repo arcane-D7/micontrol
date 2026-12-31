@@ -1,16 +1,16 @@
 /**
- * System log , o sítio próprio dos erros (a sidebar NÃO é um log).
+ * System log, the dedicated place for errors (the sidebar is NOT a log).
  *
- * Substitui o banner vermelho permanente da sidebar: o botão discreto do
- * rodapé da sidebar (`IconButton` 32 px, glifo `alert-triangle`, rótulo
- * "System log") abre este painel com as últimas entradas de erro , o
- * `hardware.error` vivo do hook de hardware + o `errors.log` real escrito
- * pelo backend, lido pelo comando existente `read_error_log` (formato
- * `{rfc3339} [{target}] ERROR: {message}`, retenção de 7 dias).
+ * Replaces the permanent red sidebar banner: the discreet footer button
+ * (`IconButton` 32 px, `alert-triangle` glyph, "System log" label) opens this
+ * panel with recent errors: the live `hardware.error` from the hardware hook
+ * and the real `errors.log` written by the backend, read with the existing
+ * `read_error_log` command (format `{rfc3339} [{target}] ERROR: {message}`,
+ * 7-day retention).
  *
- * Cada linha tem timestamp, severidade e um botão Copy. Sem emojis, sem
- * texto de erro permanente na navegação , o estado na sidebar é um botão de
- * 32 px em tinta neutra que só ganha a tinta de aviso quando há um erro vivo.
+ * Each row has a timestamp, severity, and Copy button. No emoji or permanent
+ * error text in navigation; the sidebar state is a neutral 32 px button that
+ * takes warning color only while a live error exists.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -22,7 +22,7 @@ import { IconButton } from './ui/icon-button';
 import { Badge } from './ui/badge';
 
 interface LogEntry {
-  /** RFC-3339 do backend; `null` na entrada viva (é "agora"). */
+  /** Backend RFC-3339; `null` for the live entry (it is "now"). */
   ts: string | null;
   severity: string;
   message: string;
@@ -31,15 +31,15 @@ interface LogEntry {
 export interface SystemLogPanelProps {
   open: boolean;
   onClose: () => void;
-  /** `hardware.error` , o erro vivo do hook, sempre a entrada mais recente. */
+  /** `hardware.error`, the live error from the hook, always the newest entry. */
   currentError?: string | null;
 }
 
-/** `{rfc3339} [{target}] ERROR: {message}` , ver `util/error_log.rs`. */
+/** `{rfc3339} [{target}] ERROR: {message}`; see `util/error_log.rs`. */
 const LINE_RE = /^(\S+)\s+\[([^\]]+)\]\s+([A-Z]+):\s(.*)$/;
 const MAX_LINES = 100;
 
-/** Parse do texto do `errors.log`; linhas irreconhecíveis entram como texto cru. */
+/** Parses `errors.log`; unrecognized lines are kept as raw text. */
 export function parseErrorLog(raw: string): LogEntry[] {
   return raw
     .split('\n')
@@ -50,10 +50,10 @@ export function parseErrorLog(raw: string): LogEntry[] {
       if (!match) return { ts: null, severity: 'ERROR', message: line };
       return { ts: match[1], severity: match[3], message: match[4] };
     })
-    .reverse(); // mais recente primeiro
+    .reverse(); // newest first
 }
 
-/** O erro vivo entra no topo , a menos que o log já o tenha (sem duplicado). */
+/** Puts the live error first unless it is already in the log. */
 export function mergeCurrentError(entries: LogEntry[], currentError: string | null): LogEntry[] {
   if (!currentError) return entries;
   if (entries.some((e) => e.message === currentError)) return entries;
@@ -64,8 +64,8 @@ async function copyText(text: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(text);
   } catch {
-    // Fallback para contextos sem Clipboard API (o fallback também pode
-    // falhar , o estado "Copiado" só aparece quando a cópia não rejeitou).
+    // Fallback for contexts without Clipboard API (this can also fail;
+    // "Copied" appears only when the copy succeeds).
     const area = document.createElement('textarea');
     area.value = text;
     area.setAttribute('readonly', '');
@@ -81,7 +81,7 @@ async function copyText(text: string): Promise<void> {
   }
 }
 
-/** RFC-3339 → data+hora no locale activo; sem timestamp → "Agora". */
+/** RFC-3339 to localized date and time; no timestamp means "Now". */
 function fmtEntryTime(ts: string | null): string {
   if (!ts) return t('systemLog.now');
   const date = new Date(ts);
@@ -107,7 +107,7 @@ export function SystemLogPanel({ open, onClose, currentError }: SystemLogPanelPr
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Lê o log real quando o painel abre (e re Lê se o erro vivo mudar).
+  // Read the log when the panel opens or the live error changes.
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
@@ -117,7 +117,7 @@ export function SystemLogPanel({ open, onClose, currentError }: SystemLogPanelPr
         const raw = await invoke<string>('read_error_log', { maxLines: MAX_LINES });
         parsed = parseErrorLog(raw ?? '');
       } catch (e) {
-        // O comando pode falhar (log indisponível); o erro vivo continua visível.
+        // The command can fail if the log is unavailable; the live error remains visible.
         console.warn('[systemLog] read_error_log failed:', e);
       }
       if (!cancelled) setEntries(mergeCurrentError(parsed, currentError ?? null));
@@ -127,7 +127,7 @@ export function SystemLogPanel({ open, onClose, currentError }: SystemLogPanelPr
     };
   }, [open, currentError]);
 
-  // Sem marcação pendente depois do unmount.
+  // Clear the timer on unmount.
   useEffect(
     () => () => {
       if (copiedTimer.current !== null) clearTimeout(copiedTimer.current);
