@@ -54,6 +54,54 @@ use sha2::{Digest, Sha256};
 
 /// Xiaomi AI assistant button (often labelled with an AI icon on the keyboard).
 const VK_AI_KEY: u32 = 0xB6; // VK_LAUNCH_APP1
+const PERF_KEY_HOLD: Duration = Duration::from_secs(5);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum HoldOutcome {
+    Wait,
+    ShortPress,
+    LongPress,
+}
+
+fn hold_outcome(elapsed: Duration, released: bool, threshold: Duration) -> HoldOutcome {
+    if elapsed >= threshold {
+        HoldOutcome::LongPress
+    } else if released {
+        HoldOutcome::ShortPress
+    } else {
+        HoldOutcome::Wait
+    }
+}
+
+#[cfg(test)]
+mod performance_hold_tests {
+    use super::{hold_outcome, HoldOutcome};
+    use std::time::Duration;
+
+    #[test]
+    fn released_before_threshold_is_short_press() {
+        assert_eq!(
+            hold_outcome(Duration::from_secs(2), true, Duration::from_secs(5)),
+            HoldOutcome::ShortPress
+        );
+    }
+
+    #[test]
+    fn threshold_is_long_press_even_if_release_arrives_together() {
+        assert_eq!(
+            hold_outcome(Duration::from_secs(5), true, Duration::from_secs(5)),
+            HoldOutcome::LongPress
+        );
+    }
+
+    #[test]
+    fn held_before_threshold_waits() {
+        assert_eq!(
+            hold_outcome(Duration::from_secs(4), false, Duration::from_secs(5)),
+            HoldOutcome::Wait
+        );
+    }
+}
 
 /// Xiaomi PC Manager button (original action: open XiaomiPCManager.exe).
 const VK_XIAOMI_KEY: u32 = 0xB7; // VK_LAUNCH_APP2
@@ -1323,7 +1371,11 @@ unsafe fn handle_keyboard_raw_input(lparam: isize) {
 
     // ── Action dispatch ───────────────────────────────────────────────────────
     if let Some(action) = resolve_action(vk) {
-        std::thread::spawn(move || dispatch_action(&action));
+        if vk == VK_AI_KEY && is_performance_mode_action(&action) {
+            start_performance_key_watch(action);
+        } else {
+            std::thread::spawn(move || dispatch_action(&action));
+        }
     }
 }
 
@@ -1374,7 +1426,11 @@ fn handle_hotkey_message(id: i32) {
                 start_hotkey_remap(vk, target, extended);
             }
             other => {
-                std::thread::spawn(move || dispatch_action(&other));
+                if vk == VK_AI_KEY && is_performance_mode_action(&other) {
+                    start_performance_key_watch(other);
+                } else {
+                    std::thread::spawn(move || dispatch_action(&other));
+                }
             }
         }
     }
@@ -1635,6 +1691,15 @@ unsafe extern "system" fn keyboard_hook_proc(
         }
     }
 
+    if vk == VK_AI_KEY {
+        if let Some(action) = resolve_action(vk) {
+            if is_performance_mode_action(&action) {
+                start_performance_key_watch(action);
+                return windows::Win32::Foundation::LRESULT(1);
+            }
+        }
+    }
+
     if is_xiaomi_key {
         return windows::Win32::Foundation::LRESULT(1);
     }
@@ -1645,6 +1710,13 @@ unsafe extern "system" fn keyboard_hook_proc(
     }
 
     CallNextHookEx(None, n_code, w_param, l_param)
+}
+
+fn is_performance_mode_action(action: &HotkeyAction) -> bool {
+    matches!(
+        action,
+        HotkeyAction::SetPerformanceMode { .. } | HotkeyAction::CyclePerformanceMode { .. }
+    )
 }
 
 /// Check whether the given VK matches a configured, enabled binding.
@@ -1951,6 +2023,46 @@ fn spawn_elevated_performance_mode(mode: crate::state::PerformanceMode) {
                 log::warn!("[hotkeys] Elevated set_performance_mode({mode_str}) failed: {e}");
             }
         }
+    });
+}
+
+static PERF_WATCHER_RUNNING: AtomicBool = AtomicBool::new(false);
+
+fn start_performance_key_watch(action: HotkeyAction) {
+    if crate::hw::display_off::is_screen_off_active() {
+        return;
+    }
+    if PERF_WATCHER_RUNNING
+        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+        .is_err()
+    {
+        return;
+    }
+    std::thread::spawn(move || {
+        let started = std::time::Instant::now();
+        loop {
+            let elapsed = started.elapsed();
+            let down = is_key_down(VK_AI_KEY);
+            match hold_outcome(elapsed, !down, PERF_KEY_HOLD) {
+                HoldOutcome::Wait => std::thread::sleep(Duration::from_millis(15)),
+                HoldOutcome::ShortPress => {
+                    dispatch_action(&action);
+                    break;
+                }
+                HoldOutcome::LongPress => {
+                    std::thread::spawn(|| {
+                        if let Err(error) = crate::hw::display_off::turn_off_display() {
+                            log::warn!("[hotkeys] Performance key screen toggle failed: {error}");
+                        }
+                    });
+                    while is_key_down(VK_AI_KEY) {
+                        std::thread::sleep(Duration::from_millis(15));
+                    }
+                    break;
+                }
+            }
+        }
+        PERF_WATCHER_RUNNING.store(false, Ordering::Release);
     });
 }
 
@@ -2289,10 +2401,10 @@ fn send_win_key_combo(_vk: u16) {}
 /// Inject a single synthetic key event via `SendInput`, tagging it with
 /// `MICONTROL_INJECT_MAGIC` in `dwExtraInfo` so the LL hook ignores it.
 ///
-/// * `vk`       – VIRTUAL_KEY code (e.g. 0xA3 = RCtrl, 0x5B = LWin).
-/// * `scan`     – hardware scan code (0 = let Windows derive it).
-/// * `is_up`    – `true` for key-up, `false` for key-down.
-/// * `extended` – `true` for right-side keys and navigation keys that require
+/// * `vk`       - VIRTUAL_KEY code (e.g. 0xA3 = RCtrl, 0x5B = LWin).
+/// * `scan`     - hardware scan code (0 = let Windows derive it).
+/// * `is_up`    - `true` for key-up, `false` for key-down.
+/// * `extended` - `true` for right-side keys and navigation keys that require
 ///   `KEYEVENTF_EXTENDEDKEY` (RCtrl, RAlt, RShift, Insert, Delete…).
 #[cfg(windows)]
 fn inject_key_event(vk: u16, scan: u16, is_up: bool, extended: bool) {
@@ -2526,7 +2638,7 @@ fn handle_hid_wmi_event(class_name: &str, class_idx: u32, active: bool, detail: 
     //   detail[1]=0x21  → Fn+F4   (mic mute);  detail[2] = new mic state (0=active, 1=muted)
     //   detail[1]=0x23  → Fn+F7   (AI key)     press; 0x24 = release
     //   detail[1]=0x25  → Xiaomi logo key press; 0x26 = release
-    //   detail[1]=0x05  → Fn+F10  (keyboard backlight); detail[2] = new level (0x00–0x0A)
+    //   detail[1]=0x05  → Fn+F10  (keyboard backlight); detail[2] = new level (0x00-0x0A)
     let distinguish_byte = detail.get(1).copied().unwrap_or(0) as u32;
 
     if active {
@@ -2627,7 +2739,7 @@ fn handle_hid_wmi_event(class_name: &str, class_idx: u32, active: bool, detail: 
             return;
         }
         ("HID_EVENT20", 0x05) => {
-            // Fn+F10: keyboard backlight level cycle.  detail[2] = new level (0x00–0xFF).
+            // Fn+F10: keyboard backlight level cycle.  detail[2] = new level (0x00-0xFF).
             let level = detail.get(2).copied().unwrap_or(0xFF);
             log::info!(
                 "[hotkeys] WMI Fn+F10 → keyboard backlight OSD (raw=0x{:02X})",
@@ -2680,7 +2792,11 @@ fn handle_hid_wmi_event(class_name: &str, class_idx: u32, active: bool, detail: 
 
     if let Some(action) = action_opt {
         log::info!("[hotkeys] WMI key dispatching action: {:?}", action);
-        dispatch_action(&action);
+        if is_performance_mode_action(&action) {
+            start_performance_key_watch(action);
+        } else {
+            dispatch_action(&action);
+        }
     }
 }
 

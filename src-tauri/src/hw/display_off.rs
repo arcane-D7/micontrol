@@ -97,6 +97,16 @@ use windows::Win32::Devices::Display::{
 #[cfg(windows)]
 use windows::Win32::Foundation::{ERROR_INSUFFICIENT_BUFFER, ERROR_SUCCESS};
 const VK_ESCAPE: u32 = 0x1b;
+const VK_PERFORMANCE_KEY: u32 = 0xB6;
+const PERFORMANCE_KEY_HOLD: Duration = Duration::from_secs(5);
+
+pub fn is_screen_off_active() -> bool {
+    ACTIVE.load(Ordering::Acquire)
+}
+
+fn performance_key_held_long_enough(elapsed: Duration) -> bool {
+    elapsed >= PERFORMANCE_KEY_HOLD
+}
 const WM_KEYDOWN: u32 = 0x0100;
 const WM_SYSKEYDOWN: u32 = 0x0104;
 const WH_KEYBOARD_LL: i32 = 13;
@@ -293,6 +303,8 @@ fn wait_for_escape() {
         let mut warned_rearm = false;
         let mut next_rearm = std::time::Instant::now() + Duration::from_secs(1);
         let mut hook_caught = false;
+        let mut performance_caught = false;
+        let mut performance_started = None;
         loop {
             while unsafe { PeekMessageW(&mut message, std::ptr::null_mut(), 0, 0, 1) } != 0 {
                 unsafe {
@@ -306,6 +318,17 @@ fn wait_for_escape() {
             }
             if escape_state_pressed(unsafe { GetAsyncKeyState(VK_ESCAPE as i32) }) {
                 break;
+            }
+            let performance_down =
+                unsafe { GetAsyncKeyState(VK_PERFORMANCE_KEY as i32) } & i16::MIN != 0;
+            if performance_down {
+                let started = performance_started.get_or_insert_with(std::time::Instant::now);
+                if performance_key_held_long_enough(started.elapsed()) {
+                    performance_caught = true;
+                    break;
+                }
+            } else {
+                performance_started = None;
             }
             if std::time::Instant::now() >= next_rearm {
                 if !hook.is_null() {
@@ -325,18 +348,18 @@ fn wait_for_escape() {
         if !hook.is_null() {
             unsafe { UnhookWindowsHookEx(hook) };
         }
-        hook_caught
+        (hook_caught, performance_caught)
     });
     let initial_hooked = ready_rx.recv().unwrap_or(false);
-    let hook_caught = thread.join().unwrap_or(false);
-    if hook_caught {
-        log::info!("[display] screen off: Escape captured and swallowed by keyboard hook");
+    let (hook_caught, performance_caught) = thread.join().unwrap_or((false, false));
+    if performance_caught {
+        log::info!("[display] screen off: performance key held 5 s");
+    } else if hook_caught {
+        log::info!("[display] screen off: Escape captured by keyboard hook");
+    } else if !initial_hooked {
+        log::warn!("[display] screen off: keyboard hook unavailable; Escape captured by GetAsyncKeyState polling");
     } else {
-        if !initial_hooked {
-            log::warn!("[display] screen off: keyboard hook unavailable; Escape captured by GetAsyncKeyState polling");
-        } else {
-            log::warn!("[display] screen off: Escape captured by GetAsyncKeyState polling");
-        }
+        log::warn!("[display] screen off: Escape captured by GetAsyncKeyState polling");
     }
 }
 
@@ -774,9 +797,10 @@ pub fn turn_off_display() -> HardwareResult<()> {
 mod tests {
     use super::{
         decode_state, encode_state, escape_state_pressed, find_virtual_path_index,
-        set_only_path_active, topologies_match, RestoreOutcome, TopologyPath,
-        DISPLAYCONFIG_PATH_ACTIVE,
+        performance_key_held_long_enough, set_only_path_active, topologies_match, RestoreOutcome,
+        TopologyPath, DISPLAYCONFIG_PATH_ACTIVE,
     };
+    use std::time::Duration;
 
     #[repr(C)]
     #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -791,6 +815,14 @@ mod tests {
         width: u32,
         height: u32,
         refresh: u32,
+    }
+
+    #[test]
+    fn performance_key_needs_five_seconds() {
+        assert!(!performance_key_held_long_enough(Duration::from_millis(
+            4999
+        )));
+        assert!(performance_key_held_long_enough(Duration::from_secs(5)));
     }
 
     #[test]
