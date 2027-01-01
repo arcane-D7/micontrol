@@ -1,7 +1,7 @@
 //! Virtual-display screen-off workaround for Windows Modern Standby.
 
 use crate::hw::errors::{HardwareError, HardwareResult};
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 const STATE_MAGIC: &[u8; 8] = b"MCSDOFF1";
@@ -78,7 +78,6 @@ fn decode_state<P: Copy + Default, M: Copy + Default>(bytes: &[u8]) -> Option<(V
 }
 
 static ACTIVE: AtomicBool = AtomicBool::new(false);
-static HOOK_THREAD_ID: AtomicU32 = AtomicU32::new(0);
 static ESC_SEEN: AtomicBool = AtomicBool::new(false);
 
 const SDC_APPLY: u32 = 0x80;
@@ -100,8 +99,11 @@ use windows::Win32::Foundation::{ERROR_INSUFFICIENT_BUFFER, ERROR_SUCCESS};
 const VK_ESCAPE: u32 = 0x1b;
 const WM_KEYDOWN: u32 = 0x0100;
 const WM_SYSKEYDOWN: u32 = 0x0104;
-const WM_QUIT: u32 = 0x0012;
 const WH_KEYBOARD_LL: i32 = 13;
+
+fn escape_state_pressed(state: i16) -> bool {
+    state & (0x8000_u16 | 0x0001) as i16 != 0
+}
 
 #[repr(C)]
 union ReasonDetail {
@@ -161,7 +163,6 @@ unsafe extern "system" {
         w_param: usize,
         l_param: isize,
     ) -> isize;
-    fn GetMessageW(message: *mut Message, hwnd: *mut std::ffi::c_void, min: u32, max: u32) -> i32;
     fn PeekMessageW(
         message: *mut Message,
         hwnd: *mut std::ffi::c_void,
@@ -169,7 +170,8 @@ unsafe extern "system" {
         max: u32,
         remove: u32,
     ) -> i32;
-    fn PostThreadMessageW(thread_id: u32, message: u32, w_param: usize, l_param: isize) -> i32;
+    fn TranslateMessage(message: *const Message) -> i32;
+    fn DispatchMessageW(message: *const Message) -> isize;
 }
 
 #[link(name = "kernel32")]
@@ -179,7 +181,6 @@ unsafe extern "system" {
     fn PowerClearRequest(handle: *mut std::ffi::c_void, request_type: i32) -> i32;
     fn CloseHandle(handle: *mut std::ffi::c_void) -> i32;
     fn SetThreadExecutionState(flags: u32) -> u32;
-    fn GetCurrentThreadId() -> u32;
 }
 
 unsafe extern "system" fn keyboard_hook(code: i32, w_param: usize, l_param: isize) -> isize {
@@ -187,10 +188,6 @@ unsafe extern "system" fn keyboard_hook(code: i32, w_param: usize, l_param: isiz
         let data = unsafe { &*(l_param as *const KeyboardHookData) };
         if data.vk_code == VK_ESCAPE {
             ESC_SEEN.store(true, Ordering::Release);
-            let tid = HOOK_THREAD_ID.load(Ordering::Acquire);
-            if tid != 0 {
-                unsafe { PostThreadMessageW(tid, WM_QUIT, 0, 0) };
-            }
             return 1;
         }
     }
@@ -269,8 +266,6 @@ fn wait_for_escape() {
     ESC_SEEN.store(false, Ordering::Release);
     let (ready_tx, ready_rx) = std::sync::mpsc::channel();
     let thread = std::thread::spawn(move || {
-        let tid = unsafe { GetCurrentThreadId() };
-        HOOK_THREAD_ID.store(tid, Ordering::Release);
         let mut message = Message {
             hwnd: std::ptr::null_mut(),
             message: 0,
@@ -281,37 +276,68 @@ fn wait_for_escape() {
             point_y: 0,
         };
         unsafe { PeekMessageW(&mut message, std::ptr::null_mut(), 0, 0, 0) };
-        let hook = unsafe {
+
+        let mut escape_state = unsafe { GetAsyncKeyState(VK_ESCAPE as i32) };
+        if escape_state & i16::MIN != 0 {
+            let release_deadline = std::time::Instant::now() + Duration::from_secs(3);
+            while escape_state & i16::MIN != 0 && std::time::Instant::now() < release_deadline {
+                std::thread::sleep(Duration::from_millis(15));
+                escape_state = unsafe { GetAsyncKeyState(VK_ESCAPE as i32) };
+            }
+        }
+
+        let mut hook = unsafe {
             SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard_hook), std::ptr::null_mut(), 0)
         };
         let _ = ready_tx.send(!hook.is_null());
+        let mut warned_rearm = false;
+        let mut next_rearm = std::time::Instant::now() + Duration::from_secs(1);
+        let mut hook_caught = false;
+        loop {
+            while unsafe { PeekMessageW(&mut message, std::ptr::null_mut(), 0, 0, 1) } != 0 {
+                unsafe {
+                    TranslateMessage(&message);
+                    DispatchMessageW(&message);
+                }
+            }
+            if ESC_SEEN.swap(false, Ordering::AcqRel) {
+                hook_caught = true;
+                break;
+            }
+            if escape_state_pressed(unsafe { GetAsyncKeyState(VK_ESCAPE as i32) }) {
+                break;
+            }
+            if std::time::Instant::now() >= next_rearm {
+                if !hook.is_null() {
+                    unsafe { UnhookWindowsHookEx(hook) };
+                }
+                hook = unsafe {
+                    SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard_hook), std::ptr::null_mut(), 0)
+                };
+                if hook.is_null() && !warned_rearm {
+                    log::warn!("[display] screen off: keyboard hook re-arm failed; polling GetAsyncKeyState for Escape");
+                    warned_rearm = true;
+                }
+                next_rearm = std::time::Instant::now() + Duration::from_secs(1);
+            }
+            std::thread::sleep(Duration::from_millis(15));
+        }
         if !hook.is_null() {
-            let mut message = Message {
-                hwnd: std::ptr::null_mut(),
-                message: 0,
-                w_param: 0,
-                l_param: 0,
-                time: 0,
-                point_x: 0,
-                point_y: 0,
-            };
-            while unsafe { GetMessageW(&mut message, std::ptr::null_mut(), 0, 0) } > 0 {}
             unsafe { UnhookWindowsHookEx(hook) };
         }
-        HOOK_THREAD_ID.store(0, Ordering::Release);
+        hook_caught
     });
-    let hooked = ready_rx.recv().unwrap_or(false);
-    if !hooked {
-        log::warn!("[display] screen off: keyboard hook unavailable, polling Escape every 25 ms");
-        while unsafe { GetAsyncKeyState(VK_ESCAPE as i32) } & i16::MIN == 0 {
-            std::thread::sleep(Duration::from_millis(25));
-        }
-    } else {
-        let _ = thread.join();
+    let initial_hooked = ready_rx.recv().unwrap_or(false);
+    let hook_caught = thread.join().unwrap_or(false);
+    if hook_caught {
         log::info!("[display] screen off: Escape captured and swallowed by keyboard hook");
-        return;
+    } else {
+        if !initial_hooked {
+            log::warn!("[display] screen off: keyboard hook unavailable; Escape captured by GetAsyncKeyState polling");
+        } else {
+            log::warn!("[display] screen off: Escape captured by GetAsyncKeyState polling");
+        }
     }
-    let _ = thread.join();
 }
 
 fn find_virtual_path_index(names: &[(String, String)]) -> Option<usize> {
@@ -747,8 +773,9 @@ pub fn turn_off_display() -> HardwareResult<()> {
 #[cfg(test)]
 mod tests {
     use super::{
-        decode_state, encode_state, find_virtual_path_index, set_only_path_active,
-        topologies_match, RestoreOutcome, TopologyPath, DISPLAYCONFIG_PATH_ACTIVE,
+        decode_state, encode_state, escape_state_pressed, find_virtual_path_index,
+        set_only_path_active, topologies_match, RestoreOutcome, TopologyPath,
+        DISPLAYCONFIG_PATH_ACTIVE,
     };
 
     #[repr(C)]
@@ -764,6 +791,26 @@ mod tests {
         width: u32,
         height: u32,
         refresh: u32,
+    }
+
+    #[test]
+    fn escape_state_detects_high_bit_only() {
+        assert!(escape_state_pressed(0x8000_u16 as i16));
+    }
+
+    #[test]
+    fn escape_state_detects_low_bit_only() {
+        assert!(escape_state_pressed(0x0001));
+    }
+
+    #[test]
+    fn escape_state_detects_both_bits() {
+        assert!(escape_state_pressed(0x8001_u16 as i16));
+    }
+
+    #[test]
+    fn escape_state_rejects_neither_bit() {
+        assert!(!escape_state_pressed(0));
     }
 
     #[test]
