@@ -229,8 +229,12 @@ if (-not $NoPublish) {
   $assets = @($payloadZip, $payloadSig, $latestJson, $shellCached)
   if (Test-Path $nsisExe) { $assets += $nsisExe }
   if (Test-Path $nsisSig) { $assets += $nsisSig }
-  gh release view $tag --repo $Repo *> $null
-  if ($LASTEXITCODE -eq 0) {
+  $probeErrorAction = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  gh release view $tag --repo $Repo 2>$null | Out-Null
+  $releaseExists = ($LASTEXITCODE -eq 0)
+  $ErrorActionPreference = $probeErrorAction
+  if ($releaseExists) {
     gh release edit $tag --repo $Repo --title "$product v$Version" --notes-file $bodyPath
     if ($LASTEXITCODE -ne 0) { throw 'gh release edit failed' }
     gh release upload $tag --repo $Repo --clobber @assets
