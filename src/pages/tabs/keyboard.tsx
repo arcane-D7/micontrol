@@ -24,6 +24,7 @@ type HotkeyAction =
 interface KeyBinding {
   enabled: boolean;
   action: HotkeyAction;
+  hold_ms?: number | null;
   hold_action?: HotkeyAction | null;
   hold_action_configured?: boolean;
   label?: string;
@@ -556,6 +557,23 @@ function KeyBindingRow({
               ))}
             </optgroup>
           </select>
+          {binding.hold_action && (
+            <input
+              className="text-input"
+              type="number"
+              min={0.5}
+              max={15}
+              step={0.5}
+              value={(binding.hold_ms ?? 2000) / 1000}
+              aria-label={t('keyboard.holdDelay')}
+              disabled={!binding.enabled}
+              onChange={(e) => {
+                const seconds = Number(e.target.value);
+                if (Number.isFinite(seconds)) onChange({ ...binding, hold_ms: Math.round(seconds * 1000) });
+              }}
+              style={{ width: 72, fontSize: 12 }}
+            />
+          )}
         </label>
         {!binding.enabled && <small className="text-muted">{t('keyboard.holdDisabled')}</small>}
       </div>

@@ -54,8 +54,17 @@ use sha2::{Digest, Sha256};
 
 /// Xiaomi AI assistant button (often labelled with an AI icon on the keyboard).
 const VK_AI_KEY: u32 = 0xB6; // VK_LAUNCH_APP1
-pub(crate) const HOLD_MS: u64 = 5_000;
+const DEFAULT_HOLD_MS: u32 = 2_000;
+pub(crate) const HOLD_MS: u64 = DEFAULT_HOLD_MS as u64;
 const HOLD_THRESHOLD: Duration = Duration::from_millis(HOLD_MS);
+const MIN_HOLD_MS: u32 = 500;
+const MAX_HOLD_MS: u32 = 15_000;
+
+fn effective_hold_ms(hold_ms: Option<u32>) -> u32 {
+    hold_ms
+        .unwrap_or(DEFAULT_HOLD_MS)
+        .clamp(MIN_HOLD_MS, MAX_HOLD_MS)
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum HoldOutcome {
@@ -369,7 +378,10 @@ pub struct KeyBinding {
     pub action: HotkeyAction,
     /// Human-readable label shown in the Settings UI.
     pub label: Option<String>,
-    /// Optional action fired after the key is held for `HOLD_MS`.
+    /// Optional hold duration in milliseconds. Values are clamped to 500..=15000.
+    #[serde(default)]
+    pub hold_ms: Option<u32>,
+    /// Optional action fired after the configured hold duration.
     #[serde(default)]
     pub hold_action: Option<HotkeyAction>,
     #[serde(default)]
@@ -382,6 +394,7 @@ impl Default for KeyBinding {
             enabled: false,
             action: HotkeyAction::None,
             label: None,
+            hold_ms: None,
             hold_action: None,
             hold_action_configured: false,
         }
@@ -410,6 +423,7 @@ impl Default for HotkeyMap {
                 enabled: true,
                 action: HotkeyAction::FocusMicontrol,
                 label: Some("Xiaomi AI Key (Fn+F7)".into()),
+                hold_ms: None,
                 hold_action: None,
                 hold_action_configured: false,
             },
@@ -418,6 +432,7 @@ impl Default for HotkeyMap {
                 enabled: true,
                 action: HotkeyAction::FocusMicontrol,
                 label: Some("Xiaomi Key (opens miControl)".into()),
+                hold_ms: None,
                 hold_action: None,
                 hold_action_configured: false,
             },
@@ -429,6 +444,7 @@ impl Default for HotkeyMap {
                     extended: true,
                 },
                 label: Some("Copilot Key → Right Ctrl".into()),
+                hold_ms: None,
                 hold_action: None,
                 hold_action_configured: false,
             },
