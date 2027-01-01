@@ -248,6 +248,11 @@ if (-not $NoPublish) {
   # 9. Ensure the tag exists on the remote. On the tag-triggered CI run this is
   #    normally an up-to-date push, but any actual failure aborts publication.
   Write-Host '==> pushing tag...' -ForegroundColor Cyan
+  if (-not (git -C $root rev-parse -q --verify "refs/tags/$tag" 2>$null)) {
+    # gh release create already made the remote tag; create the local one so the push is a no-op
+    git -C $root tag $tag HEAD
+    if ($LASTEXITCODE -ne 0) { throw "git tag $tag failed (exit $LASTEXITCODE)" }
+  }
   git -C $root push origin $tag
   if ($LASTEXITCODE -ne 0) { throw "git push origin $tag failed (exit $LASTEXITCODE)" }
   Write-Host "==> tag pushed or already up to date: origin/$tag" -ForegroundColor Green
