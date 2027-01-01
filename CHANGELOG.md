@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.39] - 2026-01-01
+
+### Added
+
+- **Hold configuravel por tecla:** cada uma das tres teclas do Key Remapper (AI, Xiaomi, Copilot) ganha uma acao de hold a 5 segundos, escolhida na propria pagina, com Nenhuma, ligar ou desligar o ecra, brilho AI adaptativo e os modos de desempenho. A tecla com acao de modo de desempenho passa a sugerir o interruptor do ecra (migracao automatica de configs antigas, respeitando uma escolha explicita de Nenhuma).
+
+### Fixed
+
+- **Resposta imediata ao premir:** a acao normal da tecla volta a disparar no key-down, sem esperar pelo largar; o hold de 5 segundos corre em paralelo e nao atrasa nem bloqueia o toque. Com o ecra desligado as teclas ligadas ficam mudas (nao mudam o modo) e o restauro vem do hold de 5 s de qualquer tecla com o interruptor do ecra, ou do Escape.
+
 ## [0.2.38] - 2026-01-01
 
 ### Added
