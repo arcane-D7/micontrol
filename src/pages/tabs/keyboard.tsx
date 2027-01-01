@@ -569,7 +569,8 @@ function KeyBindingRow({
               disabled={!binding.enabled}
               onChange={(e) => {
                 const seconds = Number(e.target.value);
-                if (Number.isFinite(seconds)) onChange({ ...binding, hold_ms: Math.round(seconds * 1000) });
+                if (Number.isFinite(seconds))
+                  onChange({ ...binding, hold_ms: Math.round(seconds * 1000) });
               }}
               style={{ width: 72, fontSize: 12 }}
             />

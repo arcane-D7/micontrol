@@ -102,10 +102,7 @@ pub fn is_screen_off_active() -> bool {
     ACTIVE.load(Ordering::Acquire)
 }
 
-fn restore_key_held_long_enough(elapsed: Duration) -> bool {
-    elapsed >= Duration::from_millis(crate::hw::hotkeys::HOLD_MS)
-}
-
+#[cfg(test)]
 pub(crate) fn restore_hold_keys(map: &crate::hw::hotkeys::HotkeyMap) -> Vec<(u32, String)> {
     [
         (0xB6, &map.ai_key),
@@ -295,8 +292,6 @@ fn acquire_power_request() -> HardwareResult<PowerRequest> {
 
 fn wait_for_escape() {
     ESC_SEEN.store(false, Ordering::Release);
-    let restore_keys = restore_hold_keys(&crate::hw::hotkeys::load_config());
-    let thread_restore_keys = restore_keys.clone();
     let (ready_tx, ready_rx) = std::sync::mpsc::channel();
     let thread = std::thread::spawn(move || {
         let mut message = Message {
@@ -326,8 +321,7 @@ fn wait_for_escape() {
         let mut warned_rearm = false;
         let mut next_rearm = std::time::Instant::now() + Duration::from_secs(1);
         let mut hook_caught = false;
-        let mut restore_started: Option<(u32, std::time::Instant)> = None;
-        let restore_vk = loop {
+        let restore_hold = loop {
             while unsafe { PeekMessageW(&mut message, std::ptr::null_mut(), 0, 0, 1) } != 0 {
                 unsafe {
                     TranslateMessage(&message);
@@ -341,19 +335,10 @@ fn wait_for_escape() {
             if escape_state_pressed(unsafe { GetAsyncKeyState(VK_ESCAPE as i32) }) {
                 break None;
             }
-            let held_vk = thread_restore_keys.iter().find_map(|(vk, _)| {
-                (unsafe { GetAsyncKeyState(*vk as i32) } & i16::MIN != 0).then_some(*vk)
-            });
-            if let Some(vk) = held_vk {
-                match restore_started {
-                    Some((tracked_vk, _)) if tracked_vk == vk => {}
-                    _ => restore_started = Some((vk, std::time::Instant::now())),
+            if let Some((elapsed, threshold)) = crate::hw::hotkeys::restore_hold_elapsed() {
+                if elapsed >= threshold {
+                    break Some(elapsed);
                 }
-                if restore_key_held_long_enough(restore_started.unwrap().1.elapsed()) {
-                    break Some(vk);
-                }
-            } else {
-                restore_started = None;
             }
             if std::time::Instant::now() >= next_rearm {
                 if !hook.is_null() {
@@ -373,17 +358,12 @@ fn wait_for_escape() {
         if !hook.is_null() {
             unsafe { UnhookWindowsHookEx(hook) };
         }
-        (hook_caught, restore_vk)
+        (hook_caught, restore_hold)
     });
     let initial_hooked = ready_rx.recv().unwrap_or(false);
-    let (hook_caught, restore_vk) = thread.join().unwrap_or((false, None));
-    if let Some(vk) = restore_vk {
-        let label = restore_keys
-            .iter()
-            .find(|(key, _)| *key == vk)
-            .map(|(_, label)| label.as_str())
-            .unwrap_or("key");
-        log::info!("[display] screen off: {label} held 5 s");
+    let (hook_caught, restore_hold) = thread.join().unwrap_or((false, None));
+    if let Some(elapsed_ms) = restore_hold {
+        log::info!("[display] screen off: screen toggle key held {elapsed_ms} ms");
     } else if hook_caught {
         log::info!("[display] screen off: Escape captured by keyboard hook");
     } else if !initial_hooked {
@@ -827,10 +807,9 @@ pub fn turn_off_display() -> HardwareResult<()> {
 mod tests {
     use super::{
         decode_state, encode_state, escape_state_pressed, find_virtual_path_index,
-        restore_hold_keys, restore_key_held_long_enough, set_only_path_active, topologies_match,
-        RestoreOutcome, TopologyPath, DISPLAYCONFIG_PATH_ACTIVE,
+        restore_hold_keys, set_only_path_active, topologies_match, RestoreOutcome, TopologyPath,
+        DISPLAYCONFIG_PATH_ACTIVE,
     };
-    use std::time::Duration;
 
     #[repr(C)]
     #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -845,12 +824,6 @@ mod tests {
         width: u32,
         height: u32,
         refresh: u32,
-    }
-
-    #[test]
-    fn hold_threshold_is_five_seconds() {
-        assert!(!restore_key_held_long_enough(Duration::from_millis(4999)));
-        assert!(restore_key_held_long_enough(Duration::from_secs(5)));
     }
 
     #[test]

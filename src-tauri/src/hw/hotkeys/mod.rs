@@ -39,7 +39,7 @@
 use std::collections::HashMap;
 use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::time::Duration;
 
@@ -55,9 +55,7 @@ use sha2::{Digest, Sha256};
 /// Xiaomi AI assistant button (often labelled with an AI icon on the keyboard).
 const VK_AI_KEY: u32 = 0xB6; // VK_LAUNCH_APP1
 const DEFAULT_HOLD_MS: u32 = 2_000;
-pub(crate) const HOLD_MS: u64 = DEFAULT_HOLD_MS as u64;
-const HOLD_THRESHOLD: Duration = Duration::from_millis(HOLD_MS);
-const MIN_HOLD_MS: u32 = 500;
+pub(crate) const MIN_HOLD_MS: u32 = 500;
 const MAX_HOLD_MS: u32 = 15_000;
 
 fn effective_hold_ms(hold_ms: Option<u32>) -> u32 {
@@ -66,42 +64,196 @@ fn effective_hold_ms(hold_ms: Option<u32>) -> u32 {
         .clamp(MIN_HOLD_MS, MAX_HOLD_MS)
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum HoldOutcome {
-    Wait,
-    ShortPress,
-    LongPress,
+/// One press in flight for a bound key, driven by the hook's down and up events.
+struct PressSlot {
+    /// 0 when no press is in flight, otherwise the press token.
+    token: AtomicU64,
+    down_at_ms: AtomicU64,
+    /// True once the hold action of this press has fired.
+    hold_fired: AtomicBool,
+    /// True when the release must not dispatch the normal action (screen-off guard).
+    swallow: AtomicBool,
 }
 
-fn hold_outcome(elapsed: Duration, released: bool, threshold: Duration) -> HoldOutcome {
-    if elapsed >= threshold {
-        HoldOutcome::LongPress
-    } else if released {
-        HoldOutcome::ShortPress
-    } else {
-        HoldOutcome::Wait
+impl PressSlot {
+    const fn new() -> Self {
+        Self {
+            token: AtomicU64::new(0),
+            down_at_ms: AtomicU64::new(0),
+            hold_fired: AtomicBool::new(false),
+            swallow: AtomicBool::new(false),
+        }
     }
+}
+
+static PRESS_SLOTS: [PressSlot; 3] = [PressSlot::new(), PressSlot::new(), PressSlot::new()];
+static NEXT_PRESS_TOKEN: AtomicU64 = AtomicU64::new(1);
+static PRESS_EPOCH: OnceLock<std::time::Instant> = OnceLock::new();
+
+fn press_now_ms() -> u64 {
+    PRESS_EPOCH
+        .get_or_init(std::time::Instant::now)
+        .elapsed()
+        .as_millis() as u64
+}
+
+fn key_label(vk: u32) -> &'static str {
+    match vk {
+        VK_AI_KEY => "AI key",
+        VK_XIAOMI_KEY => "Xiaomi key",
+        VK_COPILOT => "Copilot key",
+        _ => "key",
+    }
+}
+
+/// Records a key-down. Returns the press token, or None on auto-repeat.
+fn begin_press(slot: &PressSlot, gesture: bool) -> Option<u64> {
+    if slot.token.load(Ordering::Acquire) != 0 {
+        return None;
+    }
+    let token = NEXT_PRESS_TOKEN.fetch_add(1, Ordering::Relaxed);
+    slot.hold_fired.store(false, Ordering::Release);
+    slot.swallow.store(!gesture, Ordering::Release);
+    slot.down_at_ms.store(press_now_ms(), Ordering::Release);
+    slot.token.store(token, Ordering::Release);
+    Some(token)
+}
+
+enum PressEnd {
+    None,
+    Normal(Duration),
+    Ignored(Duration),
+}
+
+/// Records a key-up. A short press yields the normal action; a press whose
+/// hold fired, or that was swallowed by the screen-off guard, yields nothing.
+fn end_press(slot: &PressSlot) -> PressEnd {
+    let token = slot.token.swap(0, Ordering::AcqRel);
+    if token == 0 {
+        return PressEnd::None;
+    }
+    let elapsed = Duration::from_millis(
+        press_now_ms().saturating_sub(slot.down_at_ms.load(Ordering::Acquire)),
+    );
+    if slot.hold_fired.load(Ordering::Acquire) || slot.swallow.load(Ordering::Acquire) {
+        PressEnd::Ignored(elapsed)
+    } else {
+        PressEnd::Normal(elapsed)
+    }
+}
+
+/// Fires the hold action once when the key stays down for the whole hold time.
+fn start_hold_timer(
+    slot_index: usize,
+    token: u64,
+    vk: u32,
+    hold_action: HotkeyAction,
+    hold_ms: u32,
+) {
+    std::thread::spawn(move || {
+        let slot = &PRESS_SLOTS[slot_index];
+        loop {
+            if slot.token.load(Ordering::Acquire) != token {
+                return;
+            }
+            let elapsed = press_now_ms().saturating_sub(slot.down_at_ms.load(Ordering::Acquire));
+            if elapsed >= u64::from(hold_ms) {
+                if slot
+                    .hold_fired
+                    .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+                    .is_ok()
+                    && slot.token.load(Ordering::Acquire) == token
+                {
+                    log::info!(
+                        "[hotkeys] {} held {} ms -> hold action",
+                        key_label(vk),
+                        elapsed
+                    );
+                    dispatch_action(&hold_action);
+                }
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    });
+}
+
+/// Elapsed hold and threshold of the screen-toggle key that is currently down.
+pub fn restore_hold_elapsed() -> Option<(u64, u64)> {
+    let arc = HOTKEY_CONFIG.get()?;
+    let map = arc.read().ok()?;
+    let bindings = [&map.ai_key, &map.xiaomi_key, &map.copilot_key];
+    let mut best: Option<(u64, u64)> = None;
+    for (index, binding) in bindings.iter().enumerate() {
+        if !binding.enabled || binding.hold_action != Some(HotkeyAction::ToggleScreenOff) {
+            continue;
+        }
+        let slot = &PRESS_SLOTS[index];
+        if slot.token.load(Ordering::Acquire) == 0 || slot.hold_fired.load(Ordering::Acquire) {
+            continue;
+        }
+        let elapsed = press_now_ms().saturating_sub(slot.down_at_ms.load(Ordering::Acquire));
+        let threshold = u64::from(effective_hold_ms(binding.hold_ms));
+        if best.is_none_or(|(best_elapsed, _)| elapsed > best_elapsed) {
+            best = Some((elapsed, threshold));
+        }
+    }
+    best
 }
 
 #[cfg(test)]
 mod performance_hold_tests {
-    use super::{hold_outcome, HoldOutcome};
-    use std::time::Duration;
-
     #[test]
-    fn released_before_threshold_is_short_press() {
-        assert_eq!(
-            hold_outcome(Duration::from_secs(2), true, Duration::from_secs(5)),
-            HoldOutcome::ShortPress
-        );
+    fn short_press_claims_the_normal_action() {
+        let slot = super::PressSlot::new();
+        assert!(super::begin_press(&slot, true).is_some());
+        match super::end_press(&slot) {
+            super::PressEnd::Normal(_) => {}
+            _ => panic!("short press must yield the normal action"),
+        }
+        assert!(super::begin_press(&slot, true).is_some());
     }
 
     #[test]
-    fn threshold_is_long_press_even_if_release_arrives_together() {
-        assert_eq!(
-            hold_outcome(Duration::from_secs(5), true, Duration::from_secs(5)),
-            HoldOutcome::LongPress
-        );
+    fn press_whose_hold_fired_is_ignored_on_release() {
+        let slot = super::PressSlot::new();
+        assert!(super::begin_press(&slot, true).is_some());
+        assert!(slot
+            .hold_fired
+            .compare_exchange(
+                false,
+                true,
+                std::sync::atomic::Ordering::AcqRel,
+                std::sync::atomic::Ordering::Acquire
+            )
+            .is_ok());
+        match super::end_press(&slot) {
+            super::PressEnd::Ignored(_) => {}
+            _ => panic!("a press whose hold fired must be ignored on release"),
+        }
+    }
+
+    #[test]
+    fn screen_off_press_is_recorded_but_never_claims_the_action() {
+        let slot = super::PressSlot::new();
+        assert!(super::begin_press(&slot, false).is_some());
+        assert_ne!(slot.token.load(std::sync::atomic::Ordering::Acquire), 0);
+        match super::end_press(&slot) {
+            super::PressEnd::Ignored(_) => {}
+            _ => panic!("a swallowed press must not dispatch the normal action"),
+        }
+    }
+
+    #[test]
+    fn auto_repeat_does_not_start_a_second_press() {
+        let slot = super::PressSlot::new();
+        assert!(super::begin_press(&slot, true).is_some());
+        assert!(super::begin_press(&slot, true).is_none());
+        assert!(matches!(
+            super::end_press(&slot),
+            super::PressEnd::Normal(_)
+        ));
+        assert!(matches!(super::end_press(&slot), super::PressEnd::None));
     }
 
     #[test]
@@ -165,23 +317,11 @@ mod performance_hold_tests {
     }
 
     #[test]
-    fn threshold_action_decision_uses_five_seconds() {
-        assert_eq!(
-            hold_outcome(
-                Duration::from_millis(super::HOLD_MS - 1),
-                false,
-                super::HOLD_THRESHOLD
-            ),
-            HoldOutcome::Wait
-        );
-    }
-
-    #[test]
-    fn held_before_threshold_waits() {
-        assert_eq!(
-            hold_outcome(Duration::from_secs(4), false, Duration::from_secs(5)),
-            HoldOutcome::Wait
-        );
+    fn default_hold_delay_is_two_seconds_and_clamped() {
+        assert_eq!(super::effective_hold_ms(None), 2_000);
+        assert_eq!(super::effective_hold_ms(Some(100)), super::MIN_HOLD_MS);
+        assert_eq!(super::effective_hold_ms(Some(99_000)), super::MAX_HOLD_MS);
+        assert_eq!(super::effective_hold_ms(Some(3_500)), 3_500);
     }
 }
 
@@ -1699,6 +1839,14 @@ unsafe extern "system" fn keyboard_hook_proc(
         && crate::hw::display_off::is_screen_off_active()
         && (vk == VK_AI_KEY || vk == VK_XIAOMI_KEY || vk == VK_COPILOT)
     {
+        if let Some(slot) = watcher_slot(vk) {
+            if begin_press(&PRESS_SLOTS[slot], false).is_some() {
+                log::info!(
+                    "[hotkeys] {} down (screen off active, key swallowed)",
+                    key_label(vk)
+                );
+            }
+        }
         return windows::Win32::Foundation::LRESULT(1);
     }
 
@@ -1732,6 +1880,35 @@ unsafe extern "system" fn keyboard_hook_proc(
                 REMAP_TARGET_EXTENDED.store(false, Ordering::Relaxed);
                 do_remap_keyup(target, ext);
                 return windows::Win32::Foundation::LRESULT(1);
+            }
+        }
+    }
+
+    if is_keyup {
+        if let Some(slot) = watcher_slot(vk) {
+            match end_press(&PRESS_SLOTS[slot]) {
+                PressEnd::Normal(elapsed) => {
+                    log::info!(
+                        "[hotkeys] {} up after {} ms -> normal action",
+                        key_label(vk),
+                        elapsed.as_millis()
+                    );
+                    if let Some(action) = resolve_action(vk) {
+                        if !matches!(action, HotkeyAction::RemapToKey { .. }) {
+                            std::thread::spawn(move || dispatch_action(&action));
+                        }
+                    }
+                    return windows::Win32::Foundation::LRESULT(1);
+                }
+                PressEnd::Ignored(elapsed) => {
+                    log::info!(
+                        "[hotkeys] {} up after {} ms (ignored)",
+                        key_label(vk),
+                        elapsed.as_millis()
+                    );
+                    return windows::Win32::Foundation::LRESULT(1);
+                }
+                PressEnd::None => {}
             }
         }
     }
@@ -1799,17 +1976,19 @@ unsafe extern "system" fn keyboard_hook_proc(
         }
     }
 
-    if crate::hw::display_off::is_screen_off_active() && is_xiaomi_key {
-        return windows::Win32::Foundation::LRESULT(1);
-    }
-
-    if let Some((action, hold_action)) = resolve_binding(vk) {
+    if let Some((action, hold_action, hold_ms)) = resolve_binding(vk) {
         let is_remap = matches!(action, HotkeyAction::RemapToKey { .. });
-        std::thread::spawn(move || dispatch_action(&action));
         if !is_remap {
             if let Some(hold_action) = hold_action {
-                start_key_hold_watch(vk, hold_action);
+                if let Some(slot) = watcher_slot(vk) {
+                    if let Some(token) = begin_press(&PRESS_SLOTS[slot], true) {
+                        log::info!("[hotkeys] {} down", key_label(vk));
+                        start_hold_timer(slot, token, vk, hold_action, effective_hold_ms(hold_ms));
+                    }
+                }
+                return windows::Win32::Foundation::LRESULT(1);
             }
+            std::thread::spawn(move || dispatch_action(&action));
         }
         return windows::Win32::Foundation::LRESULT(1);
     }
@@ -1830,7 +2009,7 @@ fn is_performance_mode_action(action: &HotkeyAction) -> bool {
 
 /// Check whether the given VK matches a configured, enabled binding.
 /// Returns `Some(action)` if we should intercept the key.
-fn resolve_binding(vk: u32) -> Option<(HotkeyAction, Option<HotkeyAction>)> {
+fn resolve_binding(vk: u32) -> Option<(HotkeyAction, Option<HotkeyAction>, Option<u32>)> {
     let arc = HOTKEY_CONFIG.get()?;
     let map = arc.read().ok()?;
     resolve_binding_from_map(&map, vk)
@@ -1839,20 +2018,24 @@ fn resolve_binding(vk: u32) -> Option<(HotkeyAction, Option<HotkeyAction>)> {
 fn resolve_binding_from_map(
     map: &HotkeyMap,
     vk: u32,
-) -> Option<(HotkeyAction, Option<HotkeyAction>)> {
+) -> Option<(HotkeyAction, Option<HotkeyAction>, Option<u32>)> {
     let binding = match vk {
         VK_AI_KEY => &map.ai_key,
         VK_XIAOMI_KEY => &map.xiaomi_key,
         VK_COPILOT | 0x86 => &map.copilot_key,
         _ => return None,
     };
-    binding
-        .enabled
-        .then(|| (binding.action.clone(), binding.hold_action.clone()))
+    binding.enabled.then(|| {
+        (
+            binding.action.clone(),
+            binding.hold_action.clone(),
+            binding.hold_ms,
+        )
+    })
 }
 
 fn resolve_action(vk: u32) -> Option<HotkeyAction> {
-    resolve_binding(vk).and_then(|(action, _)| (action != HotkeyAction::None).then_some(action))
+    resolve_binding(vk).and_then(|(action, _, _)| (action != HotkeyAction::None).then_some(action))
 }
 
 // ── Script action security ───────────────────────────────────────────────────
@@ -2138,12 +2321,6 @@ fn spawn_elevated_performance_mode(mode: crate::state::PerformanceMode) {
     });
 }
 
-static KEY_HOLD_WATCHERS: [AtomicBool; 3] = [
-    AtomicBool::new(false),
-    AtomicBool::new(false),
-    AtomicBool::new(false),
-];
-
 fn watcher_slot(vk: u32) -> Option<usize> {
     match vk {
         VK_AI_KEY => Some(0),
@@ -2151,33 +2328,6 @@ fn watcher_slot(vk: u32) -> Option<usize> {
         VK_COPILOT => Some(2),
         _ => None,
     }
-}
-
-fn start_key_hold_watch(vk: u32, hold_action: HotkeyAction) {
-    let Some(slot) = watcher_slot(vk) else { return };
-    if KEY_HOLD_WATCHERS[slot]
-        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
-        .is_err()
-    {
-        return;
-    }
-    std::thread::spawn(move || {
-        let started = std::time::Instant::now();
-        loop {
-            match hold_outcome(started.elapsed(), !is_key_down(vk), HOLD_THRESHOLD) {
-                HoldOutcome::Wait => std::thread::sleep(Duration::from_millis(15)),
-                HoldOutcome::ShortPress => break,
-                HoldOutcome::LongPress => {
-                    std::thread::spawn(move || dispatch_action(&hold_action));
-                    while is_key_down(vk) {
-                        std::thread::sleep(Duration::from_millis(15));
-                    }
-                    break;
-                }
-            }
-        }
-        KEY_HOLD_WATCHERS[slot].store(false, Ordering::Release);
-    });
 }
 
 fn dispatch_action(action: &HotkeyAction) {
