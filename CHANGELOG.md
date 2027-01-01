@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.40] - 2026-01-01
+
+### Fixed
+
+- **Toque e hold das teclas ligadas decididos pelos eventos do teclado.** A tecla AI (e as outras duas teclas ligaveis) voltam a trocar o modo de desempenho no key-up, e o hold dispara a acao de hold ao fim do tempo configurado. A detecao deixa de perguntar `GetAsyncKeyState` se a tecla esta premida: essa API nao reporta a tecla AI como premida, por isso o watcher anterior concluia logo que a tecla estava largada, despachava a acao normal e o hold nunca chegava a acontecer. O estado do gesto vem agora dos eventos down/up do proprio hook de teclado.
+- **Key-down sem acao.** Ao premir, a tecla e engolida e fica registada; nada acontece ate largar (acao normal) ou ate o hold disparar. Auto-repeat nao abre uma segunda pressao. Com o ecra desligado as teclas ficam mudas e o restauro do ecra tambem mede o hold pelo mesmo estado, em vez de `GetAsyncKeyState`.
+
+### Changed
+
+- **Tempo de hold configuravel por tecla.** Cada binding tem `hold_ms`, com 2000 ms por omissao e limites de 0,5 a 15 s, editavel em segundos no Key Remapper (campo novo ao lado da acao de hold). Textos de ajuda actualizados em en, pt, es e fr.
+
 ## [0.2.39] - 2026-01-01
 
 ### Added
