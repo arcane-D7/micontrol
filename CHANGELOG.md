@@ -5,6 +5,14 @@ All notable changes to miPC will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## [0.2.37] - 2026-01-01
+
+### Fixed
+
+- **O Esc volta a desligar o ecra na sessao seguinte.** A detecao do Esc deixa de depender so do hook de teclado: a thread de espera faz pump de mensagens, consulta `GetAsyncKeyState` a cada 15 ms (incluindo o bit de tecla premida desde a chamada anterior, que apanha toques curtos) e reinstala o hook a cada segundo, porque o Windows remove silenciosamente um hook de baixo nivel quando o processo esta sob carga. Um Esc ja premido a entrada espera pela largada da tecla antes de armar a detecao, e o log indica se o Esc foi apanhado pelo hook ou pelo polling.
+
 ## [0.2.36] - 2026-12-31
 
 ### Highlights since v0.2.22
