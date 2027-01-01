@@ -17,12 +17,15 @@ type HotkeyAction =
   | { type: 'set_performance_mode'; mode: string }
   | { type: 'cycle_performance_mode'; modes: string[] }
   | { type: 'toggle_ai_brightness' }
+  | { type: 'toggle_screen_off' }
   | { type: 'media_control'; action: string }
   | { type: 'script'; interpreter: string; path: string; args: string[] };
 
 interface KeyBinding {
   enabled: boolean;
   action: HotkeyAction;
+  hold_action?: HotkeyAction | null;
+  hold_action_configured?: boolean;
   label?: string;
 }
 
@@ -504,11 +507,61 @@ function KeyBindingRow({
             </button>
           </>
         )}
+        <label
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            opacity: binding.enabled ? 1 : 0.55,
+          }}
+        >
+          <span>{t('keyboard.holdAction')}</span>
+          <select
+            className="select-input"
+            value={
+              binding.hold_action?.type === 'set_performance_mode'
+                ? `set_performance_mode:${binding.hold_action.mode}`
+                : (binding.hold_action?.type ?? 'none')
+            }
+            disabled={!binding.enabled}
+            onChange={(e) => {
+              const type = e.target.value;
+              const hold_action: HotkeyAction | null =
+                type === 'toggle_screen_off'
+                  ? { type: 'toggle_screen_off' }
+                  : type === 'toggle_ai_brightness'
+                    ? { type: 'toggle_ai_brightness' }
+                    : type.startsWith('set_performance_mode:')
+                      ? { type: 'set_performance_mode', mode: type.split(':')[1] }
+                      : null;
+              onChange({ ...binding, hold_action, hold_action_configured: true });
+            }}
+            style={{ fontSize: 12 }}
+          >
+            <option value="none">{t('keyboard.holdNone')}</option>
+            <option value="toggle_screen_off">{t('keyboard.holdScreenOff')}</option>
+            <option value="toggle_ai_brightness">{t('keyboard.actionToggleAiBrightness')}</option>
+            <optgroup label={t('keyboard.actionSetPerformanceMode')}>
+              {['silence', 'balance', 'turbo', 'long_battery'].map((mode) => (
+                <option key={mode} value={`set_performance_mode:${mode}`}>
+                  {mode === 'long_battery'
+                    ? t('performance.modes.longBattery')
+                    : t(
+                        `performance.modes.${mode}` as
+                          | 'performance.modes.silence'
+                          | 'performance.modes.balance'
+                          | 'performance.modes.turbo',
+                      )}
+                </option>
+              ))}
+            </optgroup>
+          </select>
+        </label>
+        {!binding.enabled && <small className="text-muted">{t('keyboard.holdDisabled')}</small>}
       </div>
     </div>
   );
 }
-
 // ── KeyboardTab ──────────────────────────────────────────────────────────────
 
 export default function KeyboardTab() {

@@ -97,15 +97,36 @@ use windows::Win32::Devices::Display::{
 #[cfg(windows)]
 use windows::Win32::Foundation::{ERROR_INSUFFICIENT_BUFFER, ERROR_SUCCESS};
 const VK_ESCAPE: u32 = 0x1b;
-const VK_PERFORMANCE_KEY: u32 = 0xB6;
-const PERFORMANCE_KEY_HOLD: Duration = Duration::from_secs(5);
 
 pub fn is_screen_off_active() -> bool {
     ACTIVE.load(Ordering::Acquire)
 }
 
-fn performance_key_held_long_enough(elapsed: Duration) -> bool {
-    elapsed >= PERFORMANCE_KEY_HOLD
+fn restore_key_held_long_enough(elapsed: Duration) -> bool {
+    elapsed >= Duration::from_millis(crate::hw::hotkeys::HOLD_MS)
+}
+
+pub(crate) fn restore_hold_keys(map: &crate::hw::hotkeys::HotkeyMap) -> Vec<(u32, String)> {
+    [
+        (0xB6, &map.ai_key),
+        (0xB7, &map.xiaomi_key),
+        (0xC3, &map.copilot_key),
+    ]
+    .into_iter()
+    .filter(|(_, binding)| {
+        binding.enabled
+            && binding.hold_action == Some(crate::hw::hotkeys::HotkeyAction::ToggleScreenOff)
+    })
+    .map(|(vk, binding)| {
+        (
+            vk,
+            binding
+                .label
+                .clone()
+                .unwrap_or_else(|| format!("VK {vk:#04X}")),
+        )
+    })
+    .collect()
 }
 const WM_KEYDOWN: u32 = 0x0100;
 const WM_SYSKEYDOWN: u32 = 0x0104;
@@ -274,6 +295,8 @@ fn acquire_power_request() -> HardwareResult<PowerRequest> {
 
 fn wait_for_escape() {
     ESC_SEEN.store(false, Ordering::Release);
+    let restore_keys = restore_hold_keys(&crate::hw::hotkeys::load_config());
+    let thread_restore_keys = restore_keys.clone();
     let (ready_tx, ready_rx) = std::sync::mpsc::channel();
     let thread = std::thread::spawn(move || {
         let mut message = Message {
@@ -303,9 +326,8 @@ fn wait_for_escape() {
         let mut warned_rearm = false;
         let mut next_rearm = std::time::Instant::now() + Duration::from_secs(1);
         let mut hook_caught = false;
-        let mut performance_caught = false;
-        let mut performance_started = None;
-        loop {
+        let mut restore_started: Option<(u32, std::time::Instant)> = None;
+        let restore_vk = loop {
             while unsafe { PeekMessageW(&mut message, std::ptr::null_mut(), 0, 0, 1) } != 0 {
                 unsafe {
                     TranslateMessage(&message);
@@ -314,21 +336,24 @@ fn wait_for_escape() {
             }
             if ESC_SEEN.swap(false, Ordering::AcqRel) {
                 hook_caught = true;
-                break;
+                break None;
             }
             if escape_state_pressed(unsafe { GetAsyncKeyState(VK_ESCAPE as i32) }) {
-                break;
+                break None;
             }
-            let performance_down =
-                unsafe { GetAsyncKeyState(VK_PERFORMANCE_KEY as i32) } & i16::MIN != 0;
-            if performance_down {
-                let started = performance_started.get_or_insert_with(std::time::Instant::now);
-                if performance_key_held_long_enough(started.elapsed()) {
-                    performance_caught = true;
-                    break;
+            let held_vk = thread_restore_keys.iter().find_map(|(vk, _)| {
+                (unsafe { GetAsyncKeyState(*vk as i32) } & i16::MIN != 0).then_some(*vk)
+            });
+            if let Some(vk) = held_vk {
+                match restore_started {
+                    Some((tracked_vk, _)) if tracked_vk == vk => {}
+                    _ => restore_started = Some((vk, std::time::Instant::now())),
+                }
+                if restore_key_held_long_enough(restore_started.unwrap().1.elapsed()) {
+                    break Some(vk);
                 }
             } else {
-                performance_started = None;
+                restore_started = None;
             }
             if std::time::Instant::now() >= next_rearm {
                 if !hook.is_null() {
@@ -344,16 +369,21 @@ fn wait_for_escape() {
                 next_rearm = std::time::Instant::now() + Duration::from_secs(1);
             }
             std::thread::sleep(Duration::from_millis(15));
-        }
+        };
         if !hook.is_null() {
             unsafe { UnhookWindowsHookEx(hook) };
         }
-        (hook_caught, performance_caught)
+        (hook_caught, restore_vk)
     });
     let initial_hooked = ready_rx.recv().unwrap_or(false);
-    let (hook_caught, performance_caught) = thread.join().unwrap_or((false, false));
-    if performance_caught {
-        log::info!("[display] screen off: performance key held 5 s");
+    let (hook_caught, restore_vk) = thread.join().unwrap_or((false, None));
+    if let Some(vk) = restore_vk {
+        let label = restore_keys
+            .iter()
+            .find(|(key, _)| *key == vk)
+            .map(|(_, label)| label.as_str())
+            .unwrap_or("key");
+        log::info!("[display] screen off: {label} held 5 s");
     } else if hook_caught {
         log::info!("[display] screen off: Escape captured by keyboard hook");
     } else if !initial_hooked {
@@ -797,8 +827,8 @@ pub fn turn_off_display() -> HardwareResult<()> {
 mod tests {
     use super::{
         decode_state, encode_state, escape_state_pressed, find_virtual_path_index,
-        performance_key_held_long_enough, set_only_path_active, topologies_match, RestoreOutcome,
-        TopologyPath, DISPLAYCONFIG_PATH_ACTIVE,
+        restore_hold_keys, restore_key_held_long_enough, set_only_path_active, topologies_match,
+        RestoreOutcome, TopologyPath, DISPLAYCONFIG_PATH_ACTIVE,
     };
     use std::time::Duration;
 
@@ -818,11 +848,26 @@ mod tests {
     }
 
     #[test]
-    fn performance_key_needs_five_seconds() {
-        assert!(!performance_key_held_long_enough(Duration::from_millis(
-            4999
-        )));
-        assert!(performance_key_held_long_enough(Duration::from_secs(5)));
+    fn hold_threshold_is_five_seconds() {
+        assert!(!restore_key_held_long_enough(Duration::from_millis(4999)));
+        assert!(restore_key_held_long_enough(Duration::from_secs(5)));
+    }
+
+    #[test]
+    fn restore_keys_are_selected_from_toggle_bindings() {
+        let mut map = crate::hw::hotkeys::HotkeyMap::default();
+        map.ai_key.enabled = true;
+        map.ai_key.hold_action = Some(crate::hw::hotkeys::HotkeyAction::ToggleScreenOff);
+        map.copilot_key.enabled = true;
+        map.copilot_key.label = Some("Copilot".into());
+        map.copilot_key.hold_action = Some(crate::hw::hotkeys::HotkeyAction::ToggleScreenOff);
+        assert_eq!(
+            restore_hold_keys(&map),
+            vec![
+                (0xB6, "Xiaomi AI Key (Fn+F7)".into()),
+                (0xC3, "Copilot".into())
+            ]
+        );
     }
 
     #[test]

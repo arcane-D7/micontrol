@@ -54,7 +54,8 @@ use sha2::{Digest, Sha256};
 
 /// Xiaomi AI assistant button (often labelled with an AI icon on the keyboard).
 const VK_AI_KEY: u32 = 0xB6; // VK_LAUNCH_APP1
-const PERF_KEY_HOLD: Duration = Duration::from_secs(5);
+pub(crate) const HOLD_MS: u64 = 5_000;
+const HOLD_THRESHOLD: Duration = Duration::from_millis(HOLD_MS);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum HoldOutcome {
@@ -91,6 +92,78 @@ mod performance_hold_tests {
         assert_eq!(
             hold_outcome(Duration::from_secs(5), true, Duration::from_secs(5)),
             HoldOutcome::LongPress
+        );
+    }
+
+    #[test]
+    fn toggle_screen_off_and_hold_action_serde_round_trip() {
+        let mut map = super::HotkeyMap::default();
+        map.ai_key.hold_action = Some(super::HotkeyAction::ToggleScreenOff);
+        let json = serde_json::to_string(&map).unwrap();
+        assert!(json.contains("toggle_screen_off"));
+        let decoded: super::HotkeyMap = serde_json::from_str(&json).unwrap();
+        assert_eq!(decoded.ai_key.hold_action, map.ai_key.hold_action);
+    }
+
+    #[test]
+    fn old_performance_binding_migrates_screen_toggle_hold() {
+        let mut map = super::HotkeyMap::default();
+        map.ai_key.action = super::HotkeyAction::CyclePerformanceMode {
+            modes: vec!["balance".into(), "turbo".into()],
+        };
+        let decoded: super::HotkeyMap =
+            serde_json::from_value(serde_json::to_value(&map).unwrap()).unwrap();
+        let old_json = serde_json::to_value(decoded).unwrap();
+        let mut old_json = old_json;
+        old_json["ai_key"]
+            .as_object_mut()
+            .unwrap()
+            .remove("hold_action");
+        old_json["ai_key"]
+            .as_object_mut()
+            .unwrap()
+            .remove("hold_action_configured");
+        let old: super::HotkeyMap = serde_json::from_value(old_json).unwrap();
+        let migrated = super::migrate_config(old);
+        assert_eq!(
+            migrated.ai_key.hold_action,
+            Some(super::HotkeyAction::ToggleScreenOff)
+        );
+    }
+
+    #[test]
+    fn configured_none_hold_survives_performance_migration() {
+        let mut map = super::HotkeyMap::default();
+        map.ai_key.action = super::HotkeyAction::SetPerformanceMode {
+            mode: "turbo".into(),
+        };
+        map.ai_key.hold_action_configured = true;
+        let migrated = super::migrate_config(map);
+        assert_eq!(migrated.ai_key.hold_action, None);
+    }
+
+    #[test]
+    fn restore_keys_include_only_enabled_toggle_bindings() {
+        let mut map = super::HotkeyMap::default();
+        map.ai_key.enabled = true;
+        map.ai_key.hold_action = Some(super::HotkeyAction::ToggleScreenOff);
+        map.xiaomi_key.enabled = true;
+        map.xiaomi_key.hold_action = Some(super::HotkeyAction::ToggleAiBrightness);
+        assert_eq!(
+            crate::hw::display_off::restore_hold_keys(&map),
+            vec![(0xB6, "Xiaomi AI Key (Fn+F7)".into())]
+        );
+    }
+
+    #[test]
+    fn threshold_action_decision_uses_five_seconds() {
+        assert_eq!(
+            hold_outcome(
+                Duration::from_millis(super::HOLD_MS - 1),
+                false,
+                super::HOLD_THRESHOLD
+            ),
+            HoldOutcome::Wait
         );
     }
 
@@ -241,28 +314,43 @@ pub enum HotkeyAction {
     /// Show and focus the full MiControl main application window.
     OpenMainWindow,
     /// Open a URL in the system default browser.
-    OpenUrl { url: String },
+    OpenUrl {
+        url: String,
+    },
     /// Launch an executable (absolute path).
-    LaunchApp { path: String, args: Vec<String> },
+    LaunchApp {
+        path: String,
+        args: Vec<String>,
+    },
     /// Remap this key to a different virtual key (hold behaviour).
     ///
     /// On key-down: releases the spurious Win+Shift modifiers that accompany
     /// the Copilot key, then injects target-key-down.
     /// On key-up  : injects target-key-up.
     /// `extended` must be `true` for right-side keys (RCtrl=0xA3, RAlt=0xA5, …).
-    RemapToKey { vk: u32, extended: bool },
+    RemapToKey {
+        vk: u32,
+        extended: bool,
+    },
     /// Immediately switch to the named performance mode.
     /// `mode` must be a snake_case variant of `PerformanceMode`, e.g. "turbo".
-    SetPerformanceMode { mode: String },
+    SetPerformanceMode {
+        mode: String,
+    },
     /// Cycle through the given performance modes on each press.
     /// `modes` is a list of snake_case mode names, e.g. ["balance", "turbo"].
     /// The next mode after the last is the first.
-    CyclePerformanceMode { modes: Vec<String> },
-    /// Toggle AI adaptive brightness on or off.
+    CyclePerformanceMode {
+        modes: Vec<String>,
+    },
     ToggleAiBrightness,
+    /// Toggle the display-off session.
+    ToggleScreenOff,
     /// Inject a media/system key.
     /// `action`: "volume_up" | "volume_down" | "mute" | "play_pause" | "next" | "prev"
-    MediaControl { action: String },
+    MediaControl {
+        action: String,
+    },
     /// Run a script or executable without a visible window.
     /// `interpreter`: "" (direct) | "powershell" | "cmd"
     Script {
@@ -281,6 +369,11 @@ pub struct KeyBinding {
     pub action: HotkeyAction,
     /// Human-readable label shown in the Settings UI.
     pub label: Option<String>,
+    /// Optional action fired after the key is held for `HOLD_MS`.
+    #[serde(default)]
+    pub hold_action: Option<HotkeyAction>,
+    #[serde(default)]
+    pub hold_action_configured: bool,
 }
 
 impl Default for KeyBinding {
@@ -289,6 +382,8 @@ impl Default for KeyBinding {
             enabled: false,
             action: HotkeyAction::None,
             label: None,
+            hold_action: None,
+            hold_action_configured: false,
         }
     }
 }
@@ -315,12 +410,16 @@ impl Default for HotkeyMap {
                 enabled: true,
                 action: HotkeyAction::FocusMicontrol,
                 label: Some("Xiaomi AI Key (Fn+F7)".into()),
+                hold_action: None,
+                hold_action_configured: false,
             },
             xiaomi_key: KeyBinding {
                 // Xiaomi Key → toggle the miControl tray popup (replaces XiaomiPCManager)
                 enabled: true,
                 action: HotkeyAction::FocusMicontrol,
                 label: Some("Xiaomi Key (opens miControl)".into()),
+                hold_action: None,
+                hold_action_configured: false,
             },
             copilot_key: KeyBinding {
                 // Copilot Key → remap to Right Ctrl (same as AHK CopilotKeyRemap)
@@ -330,6 +429,8 @@ impl Default for HotkeyMap {
                     extended: true,
                 },
                 label: Some("Copilot Key → Right Ctrl".into()),
+                hold_action: None,
+                hold_action_configured: false,
             },
         }
     }
@@ -409,10 +510,15 @@ fn migrate_config(mut cfg: HotkeyMap) -> HotkeyMap {
             extended: true,
         };
     }
+    // Existing performance-key settings gain the screen toggle once.
+    if is_performance_mode_action(&cfg.ai_key.action) && !cfg.ai_key.hold_action_configured {
+        cfg.ai_key.hold_action = Some(HotkeyAction::ToggleScreenOff);
+        cfg.ai_key.hold_action_configured = true;
+    }
     cfg
 }
 
-/// Persist hotkey config to `%LOCALAPPDATA%\MiControl\hotkeys.json`.
+/// Persist the hotkey config to disk.
 pub fn save_config(config: &HotkeyMap) -> HardwareResult<()> {
     write_config(&config_path(), config)
 }
@@ -1369,14 +1475,7 @@ unsafe fn handle_keyboard_raw_input(lparam: isize) {
         }
     }
 
-    // ── Action dispatch ───────────────────────────────────────────────────────
-    if let Some(action) = resolve_action(vk) {
-        if vk == VK_AI_KEY && is_performance_mode_action(&action) {
-            start_performance_key_watch(action);
-        } else {
-            std::thread::spawn(move || dispatch_action(&action));
-        }
-    }
+    // The low-level keyboard hook owns configured key dispatch to avoid duplicates.
 }
 
 /// Called from `raw_input_wnd_proc` when `WM_HOTKEY` fires.
@@ -1410,32 +1509,18 @@ fn handle_hotkey_message(id: i32) {
     }
 
     capture_key(vk);
+    if crate::hw::display_off::is_screen_off_active() {
+        return;
+    }
 
-    if let Some(action) = resolve_action(vk) {
-        match action {
-            HotkeyAction::RemapToKey {
-                vk: target,
-                extended,
-            } => {
-                log::info!(
-                    "[hotkeys] WM_HOTKEY remap source={:#04X} target={:#04X} extended={}",
-                    vk,
-                    target,
-                    extended
-                );
-                start_hotkey_remap(vk, target, extended);
-            }
-            other => {
-                if vk == VK_AI_KEY && is_performance_mode_action(&other) {
-                    start_performance_key_watch(other);
-                } else {
-                    std::thread::spawn(move || dispatch_action(&other));
-                }
-            }
-        }
+    if let Some(HotkeyAction::RemapToKey {
+        vk: target,
+        extended,
+    }) = resolve_action(vk)
+    {
+        start_hotkey_remap(vk, target, extended);
     }
 }
-
 /// What a HID consumer-control usage means for the microphone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ConsumerAudioKey {
@@ -1594,6 +1679,13 @@ unsafe extern "system" fn keyboard_hook_proc(
         }
     }
 
+    if is_keydown
+        && crate::hw::display_off::is_screen_off_active()
+        && (vk == VK_AI_KEY || vk == VK_XIAOMI_KEY || vk == VK_COPILOT)
+    {
+        return windows::Win32::Foundation::LRESULT(1);
+    }
+
     // ── Handle active RemapToKey key-up ───────────────────────────────────────
     // When a remap is in progress, we need to release the target key when the
     // physical source key is released.  Handle this BEFORE the keydown block
@@ -1691,21 +1783,22 @@ unsafe extern "system" fn keyboard_hook_proc(
         }
     }
 
-    if vk == VK_AI_KEY {
-        if let Some(action) = resolve_action(vk) {
-            if is_performance_mode_action(&action) {
-                start_performance_key_watch(action);
-                return windows::Win32::Foundation::LRESULT(1);
-            }
-        }
-    }
-
-    if is_xiaomi_key {
+    if crate::hw::display_off::is_screen_off_active() && is_xiaomi_key {
         return windows::Win32::Foundation::LRESULT(1);
     }
 
-    // Suppress any other key that has an explicit binding.
-    if resolve_action(vk).is_some() {
+    if let Some((action, hold_action)) = resolve_binding(vk) {
+        let is_remap = matches!(action, HotkeyAction::RemapToKey { .. });
+        std::thread::spawn(move || dispatch_action(&action));
+        if !is_remap {
+            if let Some(hold_action) = hold_action {
+                start_key_hold_watch(vk, hold_action);
+            }
+        }
+        return windows::Win32::Foundation::LRESULT(1);
+    }
+
+    if is_xiaomi_key {
         return windows::Win32::Foundation::LRESULT(1);
     }
 
@@ -1721,26 +1814,29 @@ fn is_performance_mode_action(action: &HotkeyAction) -> bool {
 
 /// Check whether the given VK matches a configured, enabled binding.
 /// Returns `Some(action)` if we should intercept the key.
-fn resolve_action(vk: u32) -> Option<HotkeyAction> {
+fn resolve_binding(vk: u32) -> Option<(HotkeyAction, Option<HotkeyAction>)> {
     let arc = HOTKEY_CONFIG.get()?;
     let map = arc.read().ok()?;
+    resolve_binding_from_map(&map, vk)
+}
 
+fn resolve_binding_from_map(
+    map: &HotkeyMap,
+    vk: u32,
+) -> Option<(HotkeyAction, Option<HotkeyAction>)> {
     let binding = match vk {
-        v if v == VK_AI_KEY => &map.ai_key,
-        v if v == VK_XIAOMI_KEY => &map.xiaomi_key,
-        // Copilot key: accept the standard Win11 24H2 VK (0xC3) AND the raw
-        // F23 VK (0x86) emitted by Xiaomi Book Pro 14 2024 and other OEM
-        // boards for the Copilot key.  Mapping 0x86 to the Copilot binding
-        // makes plain F23 dispatch AND suppress through the same code paths.
-        v if v == VK_COPILOT || v == 0x86 => &map.copilot_key,
+        VK_AI_KEY => &map.ai_key,
+        VK_XIAOMI_KEY => &map.xiaomi_key,
+        VK_COPILOT | 0x86 => &map.copilot_key,
         _ => return None,
     };
+    binding
+        .enabled
+        .then(|| (binding.action.clone(), binding.hold_action.clone()))
+}
 
-    if binding.enabled && binding.action != HotkeyAction::None {
-        Some(binding.action.clone())
-    } else {
-        None
-    }
+fn resolve_action(vk: u32) -> Option<HotkeyAction> {
+    resolve_binding(vk).and_then(|(action, _)| (action != HotkeyAction::None).then_some(action))
 }
 
 // ── Script action security ───────────────────────────────────────────────────
@@ -2026,13 +2122,24 @@ fn spawn_elevated_performance_mode(mode: crate::state::PerformanceMode) {
     });
 }
 
-static PERF_WATCHER_RUNNING: AtomicBool = AtomicBool::new(false);
+static KEY_HOLD_WATCHERS: [AtomicBool; 3] = [
+    AtomicBool::new(false),
+    AtomicBool::new(false),
+    AtomicBool::new(false),
+];
 
-fn start_performance_key_watch(action: HotkeyAction) {
-    if crate::hw::display_off::is_screen_off_active() {
-        return;
+fn watcher_slot(vk: u32) -> Option<usize> {
+    match vk {
+        VK_AI_KEY => Some(0),
+        VK_XIAOMI_KEY => Some(1),
+        VK_COPILOT => Some(2),
+        _ => None,
     }
-    if PERF_WATCHER_RUNNING
+}
+
+fn start_key_hold_watch(vk: u32, hold_action: HotkeyAction) {
+    let Some(slot) = watcher_slot(vk) else { return };
+    if KEY_HOLD_WATCHERS[slot]
         .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
         .is_err()
     {
@@ -2041,28 +2148,19 @@ fn start_performance_key_watch(action: HotkeyAction) {
     std::thread::spawn(move || {
         let started = std::time::Instant::now();
         loop {
-            let elapsed = started.elapsed();
-            let down = is_key_down(VK_AI_KEY);
-            match hold_outcome(elapsed, !down, PERF_KEY_HOLD) {
+            match hold_outcome(started.elapsed(), !is_key_down(vk), HOLD_THRESHOLD) {
                 HoldOutcome::Wait => std::thread::sleep(Duration::from_millis(15)),
-                HoldOutcome::ShortPress => {
-                    dispatch_action(&action);
-                    break;
-                }
+                HoldOutcome::ShortPress => break,
                 HoldOutcome::LongPress => {
-                    std::thread::spawn(|| {
-                        if let Err(error) = crate::hw::display_off::turn_off_display() {
-                            log::warn!("[hotkeys] Performance key screen toggle failed: {error}");
-                        }
-                    });
-                    while is_key_down(VK_AI_KEY) {
+                    std::thread::spawn(move || dispatch_action(&hold_action));
+                    while is_key_down(vk) {
                         std::thread::sleep(Duration::from_millis(15));
                     }
                     break;
                 }
             }
         }
-        PERF_WATCHER_RUNNING.store(false, Ordering::Release);
+        KEY_HOLD_WATCHERS[slot].store(false, Ordering::Release);
     });
 }
 
@@ -2218,6 +2316,16 @@ fn dispatch_action(action: &HotkeyAction) {
             match crate::hw::display::set_ai_brightness(!current) {
                 Ok(()) => log::info!("[hotkeys] ToggleAiBrightness → {}", !current),
                 Err(e) => log::warn!("[hotkeys] ToggleAiBrightness failed: {e}"),
+            }
+        }
+
+        HotkeyAction::ToggleScreenOff => {
+            if !crate::hw::display_off::is_screen_off_active() {
+                std::thread::spawn(|| {
+                    if let Err(error) = crate::hw::display_off::turn_off_display() {
+                        log::warn!("[display] screen off: toggle failed: {error}");
+                    }
+                });
             }
         }
 
@@ -2792,11 +2900,7 @@ fn handle_hid_wmi_event(class_name: &str, class_idx: u32, active: bool, detail: 
 
     if let Some(action) = action_opt {
         log::info!("[hotkeys] WMI key dispatching action: {:?}", action);
-        if is_performance_mode_action(&action) {
-            start_performance_key_watch(action);
-        } else {
-            dispatch_action(&action);
-        }
+        dispatch_action(&action);
     }
 }
 
