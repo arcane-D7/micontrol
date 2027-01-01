@@ -13,7 +13,7 @@ strip = true
 
 [package]
 name = "micontrol"
-version = "0.2.37"
+version = "0.2.38"
 edition = "2021"
 default-run = "micontrol"
 

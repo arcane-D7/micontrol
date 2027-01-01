@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.38] - 2026-01-01
+
+### Added
+
+- **Tecla de desempenho como interruptor do ecra:** Fn+F7 (tecla AI, ligada a ciclar modos de desempenho) passa a distinguir toque de hold. Um toque curto continua a ciclar o modo, agora no largar da tecla, e manter a tecla premida 5 segundos liga ou desliga o ecra. Com o ecra desligado, o mesmo hold de 5 segundos restaura a topologia e o ciclo de modos fica suspenso. O Escape continua a restaurar o ecra como alternativa. O hold e medido por um watcher que consulta `GetAsyncKeyState` a cada 15 ms, por isso nao depende do hook global continuar vivo.
+
 ## [0.2.37] - 2026-01-01
 
 ### Fixed
